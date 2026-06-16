@@ -1,0 +1,656 @@
+'use server'
+
+import prisma from "@/lib/prisma";
+import { revalidatePath } from "next/cache";
+import { hash } from "bcryptjs";
+import { getCurrentUser } from "@/app/auth-actions";
+import crypto from "node:crypto";
+
+async function requireUser(roles?: string[]) {
+  const user = await getCurrentUser();
+  if (!user) return { ok: false as const, error: "No autenticado" };
+  if (roles && !roles.includes(user.role)) return { ok: false as const, error: "No autorizado" };
+  return { ok: true as const, user };
+}
+
+export async function createCommerce(formData: FormData) {
+  const auth = await requireUser(["ADMIN", "OPERADOR"]);
+  if (!auth.ok) return { success: false, error: auth.error };
+
+  const nit = (formData.get("nit") as string | null)?.trim();
+  const businessName = (formData.get("businessName") as string | null)?.trim();
+  const legalRep = (formData.get("legalRep") as string | null)?.trim();
+  const businessLine = (formData.get("businessLine") as string | null)?.trim();
+  const redescuentoPctRaw = (formData.get("redescuentoPct") as string | null)?.trim();
+
+  if (!nit || !businessName || !legalRep || !businessLine || !redescuentoPctRaw) {
+    return { success: false, error: "Todos los campos son requeridos" };
+  }
+
+  const redescuentoPct = Number(redescuentoPctRaw);
+  if (!Number.isFinite(redescuentoPct) || redescuentoPct < 0 || redescuentoPct > 1) {
+    return { success: false, error: "RedescuentoPct debe estar entre 0 y 1" };
+  }
+
+  try {
+    const commerce = await prisma.commerce.create({
+      data: {
+        nit,
+        businessName,
+        legalRep,
+        businessLine,
+        redescuentoPct,
+        status: "PENDING",
+        onboardingStep: "REGISTERED",
+      },
+    });
+    revalidatePath("/commerces");
+    revalidatePath("/overview");
+    return { success: true, commerceId: commerce.id };
+  } catch {
+    return { success: false, error: "Error al crear comercio. Verifique el NIT (único)." };
+  }
+}
+
+export async function uploadCommerceDocs(commerceId: string, formData: FormData) {
+  const auth = await requireUser(["ADMIN", "OPERADOR"]);
+  if (!auth.ok) return { success: false, error: auth.error };
+
+  const rutUrl = (formData.get("RUT_URL") as string | null)?.trim();
+  const ccbUrl = (formData.get("CCB_URL") as string | null)?.trim();
+  const financialStatesUrl = (formData.get("FINANCIAL_STATES_URL") as string | null)?.trim();
+  const facadePhotoUrl = (formData.get("FACADE_PHOTO_URL") as string | null)?.trim();
+
+  const rut = formData.get("RUT") as File | null;
+  const ccb = formData.get("CCB") as File | null;
+  const financialStates = formData.get("FINANCIAL_STATES") as File | null;
+  const facadePhoto = formData.get("FACADE_PHOTO") as File | null;
+
+  const attachments: Array<{ type: string; url: string }> = [];
+  if (rutUrl) attachments.push({ type: "RUT", url: rutUrl });
+  else if (rut?.name) attachments.push({ type: "RUT", url: `/mock-files/${rut.name}` });
+
+  if (ccbUrl) attachments.push({ type: "CCB", url: ccbUrl });
+  else if (ccb?.name) attachments.push({ type: "CCB", url: `/mock-files/${ccb.name}` });
+
+  if (financialStatesUrl) attachments.push({ type: "FINANCIAL_STATES", url: financialStatesUrl });
+  else if (financialStates?.name) attachments.push({ type: "FINANCIAL_STATES", url: `/mock-files/${financialStates.name}` });
+
+  if (facadePhotoUrl) attachments.push({ type: "FACADE_PHOTO", url: facadePhotoUrl });
+  else if (facadePhoto?.name) attachments.push({ type: "FACADE_PHOTO", url: `/mock-files/${facadePhoto.name}` });
+
+  if (attachments.length === 0) {
+    return { success: false, error: "Cargue al menos un documento" };
+  }
+
+  try {
+    await prisma.$transaction([
+      prisma.commerceAttachment.createMany({
+        data: attachments.map((a) => ({
+          commerceId,
+          type: a.type,
+          url: a.url,
+        })),
+      }),
+      prisma.commerce.update({
+        where: { id: commerceId },
+        data: { onboardingStep: "DOCS_UPLOADED", status: "PENDING" },
+      }),
+    ]);
+    revalidatePath("/commerces");
+    revalidatePath("/approvals");
+    revalidatePath("/overview");
+    return { success: true };
+  } catch {
+    return { success: false, error: "Error al cargar documentos" };
+  }
+}
+
+export async function complianceApproveCommerce(commerceId: string) {
+  const auth = await requireUser(["ADMIN", "OFICIAL_CUMPLIMIENTO"]);
+  if (!auth.ok) return { success: false, error: auth.error };
+
+  try {
+    await prisma.commerce.update({
+      where: { id: commerceId },
+      data: {
+        onboardingStep: "COMPLIANCE_APPROVED",
+        status: "PENDING",
+      },
+    });
+    revalidatePath("/approvals");
+    revalidatePath("/commerces");
+    revalidatePath("/overview");
+    return { success: true };
+  } catch {
+    return { success: false, error: "Error al aprobar (cumplimiento)" };
+  }
+}
+
+export async function managerApproveCommerce(commerceId: string) {
+  const auth = await requireUser(["ADMIN", "GESTOR_VANTI"]);
+  if (!auth.ok) return { success: false, error: auth.error };
+
+  try {
+    await prisma.commerce.update({
+      where: { id: commerceId },
+      data: {
+        onboardingStep: "MANAGER_APPROVED",
+        status: "APPROVED",
+      },
+    });
+    revalidatePath("/approvals");
+    revalidatePath("/commerces");
+    revalidatePath("/overview");
+    return { success: true };
+  } catch {
+    return { success: false, error: "Error al aprobar (gestor)" };
+  }
+}
+
+export async function rejectCommerce(commerceId: string) {
+  const auth = await requireUser(["ADMIN", "OFICIAL_CUMPLIMIENTO", "GESTOR_VANTI"]);
+  if (!auth.ok) return { success: false, error: auth.error };
+
+  try {
+    await prisma.commerce.update({
+      where: { id: commerceId },
+      data: {
+        status: "REJECTED",
+      },
+    });
+    revalidatePath("/approvals");
+    revalidatePath("/commerces");
+    revalidatePath("/overview");
+    return { success: true };
+  } catch {
+    return { success: false, error: "Error al rechazar comercio" };
+  }
+}
+
+export async function createSale(formData: FormData) {
+  const auth = await requireUser(["ADMIN", "COMERCIO"]);
+  if (!auth.ok) return { success: false, error: auth.error };
+
+  const commerceIdFromForm = (formData.get("commerceId") as string | null)?.trim();
+  const commerceId = auth.user.role === "COMERCIO" ? auth.user.commerceId : commerceIdFromForm;
+  if (!commerceId) return { success: false, error: "No se encontró el comercio" };
+
+  const clientCc = (formData.get("clientCc") as string | null)?.trim();
+  const clientName = (formData.get("clientName") as string | null)?.trim();
+  const productId = (formData.get("productId") as string | null)?.trim();
+  const saleValueRaw = (formData.get("saleValue") as string | null)?.trim();
+  const installmentsRaw = (formData.get("installments") as string | null)?.trim();
+  const serial = (formData.get("serial") as string | null)?.trim() || null;
+
+  const clientPhotoUrl = (formData.get("clientPhotoUrl") as string | null)?.trim();
+  const deliveryPhotoUrl = (formData.get("deliveryPhotoUrl") as string | null)?.trim();
+  const clientPhoto = formData.get("clientPhoto") as File | null;
+  const deliveryPhoto = formData.get("deliveryPhoto") as File | null;
+  const gpsLatRaw = (formData.get("gpsLat") as string | null)?.trim();
+  const gpsLongRaw = (formData.get("gpsLong") as string | null)?.trim();
+  const gpsAccuracyRaw = (formData.get("gpsAccuracy") as string | null)?.trim();
+
+  if (!clientCc || !clientName || !productId || !saleValueRaw || !installmentsRaw) {
+    return { success: false, error: "Complete los campos requeridos" };
+  }
+
+  const clientPhotoFinalUrl = clientPhotoUrl || (clientPhoto?.name ? `/mock-files/${clientPhoto.name}` : "");
+  const deliveryPhotoFinalUrl = deliveryPhotoUrl || (deliveryPhoto?.name ? `/mock-files/${deliveryPhoto.name}` : "");
+
+  if (!clientPhotoFinalUrl || !deliveryPhotoFinalUrl) {
+    return { success: false, error: "Debe cargar evidencia del cliente y de entrega" };
+  }
+
+  const gpsLat = gpsLatRaw ? Number(gpsLatRaw) : NaN;
+  const gpsLong = gpsLongRaw ? Number(gpsLongRaw) : NaN;
+  const gpsAccuracy = gpsAccuracyRaw ? Number(gpsAccuracyRaw) : NaN;
+  if (!Number.isFinite(gpsLat) || !Number.isFinite(gpsLong) || !Number.isFinite(gpsAccuracy)) {
+    return { success: false, error: "La evidencia de entrega requiere coordenadas GPS y precisión" };
+  }
+
+  if (gpsAccuracy > 50) {
+    return { success: false, error: "La precisión del GPS debe ser mejor o igual a 50m" };
+  }
+
+  const saleValue = Number(saleValueRaw);
+  const installments = Number(installmentsRaw);
+  if (!Number.isFinite(saleValue) || saleValue <= 0) return { success: false, error: "Valor de venta inválido" };
+  if (!Number.isInteger(installments) || installments <= 0) return { success: false, error: "Cuotas inválidas" };
+
+  try {
+    const product = await prisma.product.findUnique({ where: { id: productId } });
+    if (!product) return { success: false, error: "Producto inválido" };
+    if (product.requiresSerial && !serial) return { success: false, error: "El producto requiere serial" };
+
+    const client = await prisma.client.upsert({
+      where: { cc: clientCc },
+      update: { fullName: clientName },
+      create: { cc: clientCc, fullName: clientName },
+    });
+
+    await prisma.sale.create({
+      data: {
+        commerceId,
+        clientId: client.id,
+        productId,
+        saleValue,
+        installments,
+        serial,
+        evidences: {
+          create: [
+            {
+              type: "CLIENT_PHOTO",
+              url: clientPhotoFinalUrl,
+            },
+            {
+              type: "PRODUCT_DELIVERY_PHOTO",
+              url: deliveryPhotoFinalUrl,
+              gpsLat,
+              gpsLong,
+              gpsAccuracy,
+            },
+          ],
+        },
+      },
+    });
+
+    revalidatePath("/sales");
+    revalidatePath("/overview");
+    return { success: true };
+  } catch {
+    return { success: false, error: "Error al registrar venta" };
+  }
+}
+
+export async function createUser(formData: FormData) {
+  const auth = await requireUser(["ADMIN"]);
+  if (!auth.ok) return { success: false, error: auth.error };
+
+  const name = formData.get('name') as string;
+  const email = formData.get('email') as string;
+  const password = formData.get('password') as string;
+  const role = formData.get('role') as string;
+
+  if (!name || !email || !password || !role) {
+    return { success: false, error: "Todos los campos son requeridos" };
+  }
+
+  try {
+    const hashedPassword = await hash(password, 10);
+    await prisma.user.create({
+      data: {
+        name,
+        email,
+        password: hashedPassword,
+        role,
+      },
+    });
+    revalidatePath('/users');
+    return { success: true };
+  } catch {
+    return { success: false, error: "Error al crear usuario. Verifique si el correo ya existe." };
+  }
+}
+
+function addMonths(date: Date, months: number) {
+  const result = new Date(date);
+  result.setMonth(result.getMonth() + months);
+  return result;
+}
+
+function computeDatacreditoSimulation(cc: string) {
+  const digits = cc.replace(/\D/g, "");
+  const sum = digits.split("").reduce((acc, ch) => acc + Number(ch), 0);
+  const score = 450 + (sum % 351);
+  const last = digits.at(-1);
+  const hasDefaults = last === "0" || last === "5";
+  return { score, hasDefaults };
+}
+
+export async function runDatacreditoSimulation(formData: FormData) {
+  const auth = await requireUser(["ADMIN", "OPERADOR", "COMERCIO"]);
+  if (!auth.ok) return { success: false, error: auth.error };
+
+  const clientCc = (formData.get("clientCc") as string | null)?.trim();
+  const fullName = (formData.get("fullName") as string | null)?.trim();
+  const phone = (formData.get("phone") as string | null)?.trim() || null;
+  const email = (formData.get("email") as string | null)?.trim() || null;
+  const requestedRaw = (formData.get("requestedAmount") as string | null)?.trim();
+  const termRaw = (formData.get("termMonths") as string | null)?.trim();
+  const commerceIdFromForm = (formData.get("commerceId") as string | null)?.trim() || null;
+  const commerceId = auth.user.role === "COMERCIO" ? auth.user.commerceId : commerceIdFromForm;
+
+  if (!clientCc || !fullName || !requestedRaw || !termRaw) {
+    return { success: false, error: "Complete los campos requeridos" };
+  }
+
+  const requestedAmount = Number(requestedRaw);
+  const termMonths = Number(termRaw);
+  if (!Number.isFinite(requestedAmount) || requestedAmount <= 0) {
+    return { success: false, error: "Monto solicitado inválido" };
+  }
+  if (!Number.isInteger(termMonths) || termMonths < 1 || termMonths > 36) {
+    return { success: false, error: "Plazo inválido (1 a 36 meses)" };
+  }
+
+  const { score, hasDefaults } = computeDatacreditoSimulation(clientCc);
+  const decision = score >= 650 && !hasDefaults ? "APPROVED" : "REJECTED";
+  const approvedLimit =
+    decision === "APPROVED"
+      ? Math.min(requestedAmount, Math.max(500_000, score * 10_000))
+      : null;
+
+  try {
+    const client = await prisma.client.upsert({
+      where: { cc: clientCc },
+      update: { fullName, phone, email, creditLimit: approvedLimit ?? undefined },
+      create: { cc: clientCc, fullName, phone, email, creditLimit: approvedLimit ?? undefined },
+    });
+
+    await prisma.creditBureauCheck.create({
+      data: {
+        clientId: client.id,
+        score,
+        hasDefaults,
+        decision,
+        approvedLimit: approvedLimit ?? undefined,
+        rawPayload: JSON.stringify({
+          cc: clientCc,
+          requestedAmount,
+          termMonths,
+          score,
+          hasDefaults,
+          ts: new Date().toISOString(),
+        }),
+      },
+    });
+
+    if (decision !== "APPROVED" || !approvedLimit) {
+      revalidatePath("/risk");
+      revalidatePath("/b2b");
+      return { success: true, decision, score, hasDefaults, approvedLimit: null };
+    }
+
+    const monthlyRate = 0.029;
+    const principal = approvedLimit;
+    const payment = (principal * monthlyRate) / (1 - Math.pow(1 + monthlyRate, -termMonths));
+
+    const loan = await prisma.loan.create({
+      data: {
+        clientId: client.id,
+        commerceId,
+        status: "APPROVED",
+        principal,
+        approvedLimit: principal,
+        interestRate: monthlyRate,
+        termMonths,
+        score,
+      },
+    });
+
+    let remaining = principal;
+    const installments = Array.from({ length: termMonths }).map((_, idx) => {
+      const interest = remaining * monthlyRate;
+      let principalPart = payment - interest;
+      if (idx === termMonths - 1) {
+        principalPart = remaining;
+      }
+
+      remaining = Math.max(0, remaining - principalPart);
+      const total = principalPart + interest;
+
+      return {
+        loanId: loan.id,
+        number: idx + 1,
+        dueDate: addMonths(new Date(), idx + 1),
+        principal: Number(principalPart.toFixed(2)),
+        interest: Number(interest.toFixed(2)),
+        total: Number(total.toFixed(2)),
+        status: "PENDING",
+      };
+    });
+
+    await prisma.installment.createMany({ data: installments });
+
+    revalidatePath("/risk");
+    revalidatePath("/b2b");
+    revalidatePath("/b2c");
+    return { success: true, decision, score, hasDefaults, approvedLimit, loanId: loan.id };
+  } catch {
+    return { success: false, error: "Error al ejecutar Datacrédito simulado" };
+  }
+}
+
+export async function getClientPortfolio(clientCc: string) {
+  const auth = await requireUser(["ADMIN", "OPERADOR", "COMERCIO"]);
+  if (!auth.ok) return { success: false, error: auth.error };
+
+  const cc = clientCc.trim();
+  if (!cc) return { success: false, error: "CC requerida" };
+
+  const client = await prisma.client.findUnique({
+    where: { cc },
+    include: {
+      loans: {
+        include: {
+          installments: { orderBy: { number: "asc" } },
+          transactions: { orderBy: { createdAt: "desc" } },
+        },
+        orderBy: { createdAt: "desc" },
+      },
+      creditChecks: { orderBy: { createdAt: "desc" }, take: 10 },
+    },
+  });
+
+  if (!client) return { success: false, error: "Cliente no encontrado" };
+
+  return {
+    success: true,
+    client: {
+      id: client.id,
+      cc: client.cc,
+      fullName: client.fullName,
+      creditLimit: client.creditLimit ? Number(client.creditLimit) : null,
+      creditChecks: client.creditChecks.map((c) => ({
+        id: c.id,
+        score: c.score,
+        hasDefaults: c.hasDefaults,
+        decision: c.decision,
+        approvedLimit: c.approvedLimit ? Number(c.approvedLimit) : null,
+        createdAt: c.createdAt.toISOString(),
+      })),
+      loans: client.loans.map((l) => ({
+        id: l.id,
+        status: l.status,
+        principal: Number(l.principal),
+        approvedLimit: Number(l.approvedLimit),
+        interestRate: Number(l.interestRate),
+        termMonths: l.termMonths,
+        score: l.score,
+        createdAt: l.createdAt.toISOString(),
+        installments: l.installments.map((i) => ({
+          id: i.id,
+          number: i.number,
+          dueDate: i.dueDate.toISOString(),
+          principal: Number(i.principal),
+          interest: Number(i.interest),
+          total: Number(i.total),
+          status: i.status,
+          paidAt: i.paidAt ? i.paidAt.toISOString() : null,
+        })),
+      })),
+    },
+  };
+}
+
+export async function createPsePayment(formData: FormData) {
+  const auth = await requireUser(["ADMIN", "OPERADOR", "COMERCIO", "CLIENTE"]);
+  if (!auth.ok) return { success: false, error: auth.error };
+
+  const installmentId = (formData.get("installmentId") as string | null)?.trim();
+  const amountRaw = (formData.get("amount") as string | null)?.trim();
+  if (!installmentId || !amountRaw) return { success: false, error: "Pago inválido" };
+
+  const amount = Number(amountRaw);
+  if (!Number.isFinite(amount) || amount <= 0) return { success: false, error: "Monto inválido" };
+
+  try {
+    const installment = await prisma.installment.findUnique({
+      where: { id: installmentId },
+      include: { loan: true },
+    });
+    if (!installment) return { success: false, error: "Cuota no encontrada" };
+    if (installment.status === "PAID") return { success: true };
+
+    if (auth.user.role === "CLIENTE") {
+      if (!auth.user.clientId || installment.loan.clientId !== auth.user.clientId) {
+        return { success: false, error: "No autorizado" };
+      }
+    }
+
+    const externalRef = crypto.randomUUID();
+
+    await prisma.$transaction([
+      prisma.transaction.create({
+        data: {
+          loanId: installment.loanId,
+          installmentId: installment.id,
+          type: "PAYMENT_PSE",
+          provider: "PSE_SIMULATED",
+          amount,
+          status: "APPROVED",
+          externalRef,
+        },
+      }),
+      prisma.installment.update({
+        where: { id: installment.id },
+        data: { status: "PAID", paidAt: new Date() },
+      }),
+    ]);
+
+    revalidatePath("/b2c");
+    return { success: true };
+  } catch {
+    return { success: false, error: "Error al procesar PSE" };
+  }
+}
+
+export async function generateOtp(clientId: string) {
+  const auth = await requireUser(["ADMIN", "OPERADOR", "COMERCIO", "CLIENTE"]);
+  if (!auth.ok) return { success: false as const, error: auth.error };
+
+  if (auth.user.role === "CLIENTE") {
+    if (!auth.user.clientId || auth.user.clientId !== clientId) {
+      return { success: false as const, error: "No autorizado" };
+    }
+  }
+
+  const code = String(crypto.randomInt(0, 1_000_000)).padStart(6, "0");
+  const expiresAt = new Date(Date.now() + 5 * 60 * 1000);
+
+  try {
+    await prisma.otpToken.create({
+      data: {
+        clientId,
+        code,
+        purpose: "IN_PERSON_PURCHASE",
+        expiresAt,
+      },
+    });
+
+    const canReveal = process.env.DEMO_SHOW_OTP_CODE === "true";
+    return { success: true as const, code: canReveal ? code : null, expiresAt: expiresAt.toISOString() };
+  } catch {
+    return { success: false as const, error: "No se pudo generar OTP" };
+  }
+}
+
+export async function verifyOtp(clientId: string, code: string) {
+  const auth = await requireUser(["ADMIN", "OPERADOR", "COMERCIO", "CLIENTE"]);
+  if (!auth.ok) return { success: false as const, error: auth.error };
+
+  if (auth.user.role === "CLIENTE") {
+    if (!auth.user.clientId || auth.user.clientId !== clientId) {
+      return { success: false as const, error: "No autorizado" };
+    }
+  }
+
+  const value = code.trim();
+  if (!value) return { success: false as const, error: "Código requerido" };
+
+  const token = await prisma.otpToken.findFirst({
+    where: {
+      clientId,
+      code: value,
+      usedAt: null,
+      expiresAt: { gt: new Date() },
+    },
+    orderBy: { createdAt: "desc" },
+  });
+
+  if (!token) return { success: false as const, error: "Código inválido o expirado" };
+
+  await prisma.otpToken.update({ where: { id: token.id }, data: { usedAt: new Date() } });
+  return { success: true as const };
+}
+
+export async function getMyPortfolio() {
+  const auth = await requireUser(["CLIENTE"]);
+  if (!auth.ok) return { success: false as const, error: auth.error };
+  if (!auth.user.clientId) return { success: false as const, error: "Cliente no asociado" };
+
+  const client = await prisma.client.findUnique({
+    where: { id: auth.user.clientId },
+    include: {
+      loans: {
+        include: {
+          installments: { orderBy: { number: "asc" } },
+          transactions: { orderBy: { createdAt: "desc" } },
+        },
+        orderBy: { createdAt: "desc" },
+      },
+      creditChecks: { orderBy: { createdAt: "desc" }, take: 10 },
+    },
+  });
+
+  if (!client) return { success: false as const, error: "Cliente no encontrado" };
+
+  return {
+    success: true as const,
+    client: {
+      id: client.id,
+      cc: client.cc,
+      fullName: client.fullName,
+      creditLimit: client.creditLimit ? Number(client.creditLimit) : null,
+      creditChecks: client.creditChecks.map((c) => ({
+        id: c.id,
+        score: c.score,
+        hasDefaults: c.hasDefaults,
+        decision: c.decision,
+        approvedLimit: c.approvedLimit ? Number(c.approvedLimit) : null,
+        createdAt: c.createdAt.toISOString(),
+      })),
+      loans: client.loans.map((l) => ({
+        id: l.id,
+        status: l.status,
+        principal: Number(l.principal),
+        approvedLimit: Number(l.approvedLimit),
+        interestRate: Number(l.interestRate),
+        termMonths: l.termMonths,
+        score: l.score,
+        createdAt: l.createdAt.toISOString(),
+        installments: l.installments.map((i) => ({
+          id: i.id,
+          number: i.number,
+          dueDate: i.dueDate.toISOString(),
+          principal: Number(i.principal),
+          interest: Number(i.interest),
+          total: Number(i.total),
+          status: i.status,
+          paidAt: i.paidAt ? i.paidAt.toISOString() : null,
+        })),
+      })),
+    },
+  };
+}

@@ -1,0 +1,151 @@
+'use client'
+
+import { useState } from "react";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { login } from "@/app/auth-actions";
+import { useRouter } from "next/navigation";
+import { toast } from "sonner";
+import { Loader2, Eye, EyeOff } from "lucide-react";
+import Link from "next/link";
+
+export default function LoginPage() {
+  const [loading, setLoading] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
+  const router = useRouter();
+
+  async function handleSubmit(formData: FormData) {
+    setLoading(true);
+    const result = await login(formData);
+    
+    if (result.success) {
+      toast.success("Inicio de sesión exitoso");
+      router.push(result.redirectTo || "/overview");
+    } else {
+      toast.error(result.error || "Error al iniciar sesión");
+      setLoading(false);
+    }
+  }
+
+  return (
+    <div className="min-h-screen grid lg:grid-cols-2">
+      {/* Left Side: Branding/Image */}
+      <div className="hidden lg:flex flex-col bg-sidebar text-sidebar-foreground p-12 relative overflow-hidden">
+        <div className="absolute inset-0 bg-[radial-gradient(circle_at_top_right,_var(--tw-gradient-stops))] from-primary/25 via-sidebar to-sidebar opacity-60" />
+        
+        {/* Content Group */}
+        <div className="flex-1 flex flex-col justify-center items-start z-10 space-y-10">
+          <div className="inline-flex items-center gap-3 px-2 py-3">
+            <div className="text-3xl font-bold tracking-tight text-white">M&F</div>
+            <div className="text-lg font-semibold text-blue-400">Plataforma Fintech</div>
+          </div>
+          
+          {/* Text */}
+          <div className="space-y-6 max-w-xl text-left">
+            <h1 className="text-5xl font-bold leading-tight text-white tracking-tight">
+              M&F Fintech <br/>
+              <span className="text-primary">Comercios y Ventas</span>
+            </h1>
+            <p className="text-lg text-sidebar-foreground/85 leading-relaxed">
+              Demo de vinculación de comercios, registro de ventas y captura de evidencias con GPS para el flujo de comercialización.
+            </p>
+          </div>
+        </div>
+
+        {/* Footer */}
+        <div className="text-sm text-sidebar-foreground/70 z-10 mt-auto">
+          &copy; 2026 M&F Plataforma Fintech Demo.
+        </div>
+      </div>
+
+      {/* Right Side: Login Form */}
+      <div className="flex items-center justify-center p-8 bg-background">
+        <div className="w-full max-w-md space-y-8">
+          <div className="text-center lg:text-left">
+            <h2 className="text-3xl font-bold tracking-tight text-foreground">Bienvenido de nuevo</h2>
+            <p className="mt-2 text-muted-foreground">Ingrese sus credenciales para acceder a su cuenta.</p>
+          </div>
+
+          <form action={handleSubmit} className="space-y-6">
+            <div className="space-y-2">
+              <Label htmlFor="email">Correo Electrónico</Label>
+              <Input 
+                id="email" 
+                name="email" 
+                type="email" 
+                placeholder="nombre@empresa.com" 
+                className="h-11"
+                required 
+              />
+            </div>
+            
+            <div className="space-y-2">
+              <div className="flex items-center justify-between">
+                <Label htmlFor="password">Contraseña</Label>
+              </div>
+              <div className="relative">
+                <Input 
+                  id="password" 
+                  name="password" 
+                  type={showPassword ? "text" : "password"} 
+                  className="h-11 pr-10"
+                  required 
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword(!showPassword)}
+                  className="absolute right-3 top-3 text-muted-foreground hover:text-foreground"
+                >
+                  {showPassword ? (
+                    <EyeOff className="h-5 w-5" />
+                  ) : (
+                    <Eye className="h-5 w-5" />
+                  )}
+                </button>
+              </div>
+            </div>
+
+            <Button className="w-full h-11 text-base" type="submit" disabled={loading}>
+              {loading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+              Iniciar Sesión
+            </Button>
+
+            <div className="text-sm text-muted-foreground text-center">
+              ¿Eres cliente?{" "}
+              <Link href="/register" className="text-primary font-semibold hover:underline">
+                Regístrate aquí
+              </Link>
+            </div>
+          </form>
+
+          <div className="bg-muted/40 p-4 rounded-lg border border-border">
+            <p className="text-sm font-semibold text-foreground mb-2 uppercase tracking-wide">Credenciales Demo:</p>
+            <div className="grid grid-cols-1 gap-2 text-sm text-foreground">
+              <div className="flex justify-between">
+                <span>Admin:</span>
+                <span className="font-mono bg-muted px-2 py-0.5 rounded border border-border">admin@mf.com / admin</span>
+              </div>
+              <div className="flex justify-between">
+                <span>Operador:</span>
+                <span className="font-mono bg-muted px-2 py-0.5 rounded border border-border">operador@mf.com / 123</span>
+              </div>
+              <div className="flex justify-between">
+                <span>Cumplimiento:</span>
+                <span className="font-mono bg-muted px-2 py-0.5 rounded border border-border">cumplimiento@mf.com / 123</span>
+              </div>
+              <div className="flex justify-between">
+                <span>Gestor Vanti:</span>
+                <span className="font-mono bg-muted px-2 py-0.5 rounded border border-border">gestor@vanti.com / 123</span>
+              </div>
+              <div className="flex justify-between">
+                <span>Comercio:</span>
+                <span className="font-mono bg-muted px-2 py-0.5 rounded border border-border">comercio@demo.com / 123</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}

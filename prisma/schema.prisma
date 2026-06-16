@@ -1,0 +1,175 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id       String   @id @default(uuid())
+  email    String   @unique
+  name     String
+  role     String
+  password String
+
+  commerce Commerce? @relation("CommerceUser", fields: [commerceId], references: [id])
+  commerceId String? @unique
+
+  client Client? @relation("ClientUser", fields: [clientId], references: [id])
+  clientId String? @unique
+}
+
+model Commerce {
+  id            String         @id @default(uuid())
+  nit           String         @unique
+  businessName  String
+  legalRep      String
+  businessLine  String
+  redescuentoPct Decimal
+  status        String         @default("PENDING")
+  onboardingStep String        @default("REGISTERED")
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+
+  attachments   CommerceAttachment[]
+  sales         Sale[]
+  loans         Loan[]
+  user          User?          @relation("CommerceUser")
+}
+
+model CommerceAttachment {
+  id         String   @id @default(uuid())
+  type       String
+  url        String
+  uploadedAt DateTime @default(now())
+  commerceId String
+  commerce   Commerce @relation(fields: [commerceId], references: [id], onDelete: Cascade)
+}
+
+model Client {
+  id          String   @id @default(uuid())
+  cc          String   @unique
+  fullName    String
+  birthDate   DateTime?
+  address     String?
+  phone       String?
+  email       String?
+  creditLimit Decimal?
+
+  sales        Sale[]
+  creditChecks CreditBureauCheck[]
+  loans        Loan[]
+  otpTokens    OtpToken[]
+
+  user         User?    @relation("ClientUser")
+}
+
+model Product {
+  id             String  @id @default(uuid())
+  name           String
+  requiresSerial Boolean @default(false)
+
+  sales          Sale[]
+}
+
+model Sale {
+  id           String    @id @default(uuid())
+  commerceId   String
+  commerce     Commerce  @relation(fields: [commerceId], references: [id], onDelete: Cascade)
+  clientId     String
+  client       Client    @relation(fields: [clientId], references: [id])
+  productId    String
+  product      Product   @relation(fields: [productId], references: [id])
+  saleValue    Decimal
+  installments Int
+  serial       String?
+  createdAt    DateTime  @default(now())
+
+  evidences    SaleEvidence[]
+}
+
+model SaleEvidence {
+  id         String           @id @default(uuid())
+  saleId     String
+  sale       Sale             @relation(fields: [saleId], references: [id], onDelete: Cascade)
+  type       String
+  url        String
+  gpsLat     Decimal?
+  gpsLong    Decimal?
+  gpsAccuracy Decimal?
+  capturedAt DateTime         @default(now())
+}
+
+model CreditBureauCheck {
+  id            String   @id @default(uuid())
+  clientId      String
+  client        Client   @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  provider      String   @default("DATACREDITO_SIM")
+  score         Int
+  hasDefaults   Boolean  @default(false)
+  decision      String
+  approvedLimit Decimal?
+  rawPayload    String?
+  createdAt     DateTime @default(now())
+}
+
+model Loan {
+  id            String    @id @default(uuid())
+  clientId      String
+  client        Client    @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  commerceId    String?
+  commerce      Commerce? @relation(fields: [commerceId], references: [id], onDelete: SetNull)
+  status        String    @default("APPROVED")
+  principal     Decimal
+  approvedLimit Decimal
+  interestRate  Decimal
+  termMonths    Int
+  score         Int
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  installments  Installment[]
+  transactions  Transaction[]
+}
+
+model Installment {
+  id        String   @id @default(uuid())
+  loanId    String
+  loan      Loan     @relation(fields: [loanId], references: [id], onDelete: Cascade)
+  number    Int
+  dueDate   DateTime
+  principal Decimal
+  interest  Decimal
+  total     Decimal
+  status    String   @default("PENDING")
+  paidAt    DateTime?
+
+  transactions Transaction[]
+}
+
+model Transaction {
+  id            String       @id @default(uuid())
+  loanId         String?
+  loan           Loan?        @relation(fields: [loanId], references: [id], onDelete: SetNull)
+  installmentId  String?
+  installment    Installment? @relation(fields: [installmentId], references: [id], onDelete: SetNull)
+  type           String
+  provider       String
+  amount         Decimal
+  status         String       @default("PENDING")
+  externalRef    String?
+  createdAt      DateTime     @default(now())
+}
+
+model OtpToken {
+  id        String   @id @default(uuid())
+  clientId  String
+  client    Client   @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  code      String
+  purpose   String
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime @default(now())
+}
