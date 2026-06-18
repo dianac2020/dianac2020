@@ -1,10 +1,9 @@
 'use client'
 
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { login } from "@/app/auth-actions";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { Loader2, Eye, EyeOff } from "lucide-react";
@@ -15,18 +14,34 @@ export default function LoginPage() {
   const [showPassword, setShowPassword] = useState(false);
   const router = useRouter();
 
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const error = params.get("error");
+    if (!error) return;
+    toast.error("No se pudo iniciar sesión");
+    router.replace("/login");
+  }, [router]);
+
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (loading) return;
     setLoading(true);
     const formData = new FormData(event.currentTarget);
     try {
-      const result = (await Promise.race([
-        login(formData),
-        new Promise<never>((_, reject) =>
-          setTimeout(() => reject(new Error("LOGIN_TIMEOUT")), 15000),
-        ),
-      ])) as Awaited<ReturnType<typeof login>>;
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 15000);
+
+      const res = await fetch("/api/auth/login", {
+        method: "POST",
+        body: formData,
+        headers: { "x-mt-json": "1" },
+        signal: controller.signal,
+      });
+      clearTimeout(timeoutId);
+
+      const result = (await res.json()) as
+        | { success: true; redirectTo?: string }
+        | { success: false; error?: string };
 
       if (result.success) {
         toast.success("Inicio de sesión exitoso");
@@ -81,7 +96,7 @@ export default function LoginPage() {
             <p className="mt-2 text-muted-foreground">Ingresa tus credenciales para acceder a la plataforma.</p>
           </div>
 
-          <form onSubmit={handleSubmit} className="space-y-6">
+          <form action="/api/auth/login" method="post" onSubmit={handleSubmit} className="space-y-6">
             <div className="space-y-2">
               <Label htmlFor="email">Correo Electrónico</Label>
               <Input 

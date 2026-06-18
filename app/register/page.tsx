@@ -1,11 +1,10 @@
 'use client'
 
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { Loader2, Eye, EyeOff } from "lucide-react";
-import { registerClient } from "@/app/auth-actions";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -15,6 +14,14 @@ export default function RegisterPage() {
   const [showPassword, setShowPassword] = useState(false);
   const router = useRouter();
 
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const error = params.get("error");
+    if (!error) return;
+    toast.error("No se pudo crear la cuenta");
+    router.replace("/register");
+  }, [router]);
+
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (loading) return;
@@ -22,12 +29,20 @@ export default function RegisterPage() {
     const formData = new FormData(event.currentTarget);
 
     try {
-      const result = (await Promise.race([
-        registerClient(formData),
-        new Promise<never>((_, reject) =>
-          setTimeout(() => reject(new Error("REGISTER_TIMEOUT")), 15000),
-        ),
-      ])) as Awaited<ReturnType<typeof registerClient>>;
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 15000);
+
+      const res = await fetch("/api/auth/register", {
+        method: "POST",
+        body: formData,
+        headers: { "x-mt-json": "1" },
+        signal: controller.signal,
+      });
+      clearTimeout(timeoutId);
+
+      const result = (await res.json()) as
+        | { success: true; redirectTo?: string }
+        | { success: false; error?: string };
 
       if (!result.success) {
         toast.error(result.error || "No se pudo crear la cuenta");
@@ -55,7 +70,7 @@ export default function RegisterPage() {
           </p>
         </div>
 
-        <form onSubmit={handleSubmit} className="space-y-5">
+        <form action="/api/auth/register" method="post" onSubmit={handleSubmit} className="space-y-5">
           <div className="space-y-2">
             <Label htmlFor="fullName">Nombre completo</Label>
             <Input id="fullName" name="fullName" className="h-11" required />
