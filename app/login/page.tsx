@@ -17,13 +17,19 @@ export default function LoginPage() {
 
   async function handleSubmit(formData: FormData) {
     setLoading(true);
-    const result = await login(formData);
-    
-    if (result.success) {
-      toast.success("Inicio de sesión exitoso");
-      router.push(result.redirectTo || "/overview");
-    } else {
+    try {
+      const result = await login(formData);
+
+      if (result.success) {
+        toast.success("Inicio de sesión exitoso");
+        router.push(result.redirectTo || "/overview");
+        return;
+      }
+
       toast.error(result.error || "Error al iniciar sesión");
+    } catch {
+      toast.error("Error inesperado al iniciar sesión");
+    } finally {
       setLoading(false);
     }
   }

@@ -61,39 +61,47 @@ function verifyJwt(token: string): JwtPayload | null {
 }
 
 export async function login(formData: FormData) {
-  const email = (formData.get('email') as string).trim();
-  const password = (formData.get('password') as string).trim();
+  const email = (formData.get('email') as string | null)?.trim().toLowerCase();
+  const password = (formData.get('password') as string | null)?.trim();
 
   if (!email || !password) {
-    return { success: false, error: "Email y contraseña requeridos" };
+    return { success: false as const, error: "Email y contraseña requeridos" };
   }
 
-  const user = await prisma.user.findUnique({
-    where: { email },
-  });
+  try {
+    const user = await prisma.user.findUnique({
+      where: { email },
+    });
 
-  if (!user) {
-    return { success: false, error: "Credenciales inválidas" };
+    if (!user) {
+      return { success: false as const, error: "Credenciales inválidas" };
+    }
+
+    const passwordsMatch = await compare(password, user.password);
+
+    if (!passwordsMatch) {
+      return { success: false as const, error: "Credenciales inválidas" };
+    }
+
+    const cookieStore = await cookies();
+    const exp = Math.floor(Date.now() / 1000) + 60 * 60 * 24 * 7;
+    const token = signJwt({ sub: user.id, exp });
+    cookieStore.set('auth_token', token, {
+      httpOnly: true,
+      secure: process.env.NODE_ENV === 'production',
+      maxAge: 60 * 60 * 24 * 7,
+      path: '/',
+    });
+
+    const redirectTo = user.role === "CLIENTE" ? "/b2c" : "/overview";
+    return { success: true as const, redirectTo };
+  } catch (error) {
+    console.error("Error en login", error);
+    return {
+      success: false as const,
+      error: "No se pudo iniciar sesión. Verifique DATABASE_URL y JWT_SECRET en producción.",
+    };
   }
-
-  const passwordsMatch = await compare(password, user.password);
-
-  if (!passwordsMatch) {
-    return { success: false, error: "Credenciales inválidas" };
-  }
-
-  const cookieStore = await cookies();
-  const exp = Math.floor(Date.now() / 1000) + 60 * 60 * 24 * 7;
-  const token = signJwt({ sub: user.id, exp });
-  cookieStore.set('auth_token', token, {
-    httpOnly: true,
-    secure: process.env.NODE_ENV === 'production',
-    maxAge: 60 * 60 * 24 * 7, // 1 week
-    path: '/',
-  });
-
-  const redirectTo = user.role === "CLIENTE" ? "/b2c" : "/overview";
-  return { success: true, redirectTo };
 }
 
 export async function registerClient(formData: FormData) {
@@ -111,14 +119,14 @@ export async function registerClient(formData: FormData) {
     return { success: false as const, error: "La contraseña debe tener al menos 6 caracteres" };
   }
 
-  const emailExists = await prisma.user.findUnique({ where: { email } });
-  if (emailExists) {
-    return { success: false as const, error: "Ya existe una cuenta con ese correo" };
-  }
-
-  const hashed = await hash(password, 10);
-
   try {
+    const emailExists = await prisma.user.findUnique({ where: { email } });
+    if (emailExists) {
+      return { success: false as const, error: "Ya existe una cuenta con ese correo" };
+    }
+
+    const hashed = await hash(password, 10);
+
     const result = await prisma.$transaction(async (tx) => {
       const client = await tx.client.upsert({
         where: { cc },
@@ -150,8 +158,12 @@ export async function registerClient(formData: FormData) {
     });
 
     return { success: true as const, redirectTo: "/b2c" };
-  } catch {
-    return { success: false as const, error: "No se pudo crear la cuenta" };
+  } catch (error) {
+    console.error("Error en registro de cliente", error);
+    return {
+      success: false as const,
+      error: "No se pudo crear la cuenta. Verifique DATABASE_URL y JWT_SECRET en producción.",
+    };
   }
 }
 
@@ -174,7 +186,8 @@ export async function getCurrentUser() {
       where: { id: payload.sub },
     });
     return user;
-  } catch {
+  } catch (error) {
+    console.error("Error obteniendo usuario actual", error);
     return null;
   }
 }
