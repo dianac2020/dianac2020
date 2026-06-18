@@ -70,7 +70,7 @@ export default function LoginPage() {
         <div className="w-full max-w-md space-y-8">
           <div className="text-center lg:text-left">
             <h2 className="text-3xl font-bold tracking-tight text-foreground">Bienvenido de nuevo</h2>
-            <p className="mt-2 text-muted-foreground">Ingrese sus credenciales para acceder a su cuenta.</p>
+            <p className="mt-2 text-muted-foreground">Ingresa tus credenciales para acceder a la plataforma.</p>
           </div>
 
           <form action={handleSubmit} className="space-y-6">
