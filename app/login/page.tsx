@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from "react";
+import { useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -15,10 +15,18 @@ export default function LoginPage() {
   const [showPassword, setShowPassword] = useState(false);
   const router = useRouter();
 
-  async function handleSubmit(formData: FormData) {
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (loading) return;
     setLoading(true);
+    const formData = new FormData(event.currentTarget);
     try {
-      const result = await login(formData);
+      const result = (await Promise.race([
+        login(formData),
+        new Promise<never>((_, reject) =>
+          setTimeout(() => reject(new Error("LOGIN_TIMEOUT")), 15000),
+        ),
+      ])) as Awaited<ReturnType<typeof login>>;
 
       if (result.success) {
         toast.success("Inicio de sesión exitoso");
@@ -73,7 +81,7 @@ export default function LoginPage() {
             <p className="mt-2 text-muted-foreground">Ingresa tus credenciales para acceder a la plataforma.</p>
           </div>
 
-          <form action={handleSubmit} className="space-y-6">
+          <form onSubmit={handleSubmit} className="space-y-6">
             <div className="space-y-2">
               <Label htmlFor="email">Correo Electrónico</Label>
               <Input 

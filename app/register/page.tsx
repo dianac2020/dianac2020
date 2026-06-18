@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from "react";
+import { useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
@@ -15,18 +15,32 @@ export default function RegisterPage() {
   const [showPassword, setShowPassword] = useState(false);
   const router = useRouter();
 
-  async function handleSubmit(formData: FormData) {
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (loading) return;
     setLoading(true);
-    const result = await registerClient(formData);
+    const formData = new FormData(event.currentTarget);
 
-    if (!result.success) {
-      toast.error(result.error || "No se pudo crear la cuenta");
+    try {
+      const result = (await Promise.race([
+        registerClient(formData),
+        new Promise<never>((_, reject) =>
+          setTimeout(() => reject(new Error("REGISTER_TIMEOUT")), 15000),
+        ),
+      ])) as Awaited<ReturnType<typeof registerClient>>;
+
+      if (!result.success) {
+        toast.error(result.error || "No se pudo crear la cuenta");
+        return;
+      }
+
+      toast.success("Cuenta creada. Bienvenido");
+      router.push(result.redirectTo || "/b2c");
+    } catch {
+      toast.error("Error inesperado al crear la cuenta");
+    } finally {
       setLoading(false);
-      return;
     }
-
-    toast.success("Cuenta creada. Bienvenido");
-    router.push(result.redirectTo || "/b2c");
   }
 
   return (
@@ -41,7 +55,7 @@ export default function RegisterPage() {
           </p>
         </div>
 
-        <form action={handleSubmit} className="space-y-5">
+        <form onSubmit={handleSubmit} className="space-y-5">
           <div className="space-y-2">
             <Label htmlFor="fullName">Nombre completo</Label>
             <Input id="fullName" name="fullName" className="h-11" required />
