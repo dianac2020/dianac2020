@@ -1,0 +1,84 @@
+import { PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
+import crypto from "node:crypto";
+
+function getRequiredEnv(name: string) {
+  const value = process.env[name]?.trim();
+  if (!value) {
+    throw new Error(`${name} no está configurado`);
+  }
+  return value;
+}
+
+export function getS3Config() {
+  const region = getRequiredEnv("AWS_REGION");
+  const bucket = getRequiredEnv("AWS_S3_BUCKET_NAME");
+  const accessKeyId = getRequiredEnv("AWS_ACCESS_KEY_ID");
+  const secretAccessKey = getRequiredEnv("AWS_SECRET_ACCESS_KEY");
+  const publicBaseUrl =
+    process.env.AWS_S3_PUBLIC_BASE_URL?.trim() ||
+    `https://${bucket}.s3.${region}.amazonaws.com`;
+
+  return {
+    region,
+    bucket,
+    publicBaseUrl: publicBaseUrl.replace(/\/+$/, ""),
+    credentials: {
+      accessKeyId,
+      secretAccessKey,
+    },
+  };
+}
+
+let s3Client: S3Client | null = null;
+
+export function getS3Client() {
+  if (!s3Client) {
+    const { region, credentials } = getS3Config();
+    s3Client = new S3Client({ region, credentials });
+  }
+  return s3Client;
+}
+
+export function buildS3ObjectUrl(key: string) {
+  const { publicBaseUrl } = getS3Config();
+  const encodedKey = key
+    .split("/")
+    .map((segment) => encodeURIComponent(segment))
+    .join("/");
+  return `${publicBaseUrl}/${encodedKey}`;
+}
+
+export function createS3ObjectKey(folder: string, originalName: string) {
+  const normalizedFolder = folder.replace(/^\/+|\/+$/g, "");
+  const safeName = originalName.replace(/[^\w.\-]+/g, "_");
+  const suffix = crypto.randomUUID();
+  return `${normalizedFolder}/${suffix}-${safeName}`;
+}
+
+export async function uploadBufferToS3({
+  key,
+  body,
+  contentType,
+}: {
+  key: string;
+  body: Buffer;
+  contentType: string;
+}) {
+  const client = getS3Client();
+  const { bucket } = getS3Config();
+
+  await client.send(
+    new PutObjectCommand({
+      Bucket: bucket,
+      Key: key,
+      Body: body,
+      ContentType: contentType,
+    }),
+  );
+
+  return {
+    key,
+    url: buildS3ObjectUrl(key),
+  };
+}
+

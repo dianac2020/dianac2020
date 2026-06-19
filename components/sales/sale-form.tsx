@@ -14,7 +14,7 @@ import {
 } from "@/components/ui/select";
 import { toast } from "sonner";
 import { createSale } from "@/app/actions";
-import { upload } from "@vercel/blob/client";
+import { uploadFileToS3 } from "@/lib/upload-to-s3";
 
 type ProductOption = {
   id: string;
@@ -50,11 +50,7 @@ export function SaleForm({
   );
 
   async function uploadEvidence(file: File, folder: string) {
-    const safeName = file.name.replace(/[^\w.\-]+/g, "_");
-    return upload(`${folder}/${safeName}`, file, {
-      access: "public",
-      handleUploadUrl: "/api/blob/upload",
-    });
+    return uploadFileToS3(file, folder);
   }
 
   async function handleSubmit(formData: FormData) {
@@ -93,15 +89,15 @@ export function SaleForm({
         return;
       }
 
-      const [clientBlob, deliveryBlob] = await Promise.all([
+      const [clientPhotoUrl, deliveryPhotoUrl] = await Promise.all([
         uploadEvidence(clientPhoto, "sales/client"),
         uploadEvidence(deliveryPhoto, "sales/delivery"),
       ]);
 
       formData.delete("clientPhoto");
       formData.delete("deliveryPhoto");
-      formData.set("clientPhotoUrl", clientBlob.url);
-      formData.set("deliveryPhotoUrl", deliveryBlob.url);
+      formData.set("clientPhotoUrl", clientPhotoUrl);
+      formData.set("deliveryPhotoUrl", deliveryPhotoUrl);
 
       const result = await createSale(formData);
       setLoading(false);
