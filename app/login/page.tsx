@@ -120,7 +120,7 @@ export default function LoginPage() {
           </form>
 
           <div className="bg-muted/40 p-4 rounded-lg border border-border">
-            <p className="text-sm font-semibold text-foreground mb-2 uppercase tracking-wide">Credenciales Demo:</p>
+            <p className="text-sm font-semibold text-foreground mb-2 uppercase tracking-wide">Credenciales de acceso:</p>
             <div className="grid grid-cols-1 gap-2 text-sm text-foreground">
               <div className="flex justify-between">
                 <span>Admin:</span>
