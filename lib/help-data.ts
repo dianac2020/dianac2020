@@ -15,7 +15,7 @@ export type HelpArticle = {
 export const helpArticles: HelpArticle[] = [
   {
     slug: "introduccion-plataforma",
-    title: "Introducción a M&F Fintech Platform",
+    title: "Introducción a Appmototool",
     description: "Conceptos básicos y navegación del dashboard del demo.",
     category: "General",
     roles: ["ADMIN", "OPERADOR", "OFICIAL_CUMPLIMIENTO", "GESTOR_VANTI", "COMERCIO"],

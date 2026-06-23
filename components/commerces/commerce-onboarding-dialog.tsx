@@ -15,7 +15,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { toast } from "sonner";
 import { createCommerce, uploadCommerceDocs } from "@/app/actions";
-import { upload } from "@vercel/blob/client";
+import { uploadFileToS3 } from "@/lib/upload-to-s3";
 
 type Step = 1 | 2;
 
@@ -75,12 +75,8 @@ export function CommerceOnboardingDialog() {
 
       const uploads = await Promise.all(
         files.map(async ({ key, file }) => {
-          const safeName = file.name.replace(/[^\w.\-]+/g, "_");
-          const blob = await upload(`commerces/${commerceId}/${key}/${safeName}`, file, {
-            access: "public",
-            handleUploadUrl: "/api/blob/upload",
-          });
-          return { key, url: blob.url };
+          const url = await uploadFileToS3(file, `commerces/${commerceId}/${key}`);
+          return { key, url };
         }),
       );
 

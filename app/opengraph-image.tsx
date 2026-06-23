@@ -62,11 +62,11 @@ export default function OpenGraphImage() {
                 letterSpacing: 1,
               }}
             >
-              MF
+              MT
             </div>
             <div style={{ display: "flex", flexDirection: "column" }}>
               <div style={{ fontSize: 44, fontWeight: 800, lineHeight: 1.05 }}>
-                M&amp;F Fintech Platform
+                Appmototool
               </div>
               <div
                 style={{
