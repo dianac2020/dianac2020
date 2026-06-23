@@ -6,6 +6,11 @@ import { hash } from "bcryptjs";
 import { getCurrentUser } from "@/app/auth-actions";
 import crypto from "node:crypto";
 import type { AdvisorDirectoryItem } from "@/lib/advisors";
+import {
+  INTERNAL_USER_ROLES,
+  isInternalUserRole,
+  type InternalUserDirectoryItem,
+} from "@/lib/internal-users";
 
 async function requireUser(roles?: string[]) {
   const user = await getCurrentUser();
@@ -268,13 +273,17 @@ export async function createUser(formData: FormData) {
   const auth = await requireUser(["ADMIN"]);
   if (!auth.ok) return { success: false, error: auth.error };
 
-  const name = formData.get('name') as string;
-  const email = formData.get('email') as string;
-  const password = formData.get('password') as string;
-  const role = formData.get('role') as string;
+  const name = (formData.get("name") as string | null)?.trim() ?? "";
+  const email = (formData.get("email") as string | null)?.trim().toLowerCase() ?? "";
+  const password = (formData.get("password") as string | null)?.trim() ?? "";
+  const role = (formData.get("role") as string | null)?.trim() ?? "";
 
   if (!name || !email || !password || !role) {
     return { success: false, error: "Todos los campos son requeridos" };
+  }
+
+  if (!isInternalUserRole(role)) {
+    return { success: false, error: "El rol seleccionado no está permitido" };
   }
 
   try {
@@ -287,10 +296,126 @@ export async function createUser(formData: FormData) {
         role,
       },
     });
-    revalidatePath('/users');
+    revalidatePath("/users");
     return { success: true };
   } catch {
     return { success: false, error: "Error al crear usuario. Verifique si el correo ya existe." };
+  }
+}
+
+function mapInternalUser(user: {
+  id: string;
+  name: string;
+  email: string;
+  role: string;
+  active: boolean;
+}): InternalUserDirectoryItem {
+  return {
+    id: user.id,
+    name: user.name,
+    email: user.email,
+    role: isInternalUserRole(user.role) ? user.role : "ADMIN",
+    active: user.active,
+  };
+}
+
+export async function getInternalUsers() {
+  const auth = await requireUser(["ADMIN"]);
+  if (!auth.ok) return { success: false, error: auth.error, users: [] as InternalUserDirectoryItem[] };
+
+  try {
+    const users = await prisma.user.findMany({
+      where: { role: { in: [...INTERNAL_USER_ROLES] } },
+      orderBy: [{ active: "desc" }, { name: "asc" }],
+      select: {
+        id: true,
+        name: true,
+        email: true,
+        role: true,
+        active: true,
+      },
+    });
+
+    return {
+      success: true,
+      users: users.map(mapInternalUser),
+    };
+  } catch {
+    return {
+      success: false,
+      error: "No se pudo consultar el directorio de usuarios internos",
+      users: [] as InternalUserDirectoryItem[],
+    };
+  }
+}
+
+export async function updateInternalUser(formData: FormData) {
+  const auth = await requireUser(["ADMIN"]);
+  if (!auth.ok) return { success: false, error: auth.error };
+
+  const userId = (formData.get("userId") as string | null)?.trim() ?? "";
+  const name = (formData.get("name") as string | null)?.trim() ?? "";
+  const email = (formData.get("email") as string | null)?.trim().toLowerCase() ?? "";
+  const role = (formData.get("role") as string | null)?.trim() ?? "";
+
+  if (!userId || !name || !email || !role) {
+    return { success: false, error: "Todos los campos son requeridos" };
+  }
+
+  if (!isInternalUserRole(role)) {
+    return { success: false, error: "El rol seleccionado no está permitido" };
+  }
+
+  try {
+    const existingUser = await prisma.user.findFirst({
+      where: { id: userId, role: { in: [...INTERNAL_USER_ROLES] } },
+      select: { id: true },
+    });
+
+    if (!existingUser) {
+      return { success: false, error: "Usuario interno no encontrado" };
+    }
+
+    await prisma.user.update({
+      where: { id: userId },
+      data: {
+        name,
+        email,
+        role,
+      },
+    });
+
+    revalidatePath("/users");
+    return { success: true };
+  } catch {
+    return { success: false, error: "No se pudo actualizar el usuario" };
+  }
+}
+
+export async function toggleInternalUserStatus(userId: string) {
+  const auth = await requireUser(["ADMIN"]);
+  if (!auth.ok) return { success: false, error: auth.error };
+
+  try {
+    const user = await prisma.user.findFirst({
+      where: { id: userId, role: { in: [...INTERNAL_USER_ROLES] } },
+      select: { id: true, active: true },
+    });
+
+    if (!user) {
+      return { success: false, error: "Usuario interno no encontrado" };
+    }
+
+    const updated = await prisma.user.update({
+      where: { id: user.id },
+      data: { active: !user.active },
+      select: { active: true },
+    });
+
+    revalidatePath("/users");
+    return { success: true, active: updated.active };
+  } catch {
+    return { success: false, error: "No se pudo actualizar el estado del usuario" };
   }
 }
 

@@ -20,76 +20,97 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Plus } from "lucide-react";
+import { Plus, PencilLine } from "lucide-react";
 import { toast } from "sonner";
-import { createUser } from "@/app/actions";
+import { createUser, updateInternalUser } from "@/app/actions";
+import { INTERNAL_USER_ROLE_OPTIONS, type InternalUserDirectoryItem } from "@/lib/internal-users";
 
-export function UserDialog() {
+interface UserDialogProps {
+  user?: InternalUserDirectoryItem | null;
+  onSaved?: () => void;
+}
+
+export function UserDialog({ user, onSaved }: UserDialogProps) {
   const [open, setOpen] = useState(false);
   const [loading, setLoading] = useState(false);
+  const isEditMode = Boolean(user);
 
   async function handleSubmit(formData: FormData) {
     setLoading(true);
-    const result = await createUser(formData);
+    const result = isEditMode ? await updateInternalUser(formData) : await createUser(formData);
     setLoading(false);
 
     if (result.success) {
-      toast.success("Usuario creado exitosamente");
+      toast.success(isEditMode ? "Usuario actualizado exitosamente" : "Usuario creado exitosamente");
       setOpen(false);
+      onSaved?.();
     } else {
-      toast.error(result.error || "Error al crear usuario");
+      toast.error(result.error || (isEditMode ? "Error al actualizar usuario" : "Error al crear usuario"));
     }
   }
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
-        <Button>
-          <Plus className="mr-2 h-4 w-4" /> Nuevo usuario
+        <Button variant={isEditMode ? "outline" : "default"} size={isEditMode ? "sm" : "default"}>
+          {isEditMode ? <PencilLine className="mr-2 h-4 w-4" /> : <Plus className="mr-2 h-4 w-4" />}
+          {isEditMode ? "Editar" : "Nuevo usuario"}
         </Button>
       </DialogTrigger>
       <DialogContent className="sm:max-w-[425px]">
         <DialogHeader>
-          <DialogTitle>Crear nuevo usuario</DialogTitle>
+          <DialogTitle>{isEditMode ? "Editar usuario interno" : "Crear nuevo usuario"}</DialogTitle>
           <DialogDescription>
-            Complete los datos para registrar un nuevo usuario en el sistema.
+            {isEditMode
+              ? "Actualice los datos básicos del usuario interno."
+              : "Complete los datos para registrar personal interno del sistema."}
           </DialogDescription>
         </DialogHeader>
         <form action={handleSubmit}>
+          {isEditMode ? <input type="hidden" name="userId" value={user?.id ?? ""} /> : null}
           <div className="grid gap-4 py-4">
             <div className="grid grid-cols-4 items-center gap-4">
               <Label htmlFor="name" className="text-right">
                 Nombre
               </Label>
-              <Input id="name" name="name" className="col-span-3" required />
+              <Input id="name" name="name" className="col-span-3" defaultValue={user?.name ?? ""} required />
             </div>
             <div className="grid grid-cols-4 items-center gap-4">
               <Label htmlFor="email" className="text-right">
                 Email
               </Label>
-              <Input id="email" name="email" type="email" className="col-span-3" required />
+              <Input
+                id="email"
+                name="email"
+                type="email"
+                className="col-span-3"
+                defaultValue={user?.email ?? ""}
+                required
+              />
             </div>
-            <div className="grid grid-cols-4 items-center gap-4">
-              <Label htmlFor="password" className="text-right">
-                Password
-              </Label>
-              <Input id="password" name="password" type="password" className="col-span-3" required />
-            </div>
+            {!isEditMode ? (
+              <div className="grid grid-cols-4 items-center gap-4">
+                <Label htmlFor="password" className="text-right">
+                  Password
+                </Label>
+                <Input id="password" name="password" type="password" className="col-span-3" required />
+              </div>
+            ) : null}
             <div className="grid grid-cols-4 items-center gap-4">
               <Label htmlFor="role" className="text-right">
                 Rol
               </Label>
               <div className="col-span-3">
-                <Select name="role" required defaultValue="OPERADOR">
+                <Select name="role" required defaultValue={user?.role ?? "GESTOR_VANTI"}>
                   <SelectTrigger>
                     <SelectValue placeholder="Seleccione un rol" />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="ADMIN">Admin</SelectItem>
-                    <SelectItem value="OPERADOR">Operador</SelectItem>
-                    <SelectItem value="OFICIAL_CUMPLIMIENTO">Oficial de cumplimiento</SelectItem>
-                    <SelectItem value="GESTOR_VANTI">Gestor comercial</SelectItem>
-                    <SelectItem value="COMERCIO">Comercio</SelectItem>
+                    {INTERNAL_USER_ROLE_OPTIONS.map((roleOption) => (
+                      <SelectItem key={roleOption.value} value={roleOption.value}>
+                        {roleOption.label}
+                      </SelectItem>
+                    ))}
                   </SelectContent>
                 </Select>
               </div>
@@ -97,7 +118,7 @@ export function UserDialog() {
           </div>
           <DialogFooter>
             <Button type="submit" disabled={loading}>
-              {loading ? "Guardando..." : "Guardar Usuario"}
+              {loading ? "Guardando..." : isEditMode ? "Guardar cambios" : "Guardar usuario"}
             </Button>
           </DialogFooter>
         </form>

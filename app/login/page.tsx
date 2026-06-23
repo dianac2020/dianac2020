@@ -119,28 +119,33 @@ export default function LoginPage() {
           </form>
 
           <div className="bg-muted/40 p-4 rounded-lg border border-border">
-            <p className="text-sm font-semibold text-foreground mb-2 uppercase tracking-wide">Credenciales de acceso:</p>
+            <p className="text-sm font-semibold text-foreground mb-1 uppercase tracking-wide">Credenciales de acceso</p>
+            <p className="text-xs text-muted-foreground mb-3">
+              Usuarios internos oficiales habilitados para ambiente local.
+            </p>
             <div className="grid grid-cols-1 gap-2 text-sm text-foreground">
-              <div className="flex justify-between">
+              <div className="flex justify-between gap-3">
                 <span>Admin:</span>
-                <span className="font-mono bg-muted px-2 py-0.5 rounded border border-border">admin@mf.com / admin</span>
+                <span className="font-mono bg-muted px-2 py-0.5 rounded border border-border text-right">
+                  diego.direccion@appmototool.com
+                </span>
               </div>
-              <div className="flex justify-between">
-                <span>Operador:</span>
-                <span className="font-mono bg-muted px-2 py-0.5 rounded border border-border">operador@mf.com / 123</span>
-              </div>
-              <div className="flex justify-between">
-                <span>Cumplimiento:</span>
-                <span className="font-mono bg-muted px-2 py-0.5 rounded border border-border">cumplimiento@mf.com / 123</span>
-              </div>
-              <div className="flex justify-between">
+              <div className="flex justify-between gap-3">
                 <span>Gestor comercial:</span>
-                <span className="font-mono bg-muted px-2 py-0.5 rounded border border-border">gestor@vanti.com / 123</span>
+                <span className="font-mono bg-muted px-2 py-0.5 rounded border border-border text-right">
+                  paola.comercial@appmototool.com
+                </span>
               </div>
-              <div className="flex justify-between">
-                <span>Comercio:</span>
-                <span className="font-mono bg-muted px-2 py-0.5 rounded border border-border">comercio@demo.com / 123</span>
+              <div className="flex justify-between gap-3">
+                <span>Oficial de cumplimiento:</span>
+                <span className="font-mono bg-muted px-2 py-0.5 rounded border border-border text-right">
+                  andrea.legal@appmototool.com
+                </span>
               </div>
+            </div>
+            <div className="mt-3 rounded-md border border-border bg-background/80 px-3 py-2 text-sm">
+              <span className="font-medium text-foreground">Contraseña temporal:</span>{" "}
+              <span className="font-mono text-foreground">Appmototool2026!</span>
             </div>
           </div>
         </div>
