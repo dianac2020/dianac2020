@@ -13,8 +13,9 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Platform AppMototool",
-  description: "Demo de onboarding de comercios, aprobaciones y registro de ventas con evidencia GPS",
+  title: "Appmototool",
+  description:
+    "Aplicación para la vinculación de comercios, registro de ventas y captura de evidencias con GPS para el flujo de comercialización.",
   metadataBase: new URL(
     process.env.NEXT_PUBLIC_SITE_URL
       ? process.env.NEXT_PUBLIC_SITE_URL
@@ -27,24 +28,24 @@ export const metadata: Metadata = {
     shortcut: [{ url: "/icon.svg", type: "image/svg+xml" }],
   },
   openGraph: {
-    title: "Platform AppMototool",
+    title: "Appmototool",
     description:
-      "Demo de onboarding de comercios, aprobaciones y registro de ventas con evidencia GPS",
+      "Aplicación para la vinculación de comercios, registro de ventas y captura de evidencias con GPS para el flujo de comercialización.",
     type: "website",
     images: [
       {
         url: "/opengraph-image",
         width: 1200,
         height: 630,
-        alt: "Platform AppMototool",
+        alt: "Appmototool",
       },
     ],
   },
   twitter: {
     card: "summary_large_image",
-    title: "Platform AppMototool",
+    title: "Appmototool",
     description:
-      "Demo de onboarding de comercios, aprobaciones y registro de ventas con evidencia GPS",
+      "Aplicación para la vinculación de comercios, registro de ventas y captura de evidencias con GPS para el flujo de comercialización.",
     images: ["/opengraph-image"],
   },
 };
