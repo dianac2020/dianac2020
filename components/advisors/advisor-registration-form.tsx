@@ -87,6 +87,9 @@ export function AdvisorRegistrationForm({
       setLocked(true);
       setLastSubmittedMode(response.mode === "updated" ? "edit" : "create");
       toast.success(response.mode === "updated" ? "Asesor actualizado correctamente" : "Asesor registrado correctamente");
+      if (response.warning) {
+        toast.warning(response.warning);
+      }
       onSaved?.();
     } catch {
       toast.error("No se pudo registrar el asesor");

@@ -5,8 +5,8 @@ import { revalidatePath } from "next/cache";
 import { hash } from "bcryptjs";
 import { getCurrentUser } from "@/app/auth-actions";
 import crypto from "node:crypto";
+import { uploadAdvisorDocument } from "@/lib/advisor-document-storage";
 import type { AdvisorDirectoryItem } from "@/lib/advisors";
-import { saveMockUpload } from "@/lib/mock-upload-storage";
 
 async function requireUser(roles?: string[]) {
   const user = await getCurrentUser();
@@ -413,9 +413,9 @@ export async function createAdvisor(formData: FormData) {
         return { success: false, error: "Asesor no encontrado" };
       }
 
-      const uploadedRutUrl = rutFile?.name
-        ? await saveMockUpload(rutFile, `advisors/${existingAdvisor.codigoAsesor ?? existingAdvisor.id}/RUT`)
-        : null;
+      const uploadedRut = rutFile?.name
+        ? await uploadAdvisorDocument(rutFile, `advisors/${existingAdvisor.codigoAsesor ?? existingAdvisor.id}/RUT`)
+        : { url: null as string | null };
 
       await prisma.$transaction(async (tx) => {
         await tx.user.update({
@@ -428,7 +428,7 @@ export async function createAdvisor(formData: FormData) {
           },
         });
 
-        if (uploadedRutUrl) {
+        if (uploadedRut.url) {
           const currentRut = await tx.document.findFirst({
             where: { userId: advisorId, name: "RUT" },
             orderBy: { createdAt: "desc" },
@@ -437,14 +437,14 @@ export async function createAdvisor(formData: FormData) {
           if (currentRut) {
             await tx.document.update({
               where: { id: currentRut.id },
-              data: { url: uploadedRutUrl },
+              data: { url: uploadedRut.url },
             });
           } else {
             await tx.document.create({
               data: {
                 userId: advisorId,
                 name: "RUT",
-                url: uploadedRutUrl,
+                url: uploadedRut.url,
               },
             });
           }
@@ -475,6 +475,7 @@ export async function createAdvisor(formData: FormData) {
         userId: updatedAdvisor.id,
         codigoAsesor: updatedAdvisor.codigoAsesor,
         rutUrl: updatedAdvisor.documents[0]?.url ?? null,
+        warning: uploadedRut.warning,
       };
     }
 
@@ -495,9 +496,9 @@ export async function createAdvisor(formData: FormData) {
     const email = `${codigoAsesor.toLowerCase()}@advisor.local`;
     const passwordPlain = crypto.randomUUID();
     const passwordHash = await hash(passwordPlain, 10);
-    const rutUrl = rutFile?.name
-      ? await saveMockUpload(rutFile, `advisors/${codigoAsesor}/RUT`)
-      : null;
+    const uploadedRut = rutFile?.name
+      ? await uploadAdvisorDocument(rutFile, `advisors/${codigoAsesor}/RUT`)
+      : { url: null as string | null };
 
     const user = await prisma.user.create({
       data: {
@@ -510,11 +511,11 @@ export async function createAdvisor(formData: FormData) {
         actividadEconomica,
         productoVender,
         active: true,
-        documents: rutUrl
+        documents: uploadedRut.url
           ? {
               create: {
                 name: "RUT",
-                url: rutUrl,
+                url: uploadedRut.url,
               },
             }
           : undefined,
@@ -531,6 +532,7 @@ export async function createAdvisor(formData: FormData) {
       userId: user.id,
       codigoAsesor: user.codigoAsesor,
       rutUrl: user.documents.find((d) => d.name === "RUT")?.url ?? null,
+      warning: uploadedRut.warning,
     };
   } catch {
     return { success: false, error: "Error al crear asesor" };
