@@ -18,7 +18,7 @@ model User {
   actividadEconomica String?
   productoVender     String?
   createdAt          DateTime  @default(now())
-  updatedAt          DateTime  @updatedAt
+  updatedAt          DateTime  @default(now()) @updatedAt
 
   commerce Commerce? @relation("CommerceUser", fields: [commerceId], references: [id])
   commerceId String? @unique
