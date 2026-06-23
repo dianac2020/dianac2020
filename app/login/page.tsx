@@ -121,7 +121,7 @@ export default function LoginPage() {
           <div className="bg-muted/40 p-4 rounded-lg border border-border">
             <p className="text-sm font-semibold text-foreground mb-1 uppercase tracking-wide">Credenciales de acceso</p>
             <p className="text-xs text-muted-foreground mb-3">
-              Usuarios internos oficiales habilitados para ambiente local.
+              Usuarios internos oficiales sincronizados para acceso administrativo.
             </p>
             <div className="grid grid-cols-1 gap-2 text-sm text-foreground">
               <div className="flex justify-between gap-3">

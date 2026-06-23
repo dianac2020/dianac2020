@@ -5,7 +5,8 @@
   "scripts": {
     "dev": "next dev",
     "build": "prisma generate && next build",
-    "vercel-build": "node scripts/prod-db-guard.mjs && prisma generate --schema=prisma/schema.prod.prisma && prisma db push --schema=prisma/schema.prod.prisma && next build",
+    "bootstrap-internal-users": "node scripts/bootstrap-internal-users.mjs",
+    "vercel-build": "node scripts/prod-db-guard.mjs && prisma generate --schema=prisma/schema.prod.prisma && prisma db push --schema=prisma/schema.prod.prisma && npm run bootstrap-internal-users && next build",
     "start": "next start",
     "lint": "eslint"
   },
