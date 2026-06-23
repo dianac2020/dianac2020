@@ -17,6 +17,7 @@ model User {
   cedula             String?
   actividadEconomica String?
   productoVender     String?
+  active             Boolean   @default(true)
   createdAt          DateTime  @default(now())
   updatedAt          DateTime  @default(now()) @updatedAt
 

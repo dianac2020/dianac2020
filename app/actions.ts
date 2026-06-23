@@ -5,7 +5,8 @@ import { revalidatePath } from "next/cache";
 import { hash } from "bcryptjs";
 import { getCurrentUser } from "@/app/auth-actions";
 import crypto from "node:crypto";
-import { uploadFileToS3 } from "@/lib/upload-to-s3";
+import type { AdvisorDirectoryItem } from "@/lib/advisors";
+import { saveMockUpload } from "@/lib/mock-upload-storage";
 
 async function requireUser(roles?: string[]) {
   const user = await getCurrentUser();
@@ -298,10 +299,93 @@ function generateCodigoAsesor() {
   return `ASE-${crypto.randomUUID().slice(0, 8).toUpperCase()}`;
 }
 
+function mapAdvisorDirectoryItem(
+  advisor: {
+    id: string;
+    codigoAsesor: string | null;
+    name: string;
+    cedula: string | null;
+    actividadEconomica: string | null;
+    productoVender: string | null;
+    active: boolean;
+    documents: Array<{ name: string; url: string }>;
+  },
+): AdvisorDirectoryItem {
+  return {
+    id: advisor.id,
+    codigoAsesor: advisor.codigoAsesor,
+    name: advisor.name,
+    cedula: advisor.cedula,
+    actividadEconomica: advisor.actividadEconomica,
+    productoVender: advisor.productoVender,
+    active: advisor.active,
+    rutUrl: advisor.documents.find((document) => document.name === "RUT")?.url ?? null,
+  };
+}
+
+export async function getAdvisorDirectory() {
+  const auth = await requireUser(["ADMIN", "OPERADOR", "OFICIAL_CUMPLIMIENTO", "GESTOR_VANTI"]);
+  if (!auth.ok) return { success: false, error: auth.error, advisors: [] as AdvisorDirectoryItem[] };
+
+  try {
+    const advisors = await prisma.user.findMany({
+      where: { role: "ASESOR" },
+      orderBy: [{ active: "desc" }, { createdAt: "desc" }],
+      include: {
+        documents: {
+          where: { name: "RUT" },
+          orderBy: { createdAt: "desc" },
+          take: 1,
+        },
+      },
+    });
+
+    return {
+      success: true,
+      advisors: advisors.map(mapAdvisorDirectoryItem),
+    };
+  } catch {
+    return {
+      success: false,
+      error: "No se pudo consultar el directorio de asesores",
+      advisors: [] as AdvisorDirectoryItem[],
+    };
+  }
+}
+
+export async function toggleAdvisorStatus(advisorId: string) {
+  const auth = await requireUser(["ADMIN", "OPERADOR", "OFICIAL_CUMPLIMIENTO", "GESTOR_VANTI"]);
+  if (!auth.ok) return { success: false, error: auth.error };
+
+  try {
+    const advisor = await prisma.user.findFirst({
+      where: { id: advisorId, role: "ASESOR" },
+      select: { id: true, active: true },
+    });
+
+    if (!advisor) {
+      return { success: false, error: "Asesor no encontrado" };
+    }
+
+    const updated = await prisma.user.update({
+      where: { id: advisor.id },
+      data: { active: !advisor.active },
+      select: { active: true },
+    });
+
+    revalidatePath("/advisors");
+
+    return { success: true, active: updated.active };
+  } catch {
+    return { success: false, error: "No se pudo actualizar el estado del asesor" };
+  }
+}
+
 export async function createAdvisor(formData: FormData) {
   const auth = await requireUser(["ADMIN", "OPERADOR", "OFICIAL_CUMPLIMIENTO", "GESTOR_VANTI"]);
   if (!auth.ok) return { success: false, error: auth.error };
 
+  const advisorId = (formData.get("advisorId") as string | null)?.trim() || null;
   const cedula = (formData.get("cedula") as string | null)?.trim();
   const name = (formData.get("name") as string | null)?.trim();
   const actividadEconomica = (formData.get("actividadEconomica") as string | null)?.trim();
@@ -312,27 +396,107 @@ export async function createAdvisor(formData: FormData) {
     return { success: false, error: "Todos los campos son requeridos" };
   }
 
-  let codigoAsesor = "";
-  for (let i = 0; i < 8; i += 1) {
-    const candidate = generateCodigoAsesor();
-    const existing = await prisma.user.findUnique({ where: { codigoAsesor: candidate } });
-    if (!existing) {
-      codigoAsesor = candidate;
-      break;
-    }
-  }
-
-  if (!codigoAsesor) {
-    return { success: false, error: "No se pudo generar un código de asesor único" };
-  }
-
-  const email = `${codigoAsesor.toLowerCase()}@advisor.local`;
-  const passwordPlain = crypto.randomUUID();
-  const passwordHash = await hash(passwordPlain, 10);
-
   try {
+    if (advisorId) {
+      const existingAdvisor = await prisma.user.findFirst({
+        where: { id: advisorId, role: "ASESOR" },
+        include: {
+          documents: {
+            where: { name: "RUT" },
+            orderBy: { createdAt: "desc" },
+            take: 1,
+          },
+        },
+      });
+
+      if (!existingAdvisor) {
+        return { success: false, error: "Asesor no encontrado" };
+      }
+
+      const uploadedRutUrl = rutFile?.name
+        ? await saveMockUpload(rutFile, `advisors/${existingAdvisor.codigoAsesor ?? existingAdvisor.id}/RUT`)
+        : null;
+
+      await prisma.$transaction(async (tx) => {
+        await tx.user.update({
+          where: { id: advisorId },
+          data: {
+            name,
+            cedula,
+            actividadEconomica,
+            productoVender,
+          },
+        });
+
+        if (uploadedRutUrl) {
+          const currentRut = await tx.document.findFirst({
+            where: { userId: advisorId, name: "RUT" },
+            orderBy: { createdAt: "desc" },
+          });
+
+          if (currentRut) {
+            await tx.document.update({
+              where: { id: currentRut.id },
+              data: { url: uploadedRutUrl },
+            });
+          } else {
+            await tx.document.create({
+              data: {
+                userId: advisorId,
+                name: "RUT",
+                url: uploadedRutUrl,
+              },
+            });
+          }
+        }
+      });
+
+      const updatedAdvisor = await prisma.user.findUnique({
+        where: { id: advisorId },
+        include: {
+          documents: {
+            where: { name: "RUT" },
+            orderBy: { createdAt: "desc" },
+            take: 1,
+          },
+        },
+      });
+
+      if (!updatedAdvisor) {
+        return { success: false, error: "No se pudo recargar el asesor actualizado" };
+      }
+
+      revalidatePath("/advisors");
+      revalidatePath("/users");
+
+      return {
+        success: true,
+        mode: "updated" as const,
+        userId: updatedAdvisor.id,
+        codigoAsesor: updatedAdvisor.codigoAsesor,
+        rutUrl: updatedAdvisor.documents[0]?.url ?? null,
+      };
+    }
+
+    let codigoAsesor = "";
+    for (let i = 0; i < 8; i += 1) {
+      const candidate = generateCodigoAsesor();
+      const existing = await prisma.user.findUnique({ where: { codigoAsesor: candidate } });
+      if (!existing) {
+        codigoAsesor = candidate;
+        break;
+      }
+    }
+
+    if (!codigoAsesor) {
+      return { success: false, error: "No se pudo generar un código de asesor único" };
+    }
+
+    const email = `${codigoAsesor.toLowerCase()}@advisor.local`;
+    const passwordPlain = crypto.randomUUID();
+    const passwordHash = await hash(passwordPlain, 10);
     const rutUrl = rutFile?.name
-      ? await uploadFileToS3(rutFile, `advisors/${codigoAsesor}/RUT`)
+      ? await saveMockUpload(rutFile, `advisors/${codigoAsesor}/RUT`)
       : null;
 
     const user = await prisma.user.create({
@@ -345,6 +509,7 @@ export async function createAdvisor(formData: FormData) {
         cedula,
         actividadEconomica,
         productoVender,
+        active: true,
         documents: rutUrl
           ? {
               create: {
@@ -362,6 +527,7 @@ export async function createAdvisor(formData: FormData) {
 
     return {
       success: true,
+      mode: "created" as const,
       userId: user.id,
       codigoAsesor: user.codigoAsesor,
       rutUrl: user.documents.find((d) => d.name === "RUT")?.url ?? null,

@@ -48,3 +48,6 @@ next-env.d.ts
 *.db
 *.sqlite
 *.sqlite3
+
+# mock uploads
+/storage/

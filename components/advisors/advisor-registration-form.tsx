@@ -1,7 +1,8 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
+import type { AdvisorDirectoryItem } from "@/lib/advisors";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -15,7 +16,17 @@ type Result =
       rutUrl: string | null;
     };
 
-export function AdvisorRegistrationForm() {
+interface AdvisorRegistrationFormProps {
+  selectedAdvisor?: AdvisorDirectoryItem | null;
+  onSaved?: () => void;
+  onCancelEdit?: () => void;
+}
+
+export function AdvisorRegistrationForm({
+  selectedAdvisor = null,
+  onSaved,
+  onCancelEdit,
+}: AdvisorRegistrationFormProps) {
   const [loading, setLoading] = useState(false);
   const [cedula, setCedula] = useState("");
   const [nombre, setNombre] = useState("");
@@ -24,6 +35,9 @@ export function AdvisorRegistrationForm() {
   const [rutFileName, setRutFileName] = useState<string | null>(null);
   const [result, setResult] = useState<Result>(null);
   const [formKey, setFormKey] = useState(0);
+  const [locked, setLocked] = useState(false);
+  const [lastSubmittedMode, setLastSubmittedMode] = useState<"create" | "edit" | null>(null);
+  const isEditing = Boolean(selectedAdvisor);
 
   const canSubmit = useMemo(() => {
     return (
@@ -34,8 +48,24 @@ export function AdvisorRegistrationForm() {
     );
   }, [actividadEconomica, cedula, nombre, productoVender]);
 
-  const locked = Boolean(result);
   const submitDisabled = loading || locked || !canSubmit;
+
+  useEffect(() => {
+    if (!selectedAdvisor) return;
+
+    setCedula(selectedAdvisor.cedula ?? "");
+    setNombre(selectedAdvisor.name);
+    setActividadEconomica(selectedAdvisor.actividadEconomica ?? "");
+    setProductoVender(selectedAdvisor.productoVender ?? "");
+    setRutFileName(null);
+    setResult({
+      codigoAsesor: selectedAdvisor.codigoAsesor ?? "—",
+      rutUrl: selectedAdvisor.rutUrl ?? null,
+    });
+    setLocked(false);
+    setLastSubmittedMode(null);
+    setFormKey((value) => value + 1);
+  }, [selectedAdvisor]);
 
   async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -54,7 +84,10 @@ export function AdvisorRegistrationForm() {
       }
 
       setResult({ codigoAsesor: response.codigoAsesor || "—", rutUrl: response.rutUrl ?? null });
-      toast.success("Asesor registrado correctamente");
+      setLocked(true);
+      setLastSubmittedMode(response.mode === "updated" ? "edit" : "create");
+      toast.success(response.mode === "updated" ? "Asesor actualizado correctamente" : "Asesor registrado correctamente");
+      onSaved?.();
     } catch {
       toast.error("No se pudo registrar el asesor");
     } finally {
@@ -69,17 +102,23 @@ export function AdvisorRegistrationForm() {
     setProductoVender("");
     setRutFileName(null);
     setResult(null);
+    setLocked(false);
+    setLastSubmittedMode(null);
     setFormKey((v) => v + 1);
+    onCancelEdit?.();
   }
 
   return (
     <div className="grid gap-6 lg:grid-cols-2">
       <Card className="overflow-hidden">
         <CardHeader className="border-b border-border bg-[radial-gradient(circle_at_top_right,_var(--tw-gradient-stops))] from-primary/20 via-background to-background">
-          <CardTitle className="text-foreground">Registro de Asesores</CardTitle>
+          <CardTitle className="text-foreground">
+            {isEditing ? "Editar Asesor" : "Registro de Asesores"}
+          </CardTitle>
         </CardHeader>
         <CardContent className="p-6">
           <form key={formKey} onSubmit={handleSubmit} className="space-y-5">
+            <input type="hidden" name="advisorId" value={selectedAdvisor?.id ?? ""} />
             <div className="grid gap-5 sm:grid-cols-2">
               <div className="space-y-2">
                 <Label htmlFor="cedula">Cédula</Label>
@@ -155,8 +194,28 @@ export function AdvisorRegistrationForm() {
 
             <div className="grid gap-3 sm:grid-cols-2">
               <Button type="submit" className="w-full h-11 sm:col-span-2" disabled={submitDisabled}>
-                {loading ? "Guardando..." : locked ? "Asesor guardado" : "Guardar asesor"}
+                {loading
+                  ? isEditing
+                    ? "Actualizando..."
+                    : "Guardando..."
+                  : locked
+                    ? lastSubmittedMode === "edit"
+                      ? "Asesor actualizado"
+                      : "Asesor guardado"
+                    : isEditing
+                      ? "Actualizar asesor"
+                      : "Guardar asesor"}
               </Button>
+              {isEditing && !locked && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  className="w-full h-11 sm:col-span-2"
+                  onClick={handleReset}
+                >
+                  Cancelar edicion
+                </Button>
+              )}
               {locked && (
                 <Button type="button" variant="outline" className="w-full h-11 sm:col-span-2" onClick={handleReset}>
                   Registrar otro asesor
@@ -174,7 +233,9 @@ export function AdvisorRegistrationForm() {
         <CardContent className="p-6">
           {!result ? (
             <div className="rounded-lg border border-dashed border-border bg-muted/20 p-6 text-sm text-muted-foreground">
-              Guarda el formulario para generar el Código de Asesor automáticamente.
+              {isEditing
+                ? "Edita los datos del asesor y guarda los cambios para actualizar el directorio."
+                : "Guarda el formulario para generar el Código de Asesor automaticamente."}
             </div>
           ) : (
             <div className="space-y-4">
@@ -189,7 +250,11 @@ export function AdvisorRegistrationForm() {
                 </div>
               </div>
               <div className="text-sm text-muted-foreground">
-                Este registro crea un asesor (usuario) y genera un código único para su gestión.
+                {locked
+                  ? lastSubmittedMode === "edit"
+                    ? "Los cambios quedaron guardados y el directorio se actualiza automaticamente."
+                    : "El nuevo asesor ya quedo disponible en el directorio inferior."
+                  : "Este registro crea un asesor (usuario) y genera un codigo unico para su gestion."}
               </div>
             </div>
           )}
