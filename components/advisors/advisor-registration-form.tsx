@@ -87,7 +87,7 @@ export function AdvisorRegistrationForm({
       setLocked(true);
       setLastSubmittedMode(response.mode === "updated" ? "edit" : "create");
       toast.success(response.mode === "updated" ? "Asesor actualizado correctamente" : "Asesor registrado correctamente");
-      if (response.warning) {
+      if ("warning" in response && typeof response.warning === "string" && response.warning) {
         toast.warning(response.warning);
       }
       onSaved?.();

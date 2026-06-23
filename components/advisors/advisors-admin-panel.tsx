@@ -3,9 +3,9 @@
 import { useRouter } from "next/navigation";
 import { useMemo, useState, useTransition } from "react";
 import { toast } from "sonner";
-import { Search, Eye, PencilLine, Power, PowerOff, Trash2 } from "lucide-react";
+import { Search, Eye, PencilLine, Power, PowerOff, Trash2, Eraser } from "lucide-react";
 import type { AdvisorDirectoryItem } from "@/lib/advisors";
-import { deleteAdvisor, toggleAdvisorStatus } from "@/app/actions";
+import { deleteAdvisor, deleteAdvisorTestRecords, toggleAdvisorStatus } from "@/app/actions";
 import { AdvisorRegistrationForm } from "@/components/advisors/advisor-registration-form";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -27,6 +27,7 @@ export function AdvisorsAdminPanel({
   const [selectedAdvisor, setSelectedAdvisor] = useState<AdvisorDirectoryItem | null>(null);
   const [togglingAdvisorId, setTogglingAdvisorId] = useState<string | null>(null);
   const [deletingAdvisorId, setDeletingAdvisorId] = useState<string | null>(null);
+  const [cleaningTests, setCleaningTests] = useState(false);
   const [isPending, startTransition] = useTransition();
 
   const filteredAdvisors = useMemo(() => {
@@ -112,6 +113,34 @@ export function AdvisorsAdminPanel({
     });
   }
 
+  function handleDeleteTests() {
+    const confirmed = window.confirm("Se eliminaran los registros de prueba Diana 1, Diana 3 y Diana 4. Deseas continuar?");
+    if (!confirmed) return;
+
+    setCleaningTests(true);
+
+    startTransition(async () => {
+      try {
+        const response = await deleteAdvisorTestRecords();
+        if (!response.success) {
+          toast.error(response.error || "No se pudieron eliminar los registros de prueba");
+          return;
+        }
+
+        toast.success(
+          response.count && response.count > 0
+            ? `Se eliminaron ${response.count} registros de prueba`
+            : "No habia registros de prueba para eliminar",
+        );
+        router.refresh();
+      } catch {
+        toast.error("No se pudieron eliminar los registros de prueba");
+      } finally {
+        setCleaningTests(false);
+      }
+    });
+  }
+
   return (
     <div className="space-y-6">
       <AdvisorRegistrationForm
@@ -148,8 +177,19 @@ export function AdvisorsAdminPanel({
                     className="h-11 border-border bg-background pl-9"
                   />
                 </div>
-                <div className="text-sm text-muted-foreground">
-                  {filteredAdvisors.length} asesor{filteredAdvisors.length === 1 ? "" : "es"}
+                <div className="flex items-center gap-3">
+                  <div className="text-sm text-muted-foreground">
+                    {filteredAdvisors.length} asesor{filteredAdvisors.length === 1 ? "" : "es"}
+                  </div>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    disabled={cleaningTests}
+                    onClick={handleDeleteTests}
+                  >
+                    <Eraser className="h-4 w-4" />
+                    Limpiar pruebas
+                  </Button>
                 </div>
               </div>
 

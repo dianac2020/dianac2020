@@ -5,7 +5,6 @@ import { revalidatePath } from "next/cache";
 import { hash } from "bcryptjs";
 import { getCurrentUser } from "@/app/auth-actions";
 import crypto from "node:crypto";
-import { uploadAdvisorDocument } from "@/lib/advisor-document-storage";
 import type { AdvisorDirectoryItem } from "@/lib/advisors";
 
 async function requireUser(roles?: string[]) {
@@ -308,9 +307,16 @@ function mapAdvisorDirectoryItem(
     actividadEconomica: string | null;
     productoVender: string | null;
     active: boolean;
-    documents: Array<{ name: string; url: string }>;
+    documents: Array<{
+      id: string;
+      name: string;
+      url: string | null;
+      content: Uint8Array | null;
+    }>;
   },
 ): AdvisorDirectoryItem {
+  const rutDocument = advisor.documents.find((document) => document.name === "RUT");
+
   return {
     id: advisor.id,
     codigoAsesor: advisor.codigoAsesor,
@@ -319,7 +325,21 @@ function mapAdvisorDirectoryItem(
     actividadEconomica: advisor.actividadEconomica,
     productoVender: advisor.productoVender,
     active: advisor.active,
-    rutUrl: advisor.documents.find((document) => document.name === "RUT")?.url ?? null,
+    rutUrl: rutDocument
+      ? rutDocument.content
+        ? `/api/documents/${rutDocument.id}`
+        : rutDocument.url
+      : null,
+  };
+}
+
+async function buildRutDocumentData(file: File) {
+  const bytes = await file.arrayBuffer();
+  return {
+    url: null,
+    fileName: file.name,
+    contentType: file.type || "application/octet-stream",
+    content: Buffer.from(bytes),
   };
 }
 
@@ -336,6 +356,12 @@ export async function getAdvisorDirectory() {
           where: { name: "RUT" },
           orderBy: { createdAt: "desc" },
           take: 1,
+          select: {
+            id: true,
+            name: true,
+            url: true,
+            content: true,
+          },
         },
       },
     });
@@ -408,6 +434,29 @@ export async function deleteAdvisor(advisorId: string) {
   }
 }
 
+export async function deleteAdvisorTestRecords() {
+  const auth = await requireUser(["ADMIN", "OPERADOR", "OFICIAL_CUMPLIMIENTO", "GESTOR_VANTI"]);
+  if (!auth.ok) return { success: false, error: auth.error };
+
+  try {
+    const result = await prisma.user.deleteMany({
+      where: {
+        role: "ASESOR",
+        name: {
+          in: ["Pruebas Diana 1", "Pruebas Diana 3", "Pruebas Diana 4"],
+        },
+      },
+    });
+
+    revalidatePath("/advisors");
+    revalidatePath("/users");
+
+    return { success: true, count: result.count };
+  } catch {
+    return { success: false, error: "No se pudieron eliminar los asesores de prueba" };
+  }
+}
+
 export async function createAdvisor(formData: FormData) {
   const auth = await requireUser(["ADMIN", "OPERADOR", "OFICIAL_CUMPLIMIENTO", "GESTOR_VANTI"]);
   if (!auth.ok) return { success: false, error: auth.error };
@@ -432,6 +481,12 @@ export async function createAdvisor(formData: FormData) {
             where: { name: "RUT" },
             orderBy: { createdAt: "desc" },
             take: 1,
+            select: {
+              id: true,
+              name: true,
+              url: true,
+              content: true,
+            },
           },
         },
       });
@@ -440,9 +495,7 @@ export async function createAdvisor(formData: FormData) {
         return { success: false, error: "Asesor no encontrado" };
       }
 
-      const uploadedRut = rutFile?.name
-        ? await uploadAdvisorDocument(rutFile, `advisors/${existingAdvisor.codigoAsesor ?? existingAdvisor.id}/RUT`)
-        : { url: null as string | null };
+      const rutDocumentData = rutFile?.name ? await buildRutDocumentData(rutFile) : null;
 
       await prisma.$transaction(async (tx) => {
         await tx.user.update({
@@ -455,7 +508,7 @@ export async function createAdvisor(formData: FormData) {
           },
         });
 
-        if (uploadedRut.url) {
+        if (rutDocumentData) {
           const currentRut = await tx.document.findFirst({
             where: { userId: advisorId, name: "RUT" },
             orderBy: { createdAt: "desc" },
@@ -464,14 +517,14 @@ export async function createAdvisor(formData: FormData) {
           if (currentRut) {
             await tx.document.update({
               where: { id: currentRut.id },
-              data: { url: uploadedRut.url },
+              data: rutDocumentData,
             });
           } else {
             await tx.document.create({
               data: {
                 userId: advisorId,
                 name: "RUT",
-                url: uploadedRut.url,
+                ...rutDocumentData,
               },
             });
           }
@@ -485,6 +538,12 @@ export async function createAdvisor(formData: FormData) {
             where: { name: "RUT" },
             orderBy: { createdAt: "desc" },
             take: 1,
+            select: {
+              id: true,
+              name: true,
+              url: true,
+              content: true,
+            },
           },
         },
       });
@@ -501,8 +560,7 @@ export async function createAdvisor(formData: FormData) {
         mode: "updated" as const,
         userId: updatedAdvisor.id,
         codigoAsesor: updatedAdvisor.codigoAsesor,
-        rutUrl: updatedAdvisor.documents[0]?.url ?? null,
-        warning: uploadedRut.warning,
+        rutUrl: mapAdvisorDirectoryItem(updatedAdvisor).rutUrl,
       };
     }
 
@@ -523,9 +581,7 @@ export async function createAdvisor(formData: FormData) {
     const email = `${codigoAsesor.toLowerCase()}@advisor.local`;
     const passwordPlain = crypto.randomUUID();
     const passwordHash = await hash(passwordPlain, 10);
-    const uploadedRut = rutFile?.name
-      ? await uploadAdvisorDocument(rutFile, `advisors/${codigoAsesor}/RUT`)
-      : { url: null as string | null };
+    const rutDocumentData = rutFile?.name ? await buildRutDocumentData(rutFile) : null;
 
     const user = await prisma.user.create({
       data: {
@@ -538,16 +594,28 @@ export async function createAdvisor(formData: FormData) {
         actividadEconomica,
         productoVender,
         active: true,
-        documents: uploadedRut.url
+        documents: rutDocumentData
           ? {
               create: {
                 name: "RUT",
-                url: uploadedRut.url,
+                ...rutDocumentData,
               },
             }
           : undefined,
       },
-      include: { documents: true },
+      include: {
+        documents: {
+          where: { name: "RUT" },
+          orderBy: { createdAt: "desc" },
+          take: 1,
+          select: {
+            id: true,
+            name: true,
+            url: true,
+            content: true,
+          },
+        },
+      },
     });
 
     revalidatePath("/advisors");
@@ -558,8 +626,7 @@ export async function createAdvisor(formData: FormData) {
       mode: "created" as const,
       userId: user.id,
       codigoAsesor: user.codigoAsesor,
-      rutUrl: user.documents.find((d) => d.name === "RUT")?.url ?? null,
-      warning: uploadedRut.warning,
+      rutUrl: mapAdvisorDirectoryItem(user).rutUrl,
     };
   } catch {
     return { success: false, error: "Error al crear asesor" };
