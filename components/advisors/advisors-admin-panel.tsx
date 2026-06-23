@@ -3,9 +3,9 @@
 import { useRouter } from "next/navigation";
 import { useMemo, useState, useTransition } from "react";
 import { toast } from "sonner";
-import { Search, Eye, PencilLine, Power, PowerOff } from "lucide-react";
+import { Search, Eye, PencilLine, Power, PowerOff, Trash2 } from "lucide-react";
 import type { AdvisorDirectoryItem } from "@/lib/advisors";
-import { toggleAdvisorStatus } from "@/app/actions";
+import { deleteAdvisor, toggleAdvisorStatus } from "@/app/actions";
 import { AdvisorRegistrationForm } from "@/components/advisors/advisor-registration-form";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -26,6 +26,7 @@ export function AdvisorsAdminPanel({
   const [query, setQuery] = useState("");
   const [selectedAdvisor, setSelectedAdvisor] = useState<AdvisorDirectoryItem | null>(null);
   const [togglingAdvisorId, setTogglingAdvisorId] = useState<string | null>(null);
+  const [deletingAdvisorId, setDeletingAdvisorId] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
 
   const filteredAdvisors = useMemo(() => {
@@ -84,6 +85,33 @@ export function AdvisorsAdminPanel({
     });
   }
 
+  function handleDelete(advisor: AdvisorDirectoryItem) {
+    const confirmed = window.confirm(`Vas a eliminar al asesor ${advisor.name}. Esta accion no se puede deshacer.`);
+    if (!confirmed) return;
+
+    setDeletingAdvisorId(advisor.id);
+
+    startTransition(async () => {
+      try {
+        const response = await deleteAdvisor(advisor.id);
+        if (!response.success) {
+          toast.error(response.error || "No se pudo eliminar el asesor");
+          return;
+        }
+
+        if (selectedAdvisor?.id === advisor.id) {
+          setSelectedAdvisor(null);
+        }
+        toast.success("Asesor eliminado");
+        router.refresh();
+      } catch {
+        toast.error("No se pudo eliminar el asesor");
+      } finally {
+        setDeletingAdvisorId(null);
+      }
+    });
+  }
+
   return (
     <div className="space-y-6">
       <AdvisorRegistrationForm
@@ -135,6 +163,7 @@ export function AdvisorsAdminPanel({
                 {filteredAdvisors.map((advisor) => {
                   const isSelected = selectedAdvisor?.id === advisor.id;
                   const isToggling = isPending && togglingAdvisorId === advisor.id;
+                  const isDeleting = isPending && deletingAdvisorId === advisor.id;
 
                   return (
                     <div
@@ -177,11 +206,20 @@ export function AdvisorsAdminPanel({
                         <Button
                           variant={advisor.active ? "destructive" : "secondary"}
                           size="sm"
-                          disabled={isToggling}
+                          disabled={isToggling || isDeleting}
                           onClick={() => handleToggle(advisor)}
                         >
                           {advisor.active ? <PowerOff className="h-4 w-4" /> : <Power className="h-4 w-4" />}
                           {advisor.active ? "Desactivar" : "Activar"}
+                        </Button>
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          disabled={isDeleting || isToggling}
+                          onClick={() => handleDelete(advisor)}
+                        >
+                          <Trash2 className="h-4 w-4" />
+                          Eliminar
                         </Button>
                       </div>
                     </div>
@@ -206,6 +244,7 @@ export function AdvisorsAdminPanel({
                     {filteredAdvisors.map((advisor) => {
                       const isSelected = selectedAdvisor?.id === advisor.id;
                       const isToggling = isPending && togglingAdvisorId === advisor.id;
+                      const isDeleting = isPending && deletingAdvisorId === advisor.id;
 
                       return (
                         <TableRow
@@ -242,11 +281,20 @@ export function AdvisorsAdminPanel({
                               <Button
                                 variant={advisor.active ? "destructive" : "secondary"}
                                 size="sm"
-                                disabled={isToggling}
+                                disabled={isToggling || isDeleting}
                                 onClick={() => handleToggle(advisor)}
                               >
                                 {advisor.active ? <PowerOff className="h-4 w-4" /> : <Power className="h-4 w-4" />}
                                 {advisor.active ? "Desactivar" : "Activar"}
+                              </Button>
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                disabled={isDeleting || isToggling}
+                                onClick={() => handleDelete(advisor)}
+                              >
+                                <Trash2 className="h-4 w-4" />
+                                Eliminar
                               </Button>
                             </div>
                           </TableCell>

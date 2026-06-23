@@ -381,6 +381,33 @@ export async function toggleAdvisorStatus(advisorId: string) {
   }
 }
 
+export async function deleteAdvisor(advisorId: string) {
+  const auth = await requireUser(["ADMIN", "OPERADOR", "OFICIAL_CUMPLIMIENTO", "GESTOR_VANTI"]);
+  if (!auth.ok) return { success: false, error: auth.error };
+
+  try {
+    const advisor = await prisma.user.findFirst({
+      where: { id: advisorId, role: "ASESOR" },
+      select: { id: true },
+    });
+
+    if (!advisor) {
+      return { success: false, error: "Asesor no encontrado" };
+    }
+
+    await prisma.user.delete({
+      where: { id: advisor.id },
+    });
+
+    revalidatePath("/advisors");
+    revalidatePath("/users");
+
+    return { success: true };
+  } catch {
+    return { success: false, error: "No se pudo eliminar el asesor" };
+  }
+}
+
 export async function createAdvisor(formData: FormData) {
   const auth = await requireUser(["ADMIN", "OPERADOR", "OFICIAL_CUMPLIMIENTO", "GESTOR_VANTI"]);
   if (!auth.ok) return { success: false, error: auth.error };

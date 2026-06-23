@@ -6,8 +6,12 @@ type UploadAdvisorDocumentResult = {
   warning?: string;
 };
 
-function isVercelBlobConfigured() {
-  return Boolean(process.env.BLOB_READ_WRITE_TOKEN);
+function shouldUseVercelBlob() {
+  return Boolean(
+    process.env.VERCEL ||
+      process.env.BLOB_READ_WRITE_TOKEN ||
+      process.env.BLOB_STORE_ID,
+  );
 }
 
 export async function uploadAdvisorDocument(file: File, key: string): Promise<UploadAdvisorDocumentResult> {
@@ -15,7 +19,7 @@ export async function uploadAdvisorDocument(file: File, key: string): Promise<Up
     return { url: null };
   }
 
-  if (isVercelBlobConfigured()) {
+  if (shouldUseVercelBlob()) {
     try {
       const blob = await put(`${key}/${file.name}`, file, {
         access: "public",
@@ -26,16 +30,10 @@ export async function uploadAdvisorDocument(file: File, key: string): Promise<Up
     } catch {
       return {
         url: null,
-        warning: "No se pudo adjuntar el RUT en almacenamiento productivo. El asesor fue creado sin documento.",
+        warning:
+          "No se pudo adjuntar el RUT en Vercel Blob. El asesor fue creado sin documento adjunto.",
       };
     }
-  }
-
-  if (process.env.VERCEL) {
-    return {
-      url: null,
-      warning: "El proyecto no tiene configurado Vercel Blob. El asesor fue creado sin documento adjunto.",
-    };
   }
 
   return { url: await saveMockUpload(file, key) };
