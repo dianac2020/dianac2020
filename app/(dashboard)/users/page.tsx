@@ -4,6 +4,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Badge } from "@/components/ui/badge";
 import { UserDialog } from "@/components/users/user-dialog";
 import { getCurrentUser } from "@/app/auth-actions";
+import { getDisplayUserName, getRoleLabel } from "@/lib/ui-copy";
 import { redirect } from "next/navigation";
 
 export default async function UsersPage() {
@@ -25,7 +26,7 @@ export default async function UsersPage() {
       </div>
       <Card>
         <CardHeader>
-          <CardTitle>Lista de Usuarios</CardTitle>
+          <CardTitle>Directorio de usuarios</CardTitle>
         </CardHeader>
         <CardContent>
           <div className="sm:hidden space-y-3">
@@ -33,7 +34,9 @@ export default async function UsersPage() {
               <div key={user.id} className="rounded-xl border border-border bg-background p-4 shadow-sm">
                 <div className="flex items-start justify-between gap-3">
                   <div className="min-w-0">
-                    <div className="font-semibold text-foreground truncate">{user.name}</div>
+                    <div className="font-semibold text-foreground truncate">
+                      {getDisplayUserName(user.name, user.role)}
+                    </div>
                     <div className="mt-1 text-sm text-muted-foreground truncate">{user.email}</div>
                   </div>
                   <Badge
@@ -46,10 +49,7 @@ export default async function UsersPage() {
                       'bg-slate-50 text-slate-700 border-slate-200'
                     }
                   >
-                    {user.role === 'ADMIN' ? 'Admin' :
-                     user.role === 'OPERADOR' ? 'Operador' :
-                     user.role === 'OFICIAL_CUMPLIMIENTO' ? 'Oficial Cumplimiento' :
-                     user.role === 'GESTOR_VANTI' ? 'Gestor Vanti' : 'Comercio'}
+                    {getRoleLabel(user.role)}
                   </Badge>
                 </div>
                 <div className="mt-3 text-xs text-muted-foreground font-mono">
@@ -72,7 +72,7 @@ export default async function UsersPage() {
               <TableBody>
                 {users.map((user) => (
                   <TableRow key={user.id}>
-                    <TableCell className="font-medium">{user.name}</TableCell>
+                    <TableCell className="font-medium">{getDisplayUserName(user.name, user.role)}</TableCell>
                     <TableCell>{user.email}</TableCell>
                     <TableCell>
                       <Badge variant="outline" className={
@@ -82,10 +82,7 @@ export default async function UsersPage() {
                         user.role === 'GESTOR_VANTI' ? 'bg-emerald-50 text-emerald-800 border-emerald-200' :
                         'bg-slate-50 text-slate-700 border-slate-200'
                       }>
-                        {user.role === 'ADMIN' ? 'Admin' :
-                         user.role === 'OPERADOR' ? 'Operador' :
-                         user.role === 'OFICIAL_CUMPLIMIENTO' ? 'Oficial Cumplimiento' :
-                         user.role === 'GESTOR_VANTI' ? 'Gestor Vanti' : 'Comercio'}
+                        {getRoleLabel(user.role)}
                       </Badge>
                     </TableCell>
                     <TableCell className="text-sm text-muted-foreground font-mono">{user.id.substring(0, 8)}...</TableCell>

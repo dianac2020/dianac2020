@@ -5,12 +5,19 @@ import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { Bell, Menu } from "lucide-react";
 import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet";
+import { getPageTitle } from "@/lib/ui-copy";
 import { useCallback, useState } from "react";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 
-export function Topbar({ sidebarComponent }: { sidebarComponent: ReactNode }) {
+export function Topbar({
+  sidebarComponent,
+}: {
+  sidebarComponent: ReactNode;
+}) {
   const router = useRouter();
+  const pathname = usePathname();
   const [open, setOpen] = useState(false);
+  const pageTitle = getPageTitle(pathname);
 
   const handleSheetLinkClickCapture = useCallback(
     (e: MouseEvent) => {
@@ -45,14 +52,16 @@ export function Topbar({ sidebarComponent }: { sidebarComponent: ReactNode }) {
             {sidebarComponent}
           </SheetContent>
         </Sheet>
-        <h1 className="text-lg lg:text-xl font-semibold text-foreground truncate">Plataforma Fintech</h1>
+        <h1 className="text-lg lg:text-xl font-semibold text-foreground truncate">{pageTitle}</h1>
       </div>
       <div className="flex items-center space-x-2 lg:space-x-4">
         <Button variant="ghost" size="icon" className="text-muted-foreground hover:text-primary">
           <Bell className="h-5 w-5" />
         </Button>
         <Avatar className="h-8 w-8 lg:h-10 lg:w-10 ring-2 ring-background shadow-sm">
-          <AvatarFallback className="bg-primary text-primary-foreground font-bold text-xs lg:text-sm">MF</AvatarFallback>
+          <AvatarFallback className="bg-black text-white font-bold text-xs lg:text-sm">
+            MT
+          </AvatarFallback>
         </Avatar>
       </div>
     </header>

@@ -18,6 +18,19 @@ type ChartDatum = {
   value: number;
 };
 
+const dateFormatter = new Intl.DateTimeFormat("es-CO", {
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+  timeZone: "UTC",
+});
+
+function formatDateLabel(value: string | Date) {
+  const date = typeof value === "string" ? new Date(value) : value;
+  if (Number.isNaN(date.getTime())) return "—";
+  return dateFormatter.format(date);
+}
+
 type RecentSale = {
   id: string;
   createdAt: string | Date;
@@ -113,7 +126,7 @@ export function OverviewContent({ kpiData, chartData, recentSales }: OverviewCon
                 const hasGps = sale.evidences?.some(
                   (e) => e.type === "PRODUCT_DELIVERY_PHOTO" && e.gpsLat != null && e.gpsLong != null
                 );
-                const dateLabel = new Date(sale.createdAt).toLocaleDateString();
+                const dateLabel = formatDateLabel(sale.createdAt);
                 const valueLabel = `$${Number(sale.saleValue).toLocaleString("es-CO")}`;
                 return (
                   <div key={sale.id} className="rounded-xl border border-border bg-background p-4 shadow-sm">
@@ -170,7 +183,7 @@ export function OverviewContent({ kpiData, chartData, recentSales }: OverviewCon
                     );
                     return (
                       <TableRow key={sale.id}>
-                        <TableCell className="pl-4 sm:pl-2 whitespace-nowrap">{new Date(sale.createdAt).toLocaleDateString()}</TableCell>
+                        <TableCell className="pl-4 sm:pl-2 whitespace-nowrap">{formatDateLabel(sale.createdAt)}</TableCell>
                         <TableCell className="font-medium whitespace-nowrap">{sale.commerce?.businessName}</TableCell>
                         <TableCell className="whitespace-nowrap">{sale.client?.fullName}</TableCell>
                         <TableCell className="whitespace-nowrap">{sale.product?.name}</TableCell>

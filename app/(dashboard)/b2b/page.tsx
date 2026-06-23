@@ -21,7 +21,10 @@ export default async function B2BPage() {
       <ExpressCreditForm
         role={user.role}
         commerceId={user.commerceId ?? undefined}
-        commerces={commerces}
+        commerces={commerces.map((commerce) => ({
+          id: commerce.id,
+          businessName: commerce.businessName,
+        }))}
       />
     </div>
   );

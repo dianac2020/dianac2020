@@ -5,6 +5,7 @@ import { revalidatePath } from "next/cache";
 import { hash } from "bcryptjs";
 import { getCurrentUser } from "@/app/auth-actions";
 import crypto from "node:crypto";
+import { uploadFileToS3 } from "@/lib/upload-to-s3";
 
 async function requireUser(roles?: string[]) {
   const user = await getCurrentUser();
@@ -290,6 +291,83 @@ export async function createUser(formData: FormData) {
     return { success: true };
   } catch {
     return { success: false, error: "Error al crear usuario. Verifique si el correo ya existe." };
+  }
+}
+
+function generateCodigoAsesor() {
+  return `ASE-${crypto.randomUUID().slice(0, 8).toUpperCase()}`;
+}
+
+export async function createAdvisor(formData: FormData) {
+  const auth = await requireUser(["ADMIN", "OPERADOR", "OFICIAL_CUMPLIMIENTO", "GESTOR_VANTI"]);
+  if (!auth.ok) return { success: false, error: auth.error };
+
+  const cedula = (formData.get("cedula") as string | null)?.trim();
+  const name = (formData.get("name") as string | null)?.trim();
+  const actividadEconomica = (formData.get("actividadEconomica") as string | null)?.trim();
+  const productoVender = (formData.get("productoVender") as string | null)?.trim();
+  const rutFile = formData.get("rut") as File | null;
+
+  if (!cedula || !name || !actividadEconomica || !productoVender) {
+    return { success: false, error: "Todos los campos son requeridos" };
+  }
+
+  let codigoAsesor = "";
+  for (let i = 0; i < 8; i += 1) {
+    const candidate = generateCodigoAsesor();
+    const existing = await prisma.user.findUnique({ where: { codigoAsesor: candidate } });
+    if (!existing) {
+      codigoAsesor = candidate;
+      break;
+    }
+  }
+
+  if (!codigoAsesor) {
+    return { success: false, error: "No se pudo generar un código de asesor único" };
+  }
+
+  const email = `${codigoAsesor.toLowerCase()}@advisor.local`;
+  const passwordPlain = crypto.randomUUID();
+  const passwordHash = await hash(passwordPlain, 10);
+
+  try {
+    const rutUrl = rutFile?.name
+      ? await uploadFileToS3(rutFile, `advisors/${codigoAsesor}/RUT`)
+      : null;
+
+    const user = await prisma.user.create({
+      data: {
+        email,
+        name,
+        password: passwordHash,
+        role: "ASESOR",
+        codigoAsesor,
+        cedula,
+        actividadEconomica,
+        productoVender,
+        documents: rutUrl
+          ? {
+              create: {
+                name: "RUT",
+                url: rutUrl,
+              },
+            }
+          : undefined,
+      },
+      include: { documents: true },
+    });
+
+    revalidatePath("/advisors");
+    revalidatePath("/users");
+
+    return {
+      success: true,
+      userId: user.id,
+      codigoAsesor: user.codigoAsesor,
+      rutUrl: user.documents.find((d) => d.name === "RUT")?.url ?? null,
+    };
+  } catch {
+    return { success: false, error: "Error al crear asesor" };
   }
 }
 

@@ -1,4 +1,5 @@
 import { cn } from "@/lib/utils";
+import { getRoleLabel } from "@/lib/ui-copy";
 import { getCurrentUser } from "@/app/auth-actions";
 import { LogoutButton } from "@/components/auth/logout-button";
 import { SidebarNavLink, type SidebarIconName } from "@/components/dashboard/sidebar-nav-link";
@@ -9,6 +10,7 @@ interface SidebarProps {
 
 export async function Sidebar({ isMobile }: SidebarProps = {}) {
   const user = await getCurrentUser();
+  const roleLabel = getRoleLabel(user?.role);
   
   const sidebarItems: Array<{
     title: string;
@@ -71,6 +73,12 @@ export async function Sidebar({ isMobile }: SidebarProps = {}) {
       roles: ['ADMIN']
     },
     {
+      title: "Asesores",
+      href: "/advisors",
+      iconName: "Users",
+      roles: ['ADMIN', 'OPERADOR', 'OFICIAL_CUMPLIMIENTO', 'GESTOR_VANTI']
+    },
+    {
       title: "Ayuda y Soporte",
       href: "/help",
       iconName: "HelpCircle",
@@ -87,8 +95,7 @@ export async function Sidebar({ isMobile }: SidebarProps = {}) {
       <div className="shrink-0 flex flex-col items-center border-b border-sidebar-border py-6 px-4">
         <div className="w-full max-w-[220px] px-2 py-3">
           <div className="flex items-center gap-2">
-            <div className="text-2xl font-bold tracking-tight text-white">M&F</div>
-            <div className="text-lg font-semibold text-blue-400">Fintech</div>
+            <div className="text-2xl font-bold tracking-tight text-white">Appmototool</div>
           </div>
           <div className="mt-1 text-sm font-medium text-slate-300">Plataforma</div>
         </div>
@@ -113,14 +120,8 @@ export async function Sidebar({ isMobile }: SidebarProps = {}) {
       <div className="shrink-0 border-t border-sidebar-border p-4 pb-[calc(env(safe-area-inset-bottom)+16px)]">
         <div className="flex items-center">
           <div className="ml-3 overflow-hidden">
-            <p className="text-base font-semibold text-sidebar-foreground truncate">{user?.name || 'Usuario'}</p>
+            <p className="text-base font-semibold text-sidebar-foreground truncate">{roleLabel}</p>
             <p className="text-sm text-sidebar-foreground/85 truncate" title={user?.email}>{user?.email || 'No conectado'}</p>
-            <p className="text-sm text-sidebar-primary mt-1 font-medium">
-              {user?.role === 'ADMIN' ? 'Admin' :
-               user?.role === 'OPERADOR' ? 'Operador' :
-               user?.role === 'OFICIAL_CUMPLIMIENTO' ? 'Oficial Cumplimiento' :
-               user?.role === 'GESTOR_VANTI' ? 'Gestor Vanti' : 'Comercio'}
-            </p>
           </div>
         </div>
       </div>

@@ -30,7 +30,7 @@ export function ApprovalActions({
     approvalStage === "COMPLIANCE"
       ? "Disponible para Cumplimiento"
       : approvalStage === "MANAGER"
-        ? "Disponible para Gestor Vanti"
+        ? "Disponible para Gestor comercial"
         : "";
 
   const buttonCount = (showApprove ? 1 : 0) + (canReject ? 1 : 0);

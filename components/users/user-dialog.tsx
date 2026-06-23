@@ -45,12 +45,12 @@ export function UserDialog() {
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
         <Button>
-          <Plus className="mr-2 h-4 w-4" /> Nuevo Usuario
+          <Plus className="mr-2 h-4 w-4" /> Nuevo usuario
         </Button>
       </DialogTrigger>
       <DialogContent className="sm:max-w-[425px]">
         <DialogHeader>
-          <DialogTitle>Crear Nuevo Usuario</DialogTitle>
+          <DialogTitle>Crear nuevo usuario</DialogTitle>
           <DialogDescription>
             Complete los datos para registrar un nuevo usuario en el sistema.
           </DialogDescription>
@@ -87,8 +87,8 @@ export function UserDialog() {
                   <SelectContent>
                     <SelectItem value="ADMIN">Admin</SelectItem>
                     <SelectItem value="OPERADOR">Operador</SelectItem>
-                    <SelectItem value="OFICIAL_CUMPLIMIENTO">Oficial Cumplimiento</SelectItem>
-                    <SelectItem value="GESTOR_VANTI">Gestor Vanti</SelectItem>
+                    <SelectItem value="OFICIAL_CUMPLIMIENTO">Oficial de cumplimiento</SelectItem>
+                    <SelectItem value="GESTOR_VANTI">Gestor comercial</SelectItem>
                     <SelectItem value="COMERCIO">Comercio</SelectItem>
                   </SelectContent>
                 </Select>

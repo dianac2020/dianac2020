@@ -134,7 +134,7 @@ export default function LoginPage() {
                 <span className="font-mono bg-muted px-2 py-0.5 rounded border border-border">cumplimiento@mf.com / 123</span>
               </div>
               <div className="flex justify-between">
-                <span>Gestor Vanti:</span>
+                <span>Gestor comercial:</span>
                 <span className="font-mono bg-muted px-2 py-0.5 rounded border border-border">gestor@vanti.com / 123</span>
               </div>
               <div className="flex justify-between">

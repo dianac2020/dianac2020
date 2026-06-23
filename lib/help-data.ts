@@ -16,7 +16,7 @@ export const helpArticles: HelpArticle[] = [
   {
     slug: "introduccion-plataforma",
     title: "Introducción a Appmototool",
-    description: "Conceptos básicos y navegación del dashboard del demo.",
+    description: "Conceptos básicos y navegación del panel principal del demo.",
     category: "General",
     roles: ["ADMIN", "OPERADOR", "OFICIAL_CUMPLIMIENTO", "GESTOR_VANTI", "COMERCIO"],
     icon: LayoutDashboard,
@@ -54,8 +54,8 @@ Como admin, usted define quién puede registrar comercios, aprobar y registrar v
 
 - Admin: acceso total.
 - Operador: registra comercios y carga documentos.
-- Oficial Cumplimiento: valida documentos y aprueba.
-- Gestor Vanti: aprueba final.
+- Oficial de cumplimiento: valida documentos y aprueba.
+- Gestor comercial: aprueba final.
 - Comercio: registra ventas y carga evidencias.
 `,
   },
@@ -91,7 +91,7 @@ Registro -> Carga Docs (RUT, CCB, EEFF, Foto Fachada) -> Aprobación Oficial -> 
 ## Aprobaciones
 
 - Oficial Cumplimiento: valida la documentación y aprueba para pasar a gestor.
-- Gestor Vanti: realiza la aprobación final y habilita al comercio.
+- Gestor comercial: realiza la aprobación final y habilita al comercio.
 `,
   },
   {

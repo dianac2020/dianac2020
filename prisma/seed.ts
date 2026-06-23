@@ -20,7 +20,7 @@ async function main() {
   const admin = await prisma.user.create({
     data: {
       email: 'admin@mf.com',
-      name: 'Admin M&F',
+      name: 'Admin',
       role: 'ADMIN',
       password: passwordAdmin,
     },
@@ -47,7 +47,7 @@ async function main() {
   const gestor = await prisma.user.create({
     data: {
       email: 'gestor@vanti.com',
-      name: 'Gestor Vanti',
+      name: 'Gestor comercial',
       role: 'GESTOR_VANTI',
       password: password123,
     },
