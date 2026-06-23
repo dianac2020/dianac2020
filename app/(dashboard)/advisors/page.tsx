@@ -14,11 +14,10 @@ export default async function AdvisorsPage() {
       <div className="flex flex-col gap-1">
         <h2 className="text-3xl font-bold tracking-tight text-foreground">Asesores</h2>
         <p className="text-muted-foreground">
-          Registro y gestión básica de asesores (simulación en frontend).
+          Registro de asesores, generación automática de código y adjunto opcional de RUT.
         </p>
       </div>
       <AdvisorRegistrationForm />
     </div>
   );
 }
-

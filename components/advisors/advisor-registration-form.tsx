@@ -23,6 +23,7 @@ export function AdvisorRegistrationForm() {
   const [productoVender, setProductoVender] = useState("");
   const [rutFileName, setRutFileName] = useState<string | null>(null);
   const [result, setResult] = useState<Result>(null);
+  const [formKey, setFormKey] = useState(0);
 
   const canSubmit = useMemo(() => {
     return (
@@ -32,6 +33,9 @@ export function AdvisorRegistrationForm() {
       productoVender.trim().length > 0
     );
   }, [actividadEconomica, cedula, nombre, productoVender]);
+
+  const locked = Boolean(result);
+  const submitDisabled = loading || locked || !canSubmit;
 
   async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -58,6 +62,16 @@ export function AdvisorRegistrationForm() {
     }
   }
 
+  function handleReset() {
+    setCedula("");
+    setNombre("");
+    setActividadEconomica("");
+    setProductoVender("");
+    setRutFileName(null);
+    setResult(null);
+    setFormKey((v) => v + 1);
+  }
+
   return (
     <div className="grid gap-6 lg:grid-cols-2">
       <Card className="overflow-hidden">
@@ -65,7 +79,7 @@ export function AdvisorRegistrationForm() {
           <CardTitle className="text-foreground">Registro de Asesores</CardTitle>
         </CardHeader>
         <CardContent className="p-6">
-          <form onSubmit={handleSubmit} className="space-y-5">
+          <form key={formKey} onSubmit={handleSubmit} className="space-y-5">
             <div className="grid gap-5 sm:grid-cols-2">
               <div className="space-y-2">
                 <Label htmlFor="cedula">Cédula</Label>
@@ -76,6 +90,7 @@ export function AdvisorRegistrationForm() {
                   onChange={(e) => setCedula(e.target.value)}
                   placeholder="Ej. 1012345678"
                   className="h-11"
+                  disabled={loading || locked}
                   required
                 />
               </div>
@@ -88,6 +103,7 @@ export function AdvisorRegistrationForm() {
                   onChange={(e) => setNombre(e.target.value)}
                   placeholder="Nombre completo"
                   className="h-11"
+                  disabled={loading || locked}
                   required
                 />
               </div>
@@ -102,6 +118,7 @@ export function AdvisorRegistrationForm() {
                 onChange={(e) => setActividadEconomica(e.target.value)}
                 placeholder="Ej. Comercio al por menor"
                 className="h-11"
+                disabled={loading || locked}
                 required
               />
             </div>
@@ -115,6 +132,7 @@ export function AdvisorRegistrationForm() {
                 onChange={(e) => setProductoVender(e.target.value)}
                 placeholder="Ej. Línea blanca / Televisores"
                 className="h-11"
+                disabled={loading || locked}
                 required
               />
             </div>
@@ -127,6 +145,7 @@ export function AdvisorRegistrationForm() {
                 type="file"
                 accept="application/pdf,image/*"
                 className="h-11"
+                disabled={loading || locked}
                 onChange={(e) => setRutFileName(e.target.files?.[0]?.name ?? null)}
               />
               <div className="text-xs text-muted-foreground">
@@ -134,9 +153,16 @@ export function AdvisorRegistrationForm() {
               </div>
             </div>
 
-            <Button type="submit" className="w-full h-11" disabled={loading}>
-              {loading ? "Guardando..." : "Guardar asesor"}
-            </Button>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <Button type="submit" className="w-full h-11 sm:col-span-2" disabled={submitDisabled}>
+                {loading ? "Guardando..." : locked ? "Asesor guardado" : "Guardar asesor"}
+              </Button>
+              {locked && (
+                <Button type="button" variant="outline" className="w-full h-11 sm:col-span-2" onClick={handleReset}>
+                  Registrar otro asesor
+                </Button>
+              )}
+            </div>
           </form>
         </CardContent>
       </Card>
@@ -163,7 +189,7 @@ export function AdvisorRegistrationForm() {
                 </div>
               </div>
               <div className="text-sm text-muted-foreground">
-                Este registro es una simulación local. En el siguiente bloque se conectará con Prisma y persistencia en SQLite.
+                Este registro crea un asesor (usuario) y genera un código único para su gestión.
               </div>
             </div>
           )}

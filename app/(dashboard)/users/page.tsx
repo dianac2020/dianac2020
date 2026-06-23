@@ -5,6 +5,7 @@ import { Badge } from "@/components/ui/badge";
 import { UserDialog } from "@/components/users/user-dialog";
 import { getCurrentUser } from "@/app/auth-actions";
 import { getDisplayUserName, getRoleLabel } from "@/lib/ui-copy";
+import Link from "next/link";
 import { redirect } from "next/navigation";
 
 export default async function UsersPage() {
@@ -15,13 +16,25 @@ export default async function UsersPage() {
   }
 
   const users = await prisma.user.findMany({
+    where: {
+      role: { in: ["ADMIN", "OPERADOR", "OFICIAL_CUMPLIMIENTO", "GESTOR_VANTI", "COMERCIO"] },
+    },
     orderBy: { name: 'asc' },
   });
 
   return (
     <div className="space-y-6">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <h2 className="text-3xl font-bold tracking-tight text-foreground">Usuarios</h2>
+        <div className="space-y-1">
+          <h2 className="text-3xl font-bold tracking-tight text-foreground">Usuarios</h2>
+          <p className="text-muted-foreground">
+            Cuentas internas del panel. Los asesores se gestionan en{" "}
+            <Link href="/advisors" className="text-primary hover:underline">
+              Asesores
+            </Link>
+            .
+          </p>
+        </div>
         <UserDialog />
       </div>
       <Card>
