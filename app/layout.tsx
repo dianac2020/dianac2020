@@ -13,7 +13,7 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "M&F Fintech Platform",
+  title: "Platform AppMototool",
   description: "Demo de onboarding de comercios, aprobaciones y registro de ventas con evidencia GPS",
   metadataBase: new URL(
     process.env.NEXT_PUBLIC_SITE_URL
@@ -27,7 +27,7 @@ export const metadata: Metadata = {
     shortcut: [{ url: "/icon.svg", type: "image/svg+xml" }],
   },
   openGraph: {
-    title: "M&F Fintech Platform",
+    title: "Platform AppMototool",
     description:
       "Demo de onboarding de comercios, aprobaciones y registro de ventas con evidencia GPS",
     type: "website",
@@ -36,13 +36,13 @@ export const metadata: Metadata = {
         url: "/opengraph-image",
         width: 1200,
         height: 630,
-        alt: "M&F Fintech Platform",
+        alt: "Platform AppMototool",
       },
     ],
   },
   twitter: {
     card: "summary_large_image",
-    title: "M&F Fintech Platform",
+    title: "Platform AppMototool",
     description:
       "Demo de onboarding de comercios, aprobaciones y registro de ventas con evidencia GPS",
     images: ["/opengraph-image"],

@@ -66,14 +66,14 @@ export default function LoginPage() {
         {/* Content Group */}
         <div className="flex-1 flex flex-col justify-center items-start z-10 space-y-10">
           <div className="inline-flex items-center gap-3 px-2 py-3">
-            <div className="text-3xl font-bold tracking-tight text-white">M&F</div>
-            <div className="text-lg font-semibold text-blue-400">Plataforma Fintech</div>
+            <div className="text-3xl font-bold tracking-tight text-white">Platform AppMototool</div>
+            <div className="text-lg font-semibold text-blue-400"></div>
           </div>
           
           {/* Text */}
           <div className="space-y-6 max-w-xl text-left">
             <h1 className="text-5xl font-bold leading-tight text-white tracking-tight">
-              M&F Fintech <br/>
+              Platform AppMototool <br/>
               <span className="text-primary">Comercios y Ventas</span>
             </h1>
             <p className="text-lg text-sidebar-foreground/85 leading-relaxed">
@@ -84,7 +84,7 @@ export default function LoginPage() {
 
         {/* Footer */}
         <div className="text-sm text-sidebar-foreground/70 z-10 mt-auto">
-          &copy; 2026 M&F Plataforma Fintech Demo.
+          &copy; 2026 Platform AppMototool.
         </div>
       </div>
 
