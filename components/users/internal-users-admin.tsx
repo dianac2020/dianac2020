@@ -39,12 +39,12 @@ export function InternalUsersAdmin({ users }: InternalUsersAdminProps) {
     router.refresh();
   }
 
-  function handleToggle(user: InternalUserDirectoryItem) {
-    setTogglingUserId(user.id);
+  function handleToggle(userId: string) {
+    setTogglingUserId(userId);
 
     startTransition(async () => {
       try {
-        const response = await toggleInternalUserStatus(user.id);
+        const response = await toggleInternalUserStatus(userId);
         if (!response.success) {
           toast.error(response.error || "No se pudo actualizar el estado");
           return;
@@ -103,17 +103,17 @@ export function InternalUsersAdmin({ users }: InternalUsersAdminProps) {
                   </div>
 
                   <div className="mt-4 flex flex-wrap gap-2">
-                    <UserDialog user={user} onSaved={refreshDirectory} />
+                    <UserDialog user={user} onSaved={refreshDirectory} triggerClassName="w-[110px] justify-center" />
                     <Button
-                      variant={user.active ? "outline" : "secondary"}
+                      variant="outline"
                       size="sm"
                       className={
                         user.active
-                          ? "border-slate-300 bg-slate-900 text-white hover:bg-slate-800 hover:text-white dark:border-slate-700 dark:bg-slate-200 dark:text-slate-900 dark:hover:bg-slate-100"
-                          : undefined
+                          ? "w-[110px] justify-center border-amber-300 text-amber-700 hover:bg-amber-50 hover:text-amber-800 dark:border-amber-500/40 dark:text-amber-300 dark:hover:bg-amber-500/10"
+                          : "w-[110px] justify-center border-emerald-500/30 text-emerald-700 hover:bg-emerald-50 hover:text-emerald-800 dark:border-emerald-500/40 dark:text-emerald-300 dark:hover:bg-emerald-500/10"
                       }
                       disabled={isToggling}
-                      onClick={() => handleToggle(user)}
+                      onClick={() => handleToggle(user.id)}
                     >
                       {user.active ? <PowerOff className="h-4 w-4" /> : <Power className="h-4 w-4" />}
                       {user.active ? "Desactivar" : "Activar"}
@@ -158,17 +158,17 @@ export function InternalUsersAdmin({ users }: InternalUsersAdminProps) {
                       </TableCell>
                       <TableCell>
                         <div className="flex justify-end gap-2">
-                          <UserDialog user={user} onSaved={refreshDirectory} />
+                          <UserDialog user={user} onSaved={refreshDirectory} triggerClassName="w-[110px] justify-center" />
                           <Button
-                            variant={user.active ? "outline" : "secondary"}
+                            variant="outline"
                             size="sm"
                             className={
                               user.active
-                                ? "border-slate-300 bg-slate-900 text-white hover:bg-slate-800 hover:text-white dark:border-slate-700 dark:bg-slate-200 dark:text-slate-900 dark:hover:bg-slate-100"
-                                : undefined
+                                ? "w-[110px] justify-center border-amber-300 text-amber-700 hover:bg-amber-50 hover:text-amber-800 dark:border-amber-500/40 dark:text-amber-300 dark:hover:bg-amber-500/10"
+                                : "w-[110px] justify-center border-emerald-500/30 text-emerald-700 hover:bg-emerald-50 hover:text-emerald-800 dark:border-emerald-500/40 dark:text-emerald-300 dark:hover:bg-emerald-500/10"
                             }
                             disabled={isToggling}
-                            onClick={() => handleToggle(user)}
+                            onClick={() => handleToggle(user.id)}
                           >
                             {user.active ? <PowerOff className="h-4 w-4" /> : <Power className="h-4 w-4" />}
                             {user.active ? "Desactivar" : "Activar"}

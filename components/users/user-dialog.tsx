@@ -28,9 +28,10 @@ import { INTERNAL_USER_ROLE_OPTIONS, type InternalUserDirectoryItem } from "@/li
 interface UserDialogProps {
   user?: InternalUserDirectoryItem | null;
   onSaved?: () => void;
+  triggerClassName?: string;
 }
 
-export function UserDialog({ user, onSaved }: UserDialogProps) {
+export function UserDialog({ user, onSaved, triggerClassName }: UserDialogProps) {
   const [open, setOpen] = useState(false);
   const [loading, setLoading] = useState(false);
   const isEditMode = Boolean(user);
@@ -52,7 +53,11 @@ export function UserDialog({ user, onSaved }: UserDialogProps) {
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
-        <Button variant={isEditMode ? "outline" : "default"} size={isEditMode ? "sm" : "default"}>
+        <Button
+          variant={isEditMode ? "outline" : "default"}
+          size={isEditMode ? "sm" : "default"}
+          className={triggerClassName}
+        >
           {isEditMode ? <PencilLine className="mr-2 h-4 w-4" /> : <Plus className="mr-2 h-4 w-4" />}
           {isEditMode ? "Editar" : "Nuevo usuario"}
         </Button>
