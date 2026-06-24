@@ -326,7 +326,7 @@ export async function getInternalUsers() {
   try {
     const users = await prisma.user.findMany({
       where: { role: { in: [...INTERNAL_USER_ROLES] } },
-      orderBy: [{ active: "desc" }, { name: "asc" }],
+      orderBy: [{ name: "asc" }],
       select: {
         id: true,
         name: true,
@@ -336,9 +336,24 @@ export async function getInternalUsers() {
       },
     });
 
+    const rolePriority: Record<string, number> = {
+      ADMIN: 0,
+      GESTOR_VANTI: 1,
+      OFICIAL_CUMPLIMIENTO: 2,
+    };
+
+    const sorted = users
+      .map(mapInternalUser)
+      .sort((a, b) => {
+        const roleScoreA = rolePriority[a.role] ?? 99;
+        const roleScoreB = rolePriority[b.role] ?? 99;
+        if (roleScoreA !== roleScoreB) return roleScoreA - roleScoreB;
+        return a.name.localeCompare(b.name, "es", { sensitivity: "base" });
+      });
+
     return {
       success: true,
-      users: users.map(mapInternalUser),
+      users: sorted,
     };
   } catch {
     return {
@@ -399,7 +414,7 @@ export async function toggleInternalUserStatus(userId: string) {
   try {
     const user = await prisma.user.findFirst({
       where: { id: userId, role: { in: [...INTERNAL_USER_ROLES] } },
-      select: { id: true, active: true },
+      select: { id: true, active: true, name: true, email: true },
     });
 
     if (!user) {
@@ -413,7 +428,13 @@ export async function toggleInternalUserStatus(userId: string) {
     });
 
     revalidatePath("/users");
-    return { success: true, active: updated.active };
+    return {
+      success: true,
+      userId: user.id,
+      name: user.name,
+      email: user.email,
+      active: updated.active,
+    };
   } catch {
     return { success: false, error: "No se pudo actualizar el estado del usuario" };
   }

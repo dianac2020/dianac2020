@@ -39,7 +39,7 @@ export function InternalUsersAdmin({ users }: InternalUsersAdminProps) {
     router.refresh();
   }
 
-  function handleToggle(userId: string) {
+  function handleToggle(userId: string, userName: string) {
     setTogglingUserId(userId);
 
     startTransition(async () => {
@@ -50,7 +50,8 @@ export function InternalUsersAdmin({ users }: InternalUsersAdminProps) {
           return;
         }
 
-        toast.success(response.active ? "Usuario activado" : "Usuario desactivado");
+        const label = userName || ("name" in response ? (response.name as string) : "Usuario");
+        toast.success(response.active ? `${label} activado` : `${label} desactivado`);
         router.refresh();
       } catch {
         toast.error("No se pudo actualizar el estado");
@@ -113,7 +114,7 @@ export function InternalUsersAdmin({ users }: InternalUsersAdminProps) {
                           : "w-[110px] justify-center border-emerald-500/30 text-emerald-700 hover:bg-emerald-50 hover:text-emerald-800 dark:border-emerald-500/40 dark:text-emerald-300 dark:hover:bg-emerald-500/10"
                       }
                       disabled={isToggling}
-                      onClick={() => handleToggle(user.id)}
+                      onClick={() => handleToggle(user.id, user.name)}
                     >
                       {user.active ? <PowerOff className="h-4 w-4" /> : <Power className="h-4 w-4" />}
                       {user.active ? "Desactivar" : "Activar"}
@@ -168,7 +169,7 @@ export function InternalUsersAdmin({ users }: InternalUsersAdminProps) {
                                 : "w-[110px] justify-center border-emerald-500/30 text-emerald-700 hover:bg-emerald-50 hover:text-emerald-800 dark:border-emerald-500/40 dark:text-emerald-300 dark:hover:bg-emerald-500/10"
                             }
                             disabled={isToggling}
-                            onClick={() => handleToggle(user.id)}
+                            onClick={() => handleToggle(user.id, user.name)}
                           >
                             {user.active ? <PowerOff className="h-4 w-4" /> : <Power className="h-4 w-4" />}
                             {user.active ? "Desactivar" : "Activar"}
