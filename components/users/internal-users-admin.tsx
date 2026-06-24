@@ -125,62 +125,64 @@ export function InternalUsersAdmin({ users }: InternalUsersAdminProps) {
             })}
           </div>
 
-          <div className="hidden sm:block overflow-x-auto w-full">
-            <Table className="min-w-[820px]">
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Nombre</TableHead>
-                  <TableHead>Email</TableHead>
-                  <TableHead>Rol</TableHead>
-                  <TableHead>Estado</TableHead>
-                  <TableHead className="text-right">Acciones</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {users.map((user) => {
-                  const isToggling = isPending && togglingUserId === user.id;
+          <div className="hidden sm:block">
+            <div className="w-full overflow-x-auto">
+              <Table className="min-w-[900px]">
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Nombre</TableHead>
+                    <TableHead>Email</TableHead>
+                    <TableHead>Rol</TableHead>
+                    <TableHead>Estado</TableHead>
+                    <TableHead className="text-right">Acciones</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {users.map((user) => {
+                    const isToggling = isPending && togglingUserId === user.id;
 
-                  return (
-                    <TableRow key={user.id}>
-                      <TableCell className="font-medium">{user.name}</TableCell>
-                      <TableCell>{user.email}</TableCell>
-                      <TableCell>
-                        <Badge variant="outline" className={getRoleBadgeClass(user.role)}>
-                          {getRoleLabel(user.role)}
-                        </Badge>
-                      </TableCell>
-                      <TableCell>
-                        <Badge
-                          variant="outline"
-                          className={user.active ? "border-emerald-500/20 bg-emerald-500/10 text-emerald-600" : "border-slate-500/20 bg-slate-500/10 text-slate-500"}
-                        >
-                          {user.active ? "Activo" : "Inactivo"}
-                        </Badge>
-                      </TableCell>
-                      <TableCell>
-                        <div className="flex justify-end gap-2">
-                          <UserDialog user={user} onSaved={refreshDirectory} triggerClassName="w-[110px] justify-center" />
-                          <Button
+                    return (
+                      <TableRow key={user.id}>
+                        <TableCell className="font-medium">{user.name}</TableCell>
+                        <TableCell>{user.email}</TableCell>
+                        <TableCell>
+                          <Badge variant="outline" className={getRoleBadgeClass(user.role)}>
+                            {getRoleLabel(user.role)}
+                          </Badge>
+                        </TableCell>
+                        <TableCell>
+                          <Badge
                             variant="outline"
-                            size="sm"
-                            className={
-                              user.active
-                                ? "w-[110px] justify-center border-amber-300 text-amber-700 hover:bg-amber-50 hover:text-amber-800 dark:border-amber-500/40 dark:text-amber-300 dark:hover:bg-amber-500/10"
-                                : "w-[110px] justify-center border-emerald-500/30 text-emerald-700 hover:bg-emerald-50 hover:text-emerald-800 dark:border-emerald-500/40 dark:text-emerald-300 dark:hover:bg-emerald-500/10"
-                            }
-                            disabled={isToggling}
-                            onClick={() => handleToggle(user.id, user.name)}
+                            className={user.active ? "border-emerald-500/20 bg-emerald-500/10 text-emerald-600" : "border-slate-500/20 bg-slate-500/10 text-slate-500"}
                           >
-                            {user.active ? <PowerOff className="h-4 w-4" /> : <Power className="h-4 w-4" />}
-                            {user.active ? "Desactivar" : "Activar"}
-                          </Button>
-                        </div>
-                      </TableCell>
-                    </TableRow>
-                  );
-                })}
-              </TableBody>
-            </Table>
+                            {user.active ? "Activo" : "Inactivo"}
+                          </Badge>
+                        </TableCell>
+                        <TableCell>
+                          <div className="flex justify-end gap-2">
+                            <UserDialog user={user} onSaved={refreshDirectory} triggerClassName="w-[110px] justify-center" />
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              className={
+                                user.active
+                                  ? "w-[110px] justify-center border-amber-300 text-amber-700 hover:bg-amber-50 hover:text-amber-800 dark:border-amber-500/40 dark:text-amber-300 dark:hover:bg-amber-500/10"
+                                  : "w-[110px] justify-center border-emerald-500/30 text-emerald-700 hover:bg-emerald-50 hover:text-emerald-800 dark:border-emerald-500/40 dark:text-emerald-300 dark:hover:bg-emerald-500/10"
+                              }
+                              disabled={isToggling}
+                              onClick={() => handleToggle(user.id, user.name)}
+                            >
+                              {user.active ? <PowerOff className="h-4 w-4" /> : <Power className="h-4 w-4" />}
+                              {user.active ? "Desactivar" : "Activar"}
+                            </Button>
+                          </div>
+                        </TableCell>
+                      </TableRow>
+                    );
+                  })}
+                </TableBody>
+              </Table>
+            </div>
           </div>
         </CardContent>
       </Card>

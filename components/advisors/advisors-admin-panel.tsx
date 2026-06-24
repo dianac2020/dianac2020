@@ -330,87 +330,89 @@ export function AdvisorsAdminPanel({
               </div>
 
               <div className="hidden md:block">
-                <Table>
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead>Codigo</TableHead>
-                      <TableHead>Nombre completo</TableHead>
-                      <TableHead>Cedula</TableHead>
-                      <TableHead>Producto a vender</TableHead>
-                      <TableHead>Documento RUT</TableHead>
-                      <TableHead>Estado</TableHead>
-                      <TableHead className="text-right">Acciones</TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {filteredAdvisors.map((advisor) => {
-                      const isSelected = selectedAdvisor?.id === advisor.id;
-                      const isToggling = isPending && togglingAdvisorId === advisor.id;
-                      const isDeleting = isPending && deletingAdvisorId === advisor.id;
+                <div className="w-full overflow-x-auto">
+                  <Table className="min-w-[1080px]">
+                    <TableHeader>
+                      <TableRow>
+                        <TableHead>Codigo</TableHead>
+                        <TableHead>Nombre completo</TableHead>
+                        <TableHead>Cedula</TableHead>
+                        <TableHead>Producto a vender</TableHead>
+                        <TableHead>Documento RUT</TableHead>
+                        <TableHead>Estado</TableHead>
+                        <TableHead className="text-right">Acciones</TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {filteredAdvisors.map((advisor) => {
+                        const isSelected = selectedAdvisor?.id === advisor.id;
+                        const isToggling = isPending && togglingAdvisorId === advisor.id;
+                        const isDeleting = isPending && deletingAdvisorId === advisor.id;
 
-                      return (
-                        <TableRow
-                          key={advisor.id}
-                          className={isSelected ? "bg-primary/5 hover:bg-primary/10" : undefined}
-                        >
-                          <TableCell className="font-mono text-xs text-muted-foreground">
-                            {advisor.codigoAsesor ?? "Sin codigo"}
-                          </TableCell>
-                          <TableCell className="font-medium text-foreground">{advisor.name}</TableCell>
-                          <TableCell>{advisor.cedula ?? "No registrada"}</TableCell>
-                          <TableCell>{advisor.productoVender ?? "No definido"}</TableCell>
-                          <TableCell>
-                            {advisor.rutUrl ? (
-                              <Button asChild variant="outline" size="sm">
-                                <a href={advisor.rutUrl} target="_blank" rel="noreferrer">
-                                  <Eye className="h-4 w-4" />
-                                  Ver RUT
-                                </a>
-                              </Button>
-                            ) : (
-                              <span className="text-sm text-muted-foreground">No adjunto</span>
-                            )}
-                          </TableCell>
-                          <TableCell>
-                            <StatusBadge active={advisor.active} />
-                          </TableCell>
-                          <TableCell>
-                            <div className="flex justify-end gap-2">
-                              <Button variant="outline" size="sm" className="w-[110px] justify-center" onClick={() => handleEdit(advisor)}>
-                                <PencilLine className="h-4 w-4" />
-                                Editar
-                              </Button>
-                              <Button
-                                variant="outline"
-                                size="sm"
-                                className={`w-[110px] justify-center ${
-                                  advisor.active
-                                    ? "border-amber-300 text-amber-700 hover:bg-amber-50 hover:text-amber-800 dark:border-amber-500/40 dark:text-amber-300 dark:hover:bg-amber-500/10"
-                                    : "border-emerald-500/30 text-emerald-700 hover:bg-emerald-50 hover:text-emerald-800 dark:border-emerald-500/40 dark:text-emerald-300 dark:hover:bg-emerald-500/10"
-                                }`}
-                                disabled={isToggling || isDeleting}
-                                onClick={() => handleToggle(advisor)}
-                              >
-                                {advisor.active ? <PowerOff className="h-4 w-4" /> : <Power className="h-4 w-4" />}
-                                {advisor.active ? "Desactivar" : "Activar"}
-                              </Button>
-                              <Button
-                                variant="outline"
-                                size="sm"
-                                className="w-[110px] justify-center border-destructive/30 text-destructive hover:bg-destructive/10 hover:text-destructive"
-                                disabled={isDeleting || isToggling}
-                                onClick={() => handleDelete(advisor)}
-                              >
-                                <Trash2 className="h-4 w-4" />
-                                Eliminar
-                              </Button>
-                            </div>
-                          </TableCell>
-                        </TableRow>
-                      );
-                    })}
-                  </TableBody>
-                </Table>
+                        return (
+                          <TableRow
+                            key={advisor.id}
+                            className={isSelected ? "bg-primary/5 hover:bg-primary/10" : undefined}
+                          >
+                            <TableCell className="font-mono text-xs text-muted-foreground">
+                              {advisor.codigoAsesor ?? "Sin codigo"}
+                            </TableCell>
+                            <TableCell className="font-medium text-foreground">{advisor.name}</TableCell>
+                            <TableCell>{advisor.cedula ?? "No registrada"}</TableCell>
+                            <TableCell>{advisor.productoVender ?? "No definido"}</TableCell>
+                            <TableCell>
+                              {advisor.rutUrl ? (
+                                <Button asChild variant="outline" size="sm">
+                                  <a href={advisor.rutUrl} target="_blank" rel="noreferrer">
+                                    <Eye className="h-4 w-4" />
+                                    Ver RUT
+                                  </a>
+                                </Button>
+                              ) : (
+                                <span className="text-sm text-muted-foreground">No adjunto</span>
+                              )}
+                            </TableCell>
+                            <TableCell>
+                              <StatusBadge active={advisor.active} />
+                            </TableCell>
+                            <TableCell>
+                              <div className="flex justify-end gap-2">
+                                <Button variant="outline" size="sm" className="w-[110px] justify-center" onClick={() => handleEdit(advisor)}>
+                                  <PencilLine className="h-4 w-4" />
+                                  Editar
+                                </Button>
+                                <Button
+                                  variant="outline"
+                                  size="sm"
+                                  className={`w-[110px] justify-center ${
+                                    advisor.active
+                                      ? "border-amber-300 text-amber-700 hover:bg-amber-50 hover:text-amber-800 dark:border-amber-500/40 dark:text-amber-300 dark:hover:bg-amber-500/10"
+                                      : "border-emerald-500/30 text-emerald-700 hover:bg-emerald-50 hover:text-emerald-800 dark:border-emerald-500/40 dark:text-emerald-300 dark:hover:bg-emerald-500/10"
+                                  }`}
+                                  disabled={isToggling || isDeleting}
+                                  onClick={() => handleToggle(advisor)}
+                                >
+                                  {advisor.active ? <PowerOff className="h-4 w-4" /> : <Power className="h-4 w-4" />}
+                                  {advisor.active ? "Desactivar" : "Activar"}
+                                </Button>
+                                <Button
+                                  variant="outline"
+                                  size="sm"
+                                  className="w-[110px] justify-center border-destructive/30 text-destructive hover:bg-destructive/10 hover:text-destructive"
+                                  disabled={isDeleting || isToggling}
+                                  onClick={() => handleDelete(advisor)}
+                                >
+                                  <Trash2 className="h-4 w-4" />
+                                  Eliminar
+                                </Button>
+                              </div>
+                            </TableCell>
+                          </TableRow>
+                        );
+                      })}
+                    </TableBody>
+                  </Table>
+                </div>
               </div>
                 </>
               )}

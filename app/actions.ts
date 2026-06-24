@@ -8,6 +8,7 @@ import crypto from "node:crypto";
 import type { AdvisorDirectoryItem } from "@/lib/advisors";
 import {
   INTERNAL_USER_ROLES,
+  OFFICIAL_INTERNAL_USER_EMAILS,
   isInternalUserRole,
   type InternalUserDirectoryItem,
 } from "@/lib/internal-users";
@@ -325,7 +326,10 @@ export async function getInternalUsers() {
 
   try {
     const users = await prisma.user.findMany({
-      where: { role: { in: [...INTERNAL_USER_ROLES] } },
+      where: {
+        role: { in: [...INTERNAL_USER_ROLES] },
+        email: { in: [...OFFICIAL_INTERNAL_USER_EMAILS] },
+      },
       orderBy: [{ name: "asc" }],
       select: {
         id: true,
