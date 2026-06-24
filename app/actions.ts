@@ -500,7 +500,7 @@ export async function getAdvisorDirectory() {
   try {
     const advisors = await prisma.user.findMany({
       where: { role: "ASESOR" },
-      orderBy: [{ active: "desc" }, { createdAt: "desc" }],
+      orderBy: [{ createdAt: "desc" }],
       include: {
         documents: {
           where: { name: "RUT" },

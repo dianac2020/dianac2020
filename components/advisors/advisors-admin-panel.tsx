@@ -71,22 +71,22 @@ export function AdvisorsAdminPanel({
     setSelectedAdvisor(null);
   }
 
-  function handleToggle(advisor: AdvisorDirectoryItem) {
-    setTogglingAdvisorId(advisor.id);
+  function handleToggle(advisorId: string, currentActive: boolean) {
+    setTogglingAdvisorId(advisorId);
 
     startTransition(async () => {
       try {
-        const response = await toggleAdvisorStatus(advisor.id);
+        const response = await toggleAdvisorStatus(advisorId);
         if (!response.success) {
           toast.error(response.error || "No se pudo actualizar el estado");
           return;
         }
 
-        const nextActive = response.active ?? advisor.active;
+        const nextActive = response.active ?? !currentActive;
         toast.success(nextActive ? "Asesor activado" : "Asesor desactivado");
-        if (selectedAdvisor?.id === advisor.id) {
-          setSelectedAdvisor({ ...advisor, active: nextActive });
-        }
+        setSelectedAdvisor((current) =>
+          current?.id === advisorId ? { ...current, active: nextActive } : current,
+        );
         router.refresh();
       } catch {
         toast.error("No se pudo actualizar el estado");
@@ -308,7 +308,7 @@ export function AdvisorsAdminPanel({
                               : "border-emerald-500/30 text-emerald-700 hover:bg-emerald-50 hover:text-emerald-800 dark:border-emerald-500/40 dark:text-emerald-300 dark:hover:bg-emerald-500/10"
                           }`}
                           disabled={isToggling || isDeleting}
-                          onClick={() => handleToggle(advisor)}
+                          onClick={() => handleToggle(advisor.id, advisor.active)}
                         >
                           {advisor.active ? <PowerOff className="h-4 w-4" /> : <Power className="h-4 w-4" />}
                           {advisor.active ? "Desactivar" : "Activar"}
@@ -390,7 +390,7 @@ export function AdvisorsAdminPanel({
                                       : "border-emerald-500/30 text-emerald-700 hover:bg-emerald-50 hover:text-emerald-800 dark:border-emerald-500/40 dark:text-emerald-300 dark:hover:bg-emerald-500/10"
                                   }`}
                                   disabled={isToggling || isDeleting}
-                                  onClick={() => handleToggle(advisor)}
+                                  onClick={() => handleToggle(advisor.id, advisor.active)}
                                 >
                                   {advisor.active ? <PowerOff className="h-4 w-4" /> : <Power className="h-4 w-4" />}
                                   {advisor.active ? "Desactivar" : "Activar"}
