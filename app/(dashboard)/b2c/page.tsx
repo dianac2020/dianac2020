@@ -34,9 +34,7 @@ export default async function B2CPage() {
 
   return (
     <div className="space-y-6">
-      <h2 className="text-3xl font-bold tracking-tight text-foreground">
-        Portal Cliente (B2C)
-      </h2>
+      <h2 className="text-3xl font-bold tracking-tight text-foreground">Portal Cliente</h2>
       <CustomerPortal
         mode={user.role === "CLIENTE" ? "self" : "lookup"}
         initialPortfolio={

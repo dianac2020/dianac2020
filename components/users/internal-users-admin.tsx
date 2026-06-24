@@ -1,0 +1,178 @@
+"use client";
+
+import { useRouter } from "next/navigation";
+import { useState, useTransition } from "react";
+import { Power, PowerOff } from "lucide-react";
+import { toast } from "sonner";
+import { toggleInternalUserStatus } from "@/app/actions";
+import type { InternalUserDirectoryItem } from "@/lib/internal-users";
+import { getRoleLabel } from "@/lib/ui-copy";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { UserDialog } from "@/components/users/user-dialog";
+
+interface InternalUsersAdminProps {
+  users: InternalUserDirectoryItem[];
+}
+
+function getRoleBadgeClass(role: string) {
+  switch (role) {
+    case "ADMIN":
+      return "bg-purple-50 text-purple-700 border-purple-200";
+    case "GESTOR_VANTI":
+      return "bg-emerald-50 text-emerald-800 border-emerald-200";
+    case "OFICIAL_CUMPLIMIENTO":
+      return "bg-amber-50 text-amber-800 border-amber-200";
+    default:
+      return "bg-slate-50 text-slate-700 border-slate-200";
+  }
+}
+
+export function InternalUsersAdmin({ users }: InternalUsersAdminProps) {
+  const router = useRouter();
+  const [togglingUserId, setTogglingUserId] = useState<string | null>(null);
+  const [isPending, startTransition] = useTransition();
+
+  function refreshDirectory() {
+    router.refresh();
+  }
+
+  function handleToggle(user: InternalUserDirectoryItem) {
+    setTogglingUserId(user.id);
+
+    startTransition(async () => {
+      try {
+        const response = await toggleInternalUserStatus(user.id);
+        if (!response.success) {
+          toast.error(response.error || "No se pudo actualizar el estado");
+          return;
+        }
+
+        toast.success(response.active ? "Usuario activado" : "Usuario desactivado");
+        router.refresh();
+      } catch {
+        toast.error("No se pudo actualizar el estado");
+      } finally {
+        setTogglingUserId(null);
+      }
+    });
+  }
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="space-y-1">
+          <h2 className="text-3xl font-bold tracking-tight text-foreground">Usuarios</h2>
+          <p className="text-muted-foreground">
+            Directorio de personal interno. Solo se permiten los perfiles oficiales del sistema.
+          </p>
+        </div>
+        <UserDialog onSaved={refreshDirectory} />
+      </div>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Directorio de usuarios internos</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <div className="sm:hidden space-y-3">
+            {users.map((user) => {
+              const isToggling = isPending && togglingUserId === user.id;
+
+              return (
+                <div key={user.id} className="rounded-xl border border-border bg-background p-4 shadow-sm">
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <div className="font-semibold text-foreground truncate">{user.name}</div>
+                      <div className="mt-1 text-sm text-muted-foreground truncate">{user.email}</div>
+                    </div>
+                    <Badge variant="outline" className={getRoleBadgeClass(user.role)}>
+                      {getRoleLabel(user.role)}
+                    </Badge>
+                  </div>
+
+                  <div className="mt-3 flex items-center gap-2">
+                    <Badge
+                      variant="outline"
+                      className={user.active ? "border-emerald-500/20 bg-emerald-500/10 text-emerald-600" : "border-slate-500/20 bg-slate-500/10 text-slate-500"}
+                    >
+                      {user.active ? "Activo" : "Inactivo"}
+                    </Badge>
+                  </div>
+
+                  <div className="mt-4 flex flex-wrap gap-2">
+                    <UserDialog user={user} onSaved={refreshDirectory} />
+                    <Button
+                      variant={user.active ? "destructive" : "secondary"}
+                      size="sm"
+                      disabled={isToggling}
+                      onClick={() => handleToggle(user)}
+                    >
+                      {user.active ? <PowerOff className="h-4 w-4" /> : <Power className="h-4 w-4" />}
+                      {user.active ? "Desactivar" : "Activar"}
+                    </Button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+
+          <div className="hidden sm:block overflow-x-auto w-full">
+            <Table className="min-w-[820px]">
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Nombre</TableHead>
+                  <TableHead>Email</TableHead>
+                  <TableHead>Rol</TableHead>
+                  <TableHead>Estado</TableHead>
+                  <TableHead className="text-right">Acciones</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {users.map((user) => {
+                  const isToggling = isPending && togglingUserId === user.id;
+
+                  return (
+                    <TableRow key={user.id}>
+                      <TableCell className="font-medium">{user.name}</TableCell>
+                      <TableCell>{user.email}</TableCell>
+                      <TableCell>
+                        <Badge variant="outline" className={getRoleBadgeClass(user.role)}>
+                          {getRoleLabel(user.role)}
+                        </Badge>
+                      </TableCell>
+                      <TableCell>
+                        <Badge
+                          variant="outline"
+                          className={user.active ? "border-emerald-500/20 bg-emerald-500/10 text-emerald-600" : "border-slate-500/20 bg-slate-500/10 text-slate-500"}
+                        >
+                          {user.active ? "Activo" : "Inactivo"}
+                        </Badge>
+                      </TableCell>
+                      <TableCell>
+                        <div className="flex justify-end gap-2">
+                          <UserDialog user={user} onSaved={refreshDirectory} />
+                          <Button
+                            variant={user.active ? "destructive" : "secondary"}
+                            size="sm"
+                            disabled={isToggling}
+                            onClick={() => handleToggle(user)}
+                          >
+                            {user.active ? <PowerOff className="h-4 w-4" /> : <Power className="h-4 w-4" />}
+                            {user.active ? "Desactivar" : "Activar"}
+                          </Button>
+                        </div>
+                      </TableCell>
+                    </TableRow>
+                  );
+                })}
+              </TableBody>
+            </Table>
+          </div>
+        </CardContent>
+      </Card>
+    </div>
+  );
+}

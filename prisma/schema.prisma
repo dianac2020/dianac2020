@@ -8,17 +8,38 @@ datasource db {
 }
 
 model User {
-  id       String   @id @default(uuid())
-  email    String   @unique
-  name     String
-  role     String
-  password String
+  id                 String    @id @default(uuid())
+  email              String    @unique
+  name               String
+  role               String    @default("ASESOR")
+  password           String
+  codigoAsesor       String?   @unique
+  cedula             String?
+  actividadEconomica String?
+  productoVender     String?
+  active             Boolean   @default(true)
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @default(now()) @updatedAt
 
-  commerce Commerce? @relation("CommerceUser", fields: [commerceId], references: [id])
-  commerceId String? @unique
+  commerce   Commerce?  @relation("CommerceUser", fields: [commerceId], references: [id])
+  commerceId String?    @unique
 
-  client Client? @relation("ClientUser", fields: [clientId], references: [id])
-  clientId String? @unique
+  client   Client?    @relation("ClientUser", fields: [clientId], references: [id])
+  clientId String?    @unique
+  documents Document[]
+}
+
+model Document {
+  id          String   @id @default(cuid())
+  userId      String
+  name        String
+  url         String?
+  fileName    String?
+  contentType String?
+  content     Bytes?
+  createdAt   DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 }
 
 model Commerce {

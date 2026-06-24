@@ -5,6 +5,12 @@ import { revalidatePath } from "next/cache";
 import { hash } from "bcryptjs";
 import { getCurrentUser } from "@/app/auth-actions";
 import crypto from "node:crypto";
+import type { AdvisorDirectoryItem } from "@/lib/advisors";
+import {
+  INTERNAL_USER_ROLES,
+  isInternalUserRole,
+  type InternalUserDirectoryItem,
+} from "@/lib/internal-users";
 
 async function requireUser(roles?: string[]) {
   const user = await getCurrentUser();
@@ -267,13 +273,17 @@ export async function createUser(formData: FormData) {
   const auth = await requireUser(["ADMIN"]);
   if (!auth.ok) return { success: false, error: auth.error };
 
-  const name = formData.get('name') as string;
-  const email = formData.get('email') as string;
-  const password = formData.get('password') as string;
-  const role = formData.get('role') as string;
+  const name = (formData.get("name") as string | null)?.trim() ?? "";
+  const email = (formData.get("email") as string | null)?.trim().toLowerCase() ?? "";
+  const password = (formData.get("password") as string | null)?.trim() ?? "";
+  const role = (formData.get("role") as string | null)?.trim() ?? "";
 
   if (!name || !email || !password || !role) {
     return { success: false, error: "Todos los campos son requeridos" };
+  }
+
+  if (!isInternalUserRole(role)) {
+    return { success: false, error: "El rol seleccionado no está permitido" };
   }
 
   try {
@@ -286,10 +296,465 @@ export async function createUser(formData: FormData) {
         role,
       },
     });
-    revalidatePath('/users');
+    revalidatePath("/users");
     return { success: true };
   } catch {
     return { success: false, error: "Error al crear usuario. Verifique si el correo ya existe." };
+  }
+}
+
+function mapInternalUser(user: {
+  id: string;
+  name: string;
+  email: string;
+  role: string;
+  active: boolean;
+}): InternalUserDirectoryItem {
+  return {
+    id: user.id,
+    name: user.name,
+    email: user.email,
+    role: isInternalUserRole(user.role) ? user.role : "ADMIN",
+    active: user.active,
+  };
+}
+
+export async function getInternalUsers() {
+  const auth = await requireUser(["ADMIN"]);
+  if (!auth.ok) return { success: false, error: auth.error, users: [] as InternalUserDirectoryItem[] };
+
+  try {
+    const users = await prisma.user.findMany({
+      where: { role: { in: [...INTERNAL_USER_ROLES] } },
+      orderBy: [{ active: "desc" }, { name: "asc" }],
+      select: {
+        id: true,
+        name: true,
+        email: true,
+        role: true,
+        active: true,
+      },
+    });
+
+    return {
+      success: true,
+      users: users.map(mapInternalUser),
+    };
+  } catch {
+    return {
+      success: false,
+      error: "No se pudo consultar el directorio de usuarios internos",
+      users: [] as InternalUserDirectoryItem[],
+    };
+  }
+}
+
+export async function updateInternalUser(formData: FormData) {
+  const auth = await requireUser(["ADMIN"]);
+  if (!auth.ok) return { success: false, error: auth.error };
+
+  const userId = (formData.get("userId") as string | null)?.trim() ?? "";
+  const name = (formData.get("name") as string | null)?.trim() ?? "";
+  const email = (formData.get("email") as string | null)?.trim().toLowerCase() ?? "";
+  const role = (formData.get("role") as string | null)?.trim() ?? "";
+
+  if (!userId || !name || !email || !role) {
+    return { success: false, error: "Todos los campos son requeridos" };
+  }
+
+  if (!isInternalUserRole(role)) {
+    return { success: false, error: "El rol seleccionado no está permitido" };
+  }
+
+  try {
+    const existingUser = await prisma.user.findFirst({
+      where: { id: userId, role: { in: [...INTERNAL_USER_ROLES] } },
+      select: { id: true },
+    });
+
+    if (!existingUser) {
+      return { success: false, error: "Usuario interno no encontrado" };
+    }
+
+    await prisma.user.update({
+      where: { id: userId },
+      data: {
+        name,
+        email,
+        role,
+      },
+    });
+
+    revalidatePath("/users");
+    return { success: true };
+  } catch {
+    return { success: false, error: "No se pudo actualizar el usuario" };
+  }
+}
+
+export async function toggleInternalUserStatus(userId: string) {
+  const auth = await requireUser(["ADMIN"]);
+  if (!auth.ok) return { success: false, error: auth.error };
+
+  try {
+    const user = await prisma.user.findFirst({
+      where: { id: userId, role: { in: [...INTERNAL_USER_ROLES] } },
+      select: { id: true, active: true },
+    });
+
+    if (!user) {
+      return { success: false, error: "Usuario interno no encontrado" };
+    }
+
+    const updated = await prisma.user.update({
+      where: { id: user.id },
+      data: { active: !user.active },
+      select: { active: true },
+    });
+
+    revalidatePath("/users");
+    return { success: true, active: updated.active };
+  } catch {
+    return { success: false, error: "No se pudo actualizar el estado del usuario" };
+  }
+}
+
+function generateCodigoAsesor() {
+  return `ASE-${crypto.randomUUID().slice(0, 8).toUpperCase()}`;
+}
+
+function mapAdvisorDirectoryItem(
+  advisor: {
+    id: string;
+    codigoAsesor: string | null;
+    name: string;
+    cedula: string | null;
+    actividadEconomica: string | null;
+    productoVender: string | null;
+    active: boolean;
+    documents: Array<{
+      id: string;
+      name: string;
+      url: string | null;
+      content: Uint8Array | null;
+    }>;
+  },
+): AdvisorDirectoryItem {
+  const rutDocument = advisor.documents.find((document) => document.name === "RUT");
+
+  return {
+    id: advisor.id,
+    codigoAsesor: advisor.codigoAsesor,
+    name: advisor.name,
+    cedula: advisor.cedula,
+    actividadEconomica: advisor.actividadEconomica,
+    productoVender: advisor.productoVender,
+    active: advisor.active,
+    rutUrl: rutDocument
+      ? rutDocument.content
+        ? `/api/documents/${rutDocument.id}`
+        : rutDocument.url
+      : null,
+  };
+}
+
+async function buildRutDocumentData(file: File) {
+  const bytes = await file.arrayBuffer();
+  return {
+    url: null,
+    fileName: file.name,
+    contentType: file.type || "application/octet-stream",
+    content: Buffer.from(bytes),
+  };
+}
+
+export async function getAdvisorDirectory() {
+  const auth = await requireUser(["ADMIN", "OPERADOR", "OFICIAL_CUMPLIMIENTO", "GESTOR_VANTI"]);
+  if (!auth.ok) return { success: false, error: auth.error, advisors: [] as AdvisorDirectoryItem[] };
+
+  try {
+    const advisors = await prisma.user.findMany({
+      where: { role: "ASESOR" },
+      orderBy: [{ active: "desc" }, { createdAt: "desc" }],
+      include: {
+        documents: {
+          where: { name: "RUT" },
+          orderBy: { createdAt: "desc" },
+          take: 1,
+          select: {
+            id: true,
+            name: true,
+            url: true,
+            content: true,
+          },
+        },
+      },
+    });
+
+    return {
+      success: true,
+      advisors: advisors.map(mapAdvisorDirectoryItem),
+    };
+  } catch {
+    return {
+      success: false,
+      error: "No se pudo consultar el directorio de asesores",
+      advisors: [] as AdvisorDirectoryItem[],
+    };
+  }
+}
+
+export async function toggleAdvisorStatus(advisorId: string) {
+  const auth = await requireUser(["ADMIN", "OPERADOR", "OFICIAL_CUMPLIMIENTO", "GESTOR_VANTI"]);
+  if (!auth.ok) return { success: false, error: auth.error };
+
+  try {
+    const advisor = await prisma.user.findFirst({
+      where: { id: advisorId, role: "ASESOR" },
+      select: { id: true, active: true },
+    });
+
+    if (!advisor) {
+      return { success: false, error: "Asesor no encontrado" };
+    }
+
+    const updated = await prisma.user.update({
+      where: { id: advisor.id },
+      data: { active: !advisor.active },
+      select: { active: true },
+    });
+
+    revalidatePath("/advisors");
+
+    return { success: true, active: updated.active };
+  } catch {
+    return { success: false, error: "No se pudo actualizar el estado del asesor" };
+  }
+}
+
+export async function deleteAdvisor(advisorId: string) {
+  const auth = await requireUser(["ADMIN", "OPERADOR", "OFICIAL_CUMPLIMIENTO", "GESTOR_VANTI"]);
+  if (!auth.ok) return { success: false, error: auth.error };
+
+  try {
+    const advisor = await prisma.user.findFirst({
+      where: { id: advisorId, role: "ASESOR" },
+      select: { id: true },
+    });
+
+    if (!advisor) {
+      return { success: false, error: "Asesor no encontrado" };
+    }
+
+    await prisma.user.delete({
+      where: { id: advisor.id },
+    });
+
+    revalidatePath("/advisors");
+    revalidatePath("/users");
+
+    return { success: true };
+  } catch {
+    return { success: false, error: "No se pudo eliminar el asesor" };
+  }
+}
+
+export async function deleteAdvisorTestRecords() {
+  const auth = await requireUser(["ADMIN", "OPERADOR", "OFICIAL_CUMPLIMIENTO", "GESTOR_VANTI"]);
+  if (!auth.ok) return { success: false, error: auth.error };
+
+  try {
+    const result = await prisma.user.deleteMany({
+      where: {
+        role: "ASESOR",
+        name: {
+          in: ["Pruebas Diana 1", "Pruebas Diana 3", "Pruebas Diana 4"],
+        },
+      },
+    });
+
+    revalidatePath("/advisors");
+    revalidatePath("/users");
+
+    return { success: true, count: result.count };
+  } catch {
+    return { success: false, error: "No se pudieron eliminar los asesores de prueba" };
+  }
+}
+
+export async function createAdvisor(formData: FormData) {
+  const auth = await requireUser(["ADMIN", "OPERADOR", "OFICIAL_CUMPLIMIENTO", "GESTOR_VANTI"]);
+  if (!auth.ok) return { success: false, error: auth.error };
+
+  const advisorId = (formData.get("advisorId") as string | null)?.trim() || null;
+  const cedula = (formData.get("cedula") as string | null)?.trim();
+  const name = (formData.get("name") as string | null)?.trim();
+  const actividadEconomica = (formData.get("actividadEconomica") as string | null)?.trim();
+  const productoVender = (formData.get("productoVender") as string | null)?.trim();
+  const rutFile = formData.get("rut") as File | null;
+
+  if (!cedula || !name || !actividadEconomica || !productoVender) {
+    return { success: false, error: "Todos los campos son requeridos" };
+  }
+
+  try {
+    if (advisorId) {
+      const existingAdvisor = await prisma.user.findFirst({
+        where: { id: advisorId, role: "ASESOR" },
+        include: {
+          documents: {
+            where: { name: "RUT" },
+            orderBy: { createdAt: "desc" },
+            take: 1,
+            select: {
+              id: true,
+              name: true,
+              url: true,
+              content: true,
+            },
+          },
+        },
+      });
+
+      if (!existingAdvisor) {
+        return { success: false, error: "Asesor no encontrado" };
+      }
+
+      const rutDocumentData = rutFile?.name ? await buildRutDocumentData(rutFile) : null;
+
+      await prisma.$transaction(async (tx) => {
+        await tx.user.update({
+          where: { id: advisorId },
+          data: {
+            name,
+            cedula,
+            actividadEconomica,
+            productoVender,
+          },
+        });
+
+        if (rutDocumentData) {
+          const currentRut = await tx.document.findFirst({
+            where: { userId: advisorId, name: "RUT" },
+            orderBy: { createdAt: "desc" },
+          });
+
+          if (currentRut) {
+            await tx.document.update({
+              where: { id: currentRut.id },
+              data: rutDocumentData,
+            });
+          } else {
+            await tx.document.create({
+              data: {
+                userId: advisorId,
+                name: "RUT",
+                ...rutDocumentData,
+              },
+            });
+          }
+        }
+      });
+
+      const updatedAdvisor = await prisma.user.findUnique({
+        where: { id: advisorId },
+        include: {
+          documents: {
+            where: { name: "RUT" },
+            orderBy: { createdAt: "desc" },
+            take: 1,
+            select: {
+              id: true,
+              name: true,
+              url: true,
+              content: true,
+            },
+          },
+        },
+      });
+
+      if (!updatedAdvisor) {
+        return { success: false, error: "No se pudo recargar el asesor actualizado" };
+      }
+
+      revalidatePath("/advisors");
+      revalidatePath("/users");
+
+      return {
+        success: true,
+        mode: "updated" as const,
+        userId: updatedAdvisor.id,
+        codigoAsesor: updatedAdvisor.codigoAsesor,
+        rutUrl: mapAdvisorDirectoryItem(updatedAdvisor).rutUrl,
+      };
+    }
+
+    let codigoAsesor = "";
+    for (let i = 0; i < 8; i += 1) {
+      const candidate = generateCodigoAsesor();
+      const existing = await prisma.user.findUnique({ where: { codigoAsesor: candidate } });
+      if (!existing) {
+        codigoAsesor = candidate;
+        break;
+      }
+    }
+
+    if (!codigoAsesor) {
+      return { success: false, error: "No se pudo generar un código de asesor único" };
+    }
+
+    const email = `${codigoAsesor.toLowerCase()}@advisor.local`;
+    const passwordPlain = crypto.randomUUID();
+    const passwordHash = await hash(passwordPlain, 10);
+    const rutDocumentData = rutFile?.name ? await buildRutDocumentData(rutFile) : null;
+
+    const user = await prisma.user.create({
+      data: {
+        email,
+        name,
+        password: passwordHash,
+        role: "ASESOR",
+        codigoAsesor,
+        cedula,
+        actividadEconomica,
+        productoVender,
+        active: true,
+        documents: rutDocumentData
+          ? {
+              create: {
+                name: "RUT",
+                ...rutDocumentData,
+              },
+            }
+          : undefined,
+      },
+      include: {
+        documents: {
+          where: { name: "RUT" },
+          orderBy: { createdAt: "desc" },
+          take: 1,
+          select: {
+            id: true,
+            name: true,
+            url: true,
+            content: true,
+          },
+        },
+      },
+    });
+
+    revalidatePath("/advisors");
+    revalidatePath("/users");
+
+    return {
+      success: true,
+      mode: "created" as const,
+      userId: user.id,
+      codigoAsesor: user.codigoAsesor,
+      rutUrl: mapAdvisorDirectoryItem(user).rutUrl,
+    };
+  } catch {
+    return { success: false, error: "Error al crear asesor" };
   }
 }
 

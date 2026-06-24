@@ -27,7 +27,7 @@ export function BottomNav({ userRole, sidebarComponent }: BottomNavProps) {
   
   const navItems = [
     {
-      title: "Inicio",
+      title: "Resumen",
       href: "/overview",
       icon: LayoutDashboard,
       roles: ['ADMIN', 'OPERADOR', 'OFICIAL_CUMPLIMIENTO', 'GESTOR_VANTI', 'COMERCIO']

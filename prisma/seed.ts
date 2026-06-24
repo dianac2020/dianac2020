@@ -6,8 +6,7 @@ const prisma = new PrismaClient();
 async function main() {
   console.log('Start seeding ...');
 
-  const passwordAdmin = await hash('admin', 10);
-  const password123 = await hash('123', 10);
+  const defaultInternalPassword = await hash('Appmototool2026!', 10);
 
   await prisma.saleEvidence.deleteMany();
   await prisma.sale.deleteMany();
@@ -19,37 +18,31 @@ async function main() {
 
   const admin = await prisma.user.create({
     data: {
-      email: 'admin@mf.com',
-      name: 'Admin M&F',
+      email: 'diego.direccion@appmototool.com',
+      name: 'Diego Andrés',
       role: 'ADMIN',
-      password: passwordAdmin,
-    },
-  });
-
-  const operador = await prisma.user.create({
-    data: {
-      email: 'operador@mf.com',
-      name: 'Operador Demo',
-      role: 'OPERADOR',
-      password: password123,
-    },
-  });
-
-  const cumplimiento = await prisma.user.create({
-    data: {
-      email: 'cumplimiento@mf.com',
-      name: 'Oficial de Cumplimiento',
-      role: 'OFICIAL_CUMPLIMIENTO',
-      password: password123,
+      password: defaultInternalPassword,
+      active: true,
     },
   });
 
   const gestor = await prisma.user.create({
     data: {
-      email: 'gestor@vanti.com',
-      name: 'Gestor Vanti',
+      email: 'paola.comercial@appmototool.com',
+      name: 'Paola',
       role: 'GESTOR_VANTI',
-      password: password123,
+      password: defaultInternalPassword,
+      active: true,
+    },
+  });
+
+  const cumplimiento = await prisma.user.create({
+    data: {
+      email: 'andrea.legal@appmototool.com',
+      name: 'Andrea',
+      role: 'OFICIAL_CUMPLIMIENTO',
+      password: defaultInternalPassword,
+      active: true,
     },
   });
 
@@ -109,16 +102,6 @@ async function main() {
     },
   });
 
-  const comercioUser = await prisma.user.create({
-    data: {
-      email: 'comercio@demo.com',
-      name: 'Usuario Comercio',
-      role: 'COMERCIO',
-      password: password123,
-      commerce: { connect: { id: approvedCommerce.id } },
-    },
-  });
-
   const product = await prisma.product.create({
     data: {
       name: 'Calentador a Gas',
@@ -163,8 +146,11 @@ async function main() {
   });
 
   console.log('Seeding finished.', {
-    users: { admin, operador, cumplimiento, gestor, comercioUser },
+    users: { admin, cumplimiento, gestor },
     commerces: { pendingCommerce, approvedCommerce, rejectedCommerce },
+    credentials: {
+      defaultPassword: 'Appmototool2026!',
+    },
   });
 }
 

@@ -17,4 +17,3 @@ export async function uploadFileToS3(file: File, folder: string) {
 
   return result.url;
 }
-
