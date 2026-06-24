@@ -105,8 +105,13 @@ export function InternalUsersAdmin({ users }: InternalUsersAdminProps) {
                   <div className="mt-4 flex flex-wrap gap-2">
                     <UserDialog user={user} onSaved={refreshDirectory} />
                     <Button
-                      variant={user.active ? "destructive" : "secondary"}
+                      variant={user.active ? "outline" : "secondary"}
                       size="sm"
+                      className={
+                        user.active
+                          ? "border-slate-300 bg-slate-900 text-white hover:bg-slate-800 hover:text-white dark:border-slate-700 dark:bg-slate-200 dark:text-slate-900 dark:hover:bg-slate-100"
+                          : undefined
+                      }
                       disabled={isToggling}
                       onClick={() => handleToggle(user)}
                     >
@@ -155,8 +160,13 @@ export function InternalUsersAdmin({ users }: InternalUsersAdminProps) {
                         <div className="flex justify-end gap-2">
                           <UserDialog user={user} onSaved={refreshDirectory} />
                           <Button
-                            variant={user.active ? "destructive" : "secondary"}
+                            variant={user.active ? "outline" : "secondary"}
                             size="sm"
+                            className={
+                              user.active
+                                ? "border-slate-300 bg-slate-900 text-white hover:bg-slate-800 hover:text-white dark:border-slate-700 dark:bg-slate-200 dark:text-slate-900 dark:hover:bg-slate-100"
+                                : undefined
+                            }
                             disabled={isToggling}
                             onClick={() => handleToggle(user)}
                           >

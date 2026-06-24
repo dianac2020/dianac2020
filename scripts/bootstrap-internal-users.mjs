@@ -23,6 +23,7 @@ const internalUsers = [
 
 const defaultPassword = process.env.INTERNAL_USERS_DEFAULT_PASSWORD || "Appmototool2026!";
 const shouldResetPassword = process.env.INTERNAL_USERS_FORCE_DEFAULT_PASSWORD !== "false";
+const enforceExclusiveInternalUsers = process.env.INTERNAL_USERS_ENFORCE_EXCLUSIVE !== "false";
 
 async function upsertInternalUser(user, passwordHash) {
   const existingByEmail = await prisma.user.findUnique({
@@ -84,9 +85,23 @@ async function main() {
     results.push(result);
   }
 
+  let cleanup = null;
+  if (enforceExclusiveInternalUsers) {
+    const allowedEmails = internalUsers.map((user) => user.email);
+    const internalRoles = internalUsers.map((user) => user.role);
+    const deleted = await prisma.user.deleteMany({
+      where: {
+        role: { in: internalRoles },
+        email: { notIn: allowedEmails },
+      },
+    });
+    cleanup = { deletedCount: deleted.count };
+  }
+
   console.log("[bootstrap-internal-users] Usuarios internos sincronizados:", {
     resetPassword: shouldResetPassword,
     users: results,
+    cleanup,
   });
 }
 
