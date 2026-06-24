@@ -560,8 +560,12 @@ export async function deleteAdvisor(advisorId: string) {
 }
 
 export async function deleteAdvisorTestRecords() {
-  const auth = await requireUser(["ADMIN", "OPERADOR", "OFICIAL_CUMPLIMIENTO", "GESTOR_VANTI"]);
+  const auth = await requireUser(["ADMIN"]);
   if (!auth.ok) return { success: false, error: auth.error };
+
+  if (process.env.NODE_ENV === "production") {
+    return { success: false, error: "Acción no disponible en producción" };
+  }
 
   try {
     const result = await prisma.user.deleteMany({

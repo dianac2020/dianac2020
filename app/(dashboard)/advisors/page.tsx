@@ -23,6 +23,7 @@ export default async function AdvisorsPage() {
       <AdvisorsAdminPanel
         advisors={directoryResponse.advisors}
         loadError={directoryResponse.success ? null : directoryResponse.error}
+        currentUserRole={user.role}
       />
     </div>
   );

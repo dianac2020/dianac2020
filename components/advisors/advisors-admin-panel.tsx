@@ -10,17 +10,20 @@ import { AdvisorRegistrationForm } from "@/components/advisors/advisor-registrat
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 
 interface AdvisorsAdminPanelProps {
   advisors: AdvisorDirectoryItem[];
   loadError?: string | null;
+  currentUserRole?: string | null;
 }
 
 export function AdvisorsAdminPanel({
   advisors,
   loadError,
+  currentUserRole,
 }: AdvisorsAdminPanelProps) {
   const router = useRouter();
   const [query, setQuery] = useState("");
@@ -28,7 +31,14 @@ export function AdvisorsAdminPanel({
   const [togglingAdvisorId, setTogglingAdvisorId] = useState<string | null>(null);
   const [deletingAdvisorId, setDeletingAdvisorId] = useState<string | null>(null);
   const [cleaningTests, setCleaningTests] = useState(false);
+  const [confirmCleanDialogOpen, setConfirmCleanDialogOpen] = useState(false);
+  const [confirmCleanText, setConfirmCleanText] = useState("");
   const [isPending, startTransition] = useTransition();
+
+  const isProduction = process.env.NODE_ENV === "production";
+  const canCleanTests = !isProduction && currentUserRole === "ADMIN";
+  const cleanConfirmPhrase = "LIMPIAR PRUEBAS";
+  const cleanConfirmOk = confirmCleanText.trim().toUpperCase() === cleanConfirmPhrase;
 
   const filteredAdvisors = useMemo(() => {
     const normalizedQuery = query.trim().toLowerCase();
@@ -114,9 +124,6 @@ export function AdvisorsAdminPanel({
   }
 
   function handleDeleteTests() {
-    const confirmed = window.confirm("Se eliminaran los registros de prueba Diana 1, Diana 3 y Diana 4. Deseas continuar?");
-    if (!confirmed) return;
-
     setCleaningTests(true);
 
     startTransition(async () => {
@@ -181,17 +188,61 @@ export function AdvisorsAdminPanel({
                   <div className="text-sm text-muted-foreground">
                     {filteredAdvisors.length} asesor{filteredAdvisors.length === 1 ? "" : "es"}
                   </div>
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    disabled={cleaningTests}
-                    onClick={handleDeleteTests}
-                  >
-                    <Eraser className="h-4 w-4" />
-                    Limpiar pruebas
-                  </Button>
+                  {canCleanTests ? (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      disabled={cleaningTests}
+                      onClick={() => {
+                        setConfirmCleanText("");
+                        setConfirmCleanDialogOpen(true);
+                      }}
+                    >
+                      <Eraser className="h-4 w-4" />
+                      Limpiar pruebas
+                    </Button>
+                  ) : null}
                 </div>
               </div>
+
+              <Dialog open={confirmCleanDialogOpen} onOpenChange={setConfirmCleanDialogOpen}>
+                <DialogContent>
+                  <DialogHeader>
+                    <DialogTitle>Confirmar limpieza de pruebas</DialogTitle>
+                    <DialogDescription>
+                      Esta acción elimina registros de prueba de asesores. Para continuar, escribe{" "}
+                      <span className="font-semibold text-foreground">{cleanConfirmPhrase}</span>.
+                    </DialogDescription>
+                  </DialogHeader>
+                  <div className="space-y-2">
+                    <Input
+                      value={confirmCleanText}
+                      onChange={(e) => setConfirmCleanText(e.target.value)}
+                      placeholder={cleanConfirmPhrase}
+                      className="h-11"
+                    />
+                  </div>
+                  <DialogFooter>
+                    <Button
+                      variant="outline"
+                      onClick={() => setConfirmCleanDialogOpen(false)}
+                      disabled={cleaningTests}
+                    >
+                      Cancelar
+                    </Button>
+                    <Button
+                      variant="destructive"
+                      disabled={!cleanConfirmOk || cleaningTests}
+                      onClick={() => {
+                        setConfirmCleanDialogOpen(false);
+                        handleDeleteTests();
+                      }}
+                    >
+                      Confirmar y eliminar
+                    </Button>
+                  </DialogFooter>
+                </DialogContent>
+              </Dialog>
 
               {filteredAdvisors.length === 0 ? (
                 <div className="rounded-lg border border-dashed border-border bg-muted/20 p-6 text-sm text-muted-foreground">
@@ -239,13 +290,23 @@ export function AdvisorsAdminPanel({
                         ) : (
                           <span className="text-sm text-muted-foreground">No adjunto</span>
                         )}
-                        <Button variant="outline" size="sm" onClick={() => handleEdit(advisor)}>
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          className="w-[110px] justify-center"
+                          onClick={() => handleEdit(advisor)}
+                        >
                           <PencilLine className="h-4 w-4" />
                           Editar
                         </Button>
                         <Button
-                          variant={advisor.active ? "destructive" : "secondary"}
+                          variant="outline"
                           size="sm"
+                          className={`w-[110px] justify-center ${
+                            advisor.active
+                              ? "border-amber-300 text-amber-700 hover:bg-amber-50 hover:text-amber-800 dark:border-amber-500/40 dark:text-amber-300 dark:hover:bg-amber-500/10"
+                              : "border-emerald-500/30 text-emerald-700 hover:bg-emerald-50 hover:text-emerald-800 dark:border-emerald-500/40 dark:text-emerald-300 dark:hover:bg-emerald-500/10"
+                          }`}
                           disabled={isToggling || isDeleting}
                           onClick={() => handleToggle(advisor)}
                         >
@@ -253,8 +314,9 @@ export function AdvisorsAdminPanel({
                           {advisor.active ? "Desactivar" : "Activar"}
                         </Button>
                         <Button
-                          variant="ghost"
+                          variant="outline"
                           size="sm"
+                          className="w-[110px] justify-center border-destructive/30 text-destructive hover:bg-destructive/10 hover:text-destructive"
                           disabled={isDeleting || isToggling}
                           onClick={() => handleDelete(advisor)}
                         >
@@ -314,13 +376,18 @@ export function AdvisorsAdminPanel({
                           </TableCell>
                           <TableCell>
                             <div className="flex justify-end gap-2">
-                              <Button variant="outline" size="sm" onClick={() => handleEdit(advisor)}>
+                              <Button variant="outline" size="sm" className="w-[110px] justify-center" onClick={() => handleEdit(advisor)}>
                                 <PencilLine className="h-4 w-4" />
                                 Editar
                               </Button>
                               <Button
-                                variant={advisor.active ? "destructive" : "secondary"}
+                                variant="outline"
                                 size="sm"
+                                className={`w-[110px] justify-center ${
+                                  advisor.active
+                                    ? "border-amber-300 text-amber-700 hover:bg-amber-50 hover:text-amber-800 dark:border-amber-500/40 dark:text-amber-300 dark:hover:bg-amber-500/10"
+                                    : "border-emerald-500/30 text-emerald-700 hover:bg-emerald-50 hover:text-emerald-800 dark:border-emerald-500/40 dark:text-emerald-300 dark:hover:bg-emerald-500/10"
+                                }`}
                                 disabled={isToggling || isDeleting}
                                 onClick={() => handleToggle(advisor)}
                               >
@@ -328,8 +395,9 @@ export function AdvisorsAdminPanel({
                                 {advisor.active ? "Desactivar" : "Activar"}
                               </Button>
                               <Button
-                                variant="ghost"
+                                variant="outline"
                                 size="sm"
+                                className="w-[110px] justify-center border-destructive/30 text-destructive hover:bg-destructive/10 hover:text-destructive"
                                 disabled={isDeleting || isToggling}
                                 onClick={() => handleDelete(advisor)}
                               >
