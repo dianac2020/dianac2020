@@ -88,10 +88,10 @@ export default function LoginPage() {
       </div>
 
       {/* Right Side: Login Form */}
-      <div className="flex items-center justify-center p-8 bg-background">
-        <div className="w-full max-w-md space-y-8">
-          <div className="text-center lg:text-left">
-            <h2 className="text-3xl font-bold tracking-tight text-foreground">Bienvenido de nuevo</h2>
+      <div className="flex items-center justify-center bg-background px-4 py-6 sm:px-6 sm:py-8">
+        <div className="w-full max-w-md space-y-6 sm:space-y-8">
+          <div className="pt-6 text-center lg:text-left">
+            <h2 className="text-2xl font-bold tracking-tight text-foreground md:text-3xl">Bienvenido de nuevo</h2>
             <p className="mt-2 text-muted-foreground">Ingresa tus credenciales para acceder a la plataforma.</p>
           </div>
 
@@ -147,28 +147,28 @@ export default function LoginPage() {
             </div>
           </form>
 
-          <div className="bg-muted/40 p-4 rounded-lg border border-border">
+          <div className="w-full max-w-md rounded-lg border border-border bg-muted/40 px-4 py-4">
             <p className="text-sm font-semibold text-foreground mb-1 uppercase tracking-wide">Credenciales de acceso</p>
             <p className="text-xs text-muted-foreground mb-3">
               Usuarios internos oficiales sincronizados para acceso administrativo.
             </p>
             
             <div className="grid grid-cols-1 gap-2 text-sm text-foreground">
-              <div className="flex justify-between gap-3">
-                <span>Admin:</span>
-                <span className="font-mono bg-muted px-2 py-0.5 rounded border border-border text-right">
+              <div className="flex flex-col gap-1 sm:flex-row sm:items-start sm:justify-between sm:gap-3">
+                <span className="shrink-0">Admin:</span>
+                <span className="break-all font-mono bg-muted px-2 py-0.5 rounded border border-border sm:text-right">
                   diego.direccion@appmototool.com
                 </span>
               </div>
-              <div className="flex justify-between gap-3">
-                <span>Gestor comercial:</span>
-                <span className="font-mono bg-muted px-2 py-0.5 rounded border border-border text-right">
+              <div className="flex flex-col gap-1 sm:flex-row sm:items-start sm:justify-between sm:gap-3">
+                <span className="shrink-0">Gestor comercial:</span>
+                <span className="break-all font-mono bg-muted px-2 py-0.5 rounded border border-border sm:text-right">
                   paola.comercial@appmototool.com
                 </span>
               </div>
-              <div className="flex justify-between gap-3">
-                <span>Oficial de cumplimiento:</span>
-                <span className="font-mono bg-muted px-2 py-0.5 rounded border border-border text-right">
+              <div className="flex flex-col gap-1 sm:flex-row sm:items-start sm:justify-between sm:gap-3">
+                <span className="shrink-0">Oficial de cumplimiento:</span>
+                <span className="break-all font-mono bg-muted px-2 py-0.5 rounded border border-border sm:text-right">
                   andrea.legal@appmototool.com
                 </span>
               </div>
