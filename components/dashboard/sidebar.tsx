@@ -43,22 +43,10 @@ export async function Sidebar({ isMobile }: SidebarProps = {}) {
       roles: ['ADMIN', 'COMERCIO', 'OPERADOR']
     },
     {
-      title: "Originación",
-      href: "/b2b",
-      iconName: "CreditCard",
-      roles: ['ADMIN', 'OPERADOR', 'COMERCIO']
-    },
-    {
       title: "Portal Cliente",
       href: "/b2c",
       iconName: "Landmark",
       roles: ['ADMIN', 'OPERADOR', 'COMERCIO', 'CLIENTE']
-    },
-    {
-      title: "Riesgo",
-      href: "/risk",
-      iconName: "Gauge",
-      roles: ['ADMIN']
     },
     {
       title: "Configuración",
