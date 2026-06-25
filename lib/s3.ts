@@ -1,4 +1,5 @@
 import { PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
+import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import crypto from "node:crypto";
 
 function getRequiredEnv(name: string) {
@@ -73,12 +74,43 @@ export async function uploadBufferToS3({
       Key: key,
       Body: body,
       ContentType: contentType,
+      ServerSideEncryption: "AES256",
     }),
   );
 
   return {
     key,
     url: buildS3ObjectUrl(key),
+  };
+}
+
+export async function createS3PresignedUpload({
+  folder,
+  originalName,
+  contentType,
+  expiresIn = 300,
+}: {
+  folder: string;
+  originalName: string;
+  contentType: string;
+  expiresIn?: number;
+}) {
+  const client = getS3Client();
+  const { bucket } = getS3Config();
+  const key = createS3ObjectKey(folder, originalName);
+  const command = new PutObjectCommand({
+    Bucket: bucket,
+    Key: key,
+    ContentType: contentType,
+    ServerSideEncryption: "AES256",
+  });
+
+  const uploadUrl = await getSignedUrl(client, command, { expiresIn });
+
+  return {
+    key,
+    url: buildS3ObjectUrl(key),
+    uploadUrl,
   };
 }
 

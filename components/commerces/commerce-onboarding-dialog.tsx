@@ -14,40 +14,50 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { toast } from "sonner";
-import { createCommerce, uploadCommerceDocs } from "@/app/actions";
+import { createCommerce } from "@/app/actions";
 import { uploadFileToS3 } from "@/lib/upload-to-s3";
 
 type Step = 1 | 2;
+
+type CommerceDraft = {
+  nit: string;
+  businessName: string;
+  legalRep: string;
+  businessLine: string;
+  redescuentoPct: string;
+};
+
+const REQUIRED_DOCUMENT_KEYS = ["RUT", "CCB", "FINANCIAL_STATES"] as const;
+
+function normalizeNitForFolder(nit: string) {
+  return nit.trim().replace(/[^\dA-Za-z-]+/g, "_");
+}
 
 export function CommerceOnboardingDialog() {
   const [open, setOpen] = useState(false);
   const [step, setStep] = useState<Step>(1);
   const [loading, setLoading] = useState(false);
-  const [commerceId, setCommerceId] = useState<string | null>(null);
+  const [draft, setDraft] = useState<CommerceDraft | null>(null);
 
   const title = useMemo(() => {
     if (step === 1) return "Registro de Comercio";
     return "Carga de Documentos";
   }, [step]);
 
-  async function handleCreate(formData: FormData) {
-    setLoading(true);
-    const result = await createCommerce(formData);
-    setLoading(false);
-
-    if (result.success && result.commerceId) {
-      setCommerceId(result.commerceId);
-      setStep(2);
-      toast.success("Comercio creado. Continúe con la carga de documentos.");
-      return;
-    }
-
-    toast.error(result.error || "Error al crear comercio");
+  function handleCreate(formData: FormData) {
+    setDraft({
+      nit: ((formData.get("nit") as string | null) ?? "").trim(),
+      businessName: ((formData.get("businessName") as string | null) ?? "").trim(),
+      legalRep: ((formData.get("legalRep") as string | null) ?? "").trim(),
+      businessLine: ((formData.get("businessLine") as string | null) ?? "").trim(),
+      redescuentoPct: ((formData.get("redescuentoPct") as string | null) ?? "").trim(),
+    });
+    setStep(2);
   }
 
   async function handleDocs(formData: FormData) {
-    if (!commerceId) {
-      toast.error("No se encontró el comercio");
+    if (!draft) {
+      toast.error("Complete primero los datos del comercio");
       return;
     }
 
@@ -73,24 +83,40 @@ export function CommerceOnboardingDialog() {
         }
       }
 
+      const missingRequiredDocs = REQUIRED_DOCUMENT_KEYS.filter((key) => !files.some((file) => file.key === key));
+      if (missingRequiredDocs.length > 0) {
+        setLoading(false);
+        toast.error("Debe cargar RUT, Cámara de Comercio y Estados Financieros");
+        return;
+      }
+
+      const folderPrefix = `commerces/${normalizeNitForFolder(draft.nit)}`;
+
       const uploads = await Promise.all(
         files.map(async ({ key, file }) => {
-          const url = await uploadFileToS3(file, `commerces/${commerceId}/${key}`);
-          return { key, url };
+          const upload = await uploadFileToS3(file, `${folderPrefix}/${key}`);
+          return { key, url: upload.url };
         }),
       );
 
-      for (const { key } of files) formData.delete(key);
-      for (const { key, url } of uploads) formData.set(`${key}_URL`, url);
+      const submission = new FormData();
+      submission.set("nit", draft.nit);
+      submission.set("businessName", draft.businessName);
+      submission.set("legalRep", draft.legalRep);
+      submission.set("businessLine", draft.businessLine);
+      submission.set("redescuentoPct", draft.redescuentoPct);
+      for (const { key, url } of uploads) {
+        submission.set(`${key}_URL`, url);
+      }
 
-      const result = await uploadCommerceDocs(commerceId, formData);
+      const result = await createCommerce(submission);
       setLoading(false);
 
       if (result.success) {
-        toast.success("Documentos cargados");
+        toast.success(`Comercio creado con ${result.docsCount ?? uploads.length} documentos cargados`);
         setOpen(false);
         setStep(1);
-        setCommerceId(null);
+        setDraft(null);
         return;
       }
 
@@ -108,7 +134,7 @@ export function CommerceOnboardingDialog() {
         setOpen(value);
         if (!value) {
           setStep(1);
-          setCommerceId(null);
+          setDraft(null);
           setLoading(false);
         }
       }}
@@ -122,7 +148,7 @@ export function CommerceOnboardingDialog() {
           <DialogDescription>
             {step === 1
               ? "Complete la información básica del comercio."
-              : "Cargue documentos de soporte. Para el demo, se guardan como referencias mock."}
+              : "Cargue RUT, Cámara de Comercio y Estados Financieros. Los archivos se cargan de forma segura a AWS S3."}
           </DialogDescription>
         </DialogHeader>
 
@@ -178,15 +204,15 @@ export function CommerceOnboardingDialog() {
             <div className="grid gap-4 py-4">
               <div className="grid gap-2">
                 <Label htmlFor="RUT">RUT</Label>
-                <Input id="RUT" name="RUT" type="file" />
+                <Input id="RUT" name="RUT" type="file" accept=".pdf,image/*" required />
               </div>
               <div className="grid gap-2">
                 <Label htmlFor="CCB">CCB</Label>
-                <Input id="CCB" name="CCB" type="file" />
+                <Input id="CCB" name="CCB" type="file" accept=".pdf,image/*" required />
               </div>
               <div className="grid gap-2">
                 <Label htmlFor="FINANCIAL_STATES">Estados Financieros</Label>
-                <Input id="FINANCIAL_STATES" name="FINANCIAL_STATES" type="file" />
+                <Input id="FINANCIAL_STATES" name="FINANCIAL_STATES" type="file" accept=".pdf,image/*" required />
               </div>
               <div className="grid gap-2">
                 <Label htmlFor="FACADE_PHOTO">Foto Fachada</Label>

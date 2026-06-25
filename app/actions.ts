@@ -20,6 +20,36 @@ async function requireUser(roles?: string[]) {
   return { ok: true as const, user };
 }
 
+const REQUIRED_COMMERCE_DOCUMENT_TYPES = ["RUT", "CCB", "FINANCIAL_STATES"] as const;
+
+type CommerceAttachmentInput = {
+  type: string;
+  url: string;
+};
+
+function buildCommerceAttachments(formData: FormData) {
+  const attachments: CommerceAttachmentInput[] = [];
+
+  for (const type of REQUIRED_COMMERCE_DOCUMENT_TYPES) {
+    const url = (formData.get(`${type}_URL`) as string | null)?.trim();
+    if (!url) {
+      return {
+        success: false as const,
+        error: "Debe cargar RUT, Cámara de Comercio y Estados Financieros",
+      };
+    }
+
+    attachments.push({ type, url });
+  }
+
+  const facadePhotoUrl = (formData.get("FACADE_PHOTO_URL") as string | null)?.trim();
+  if (facadePhotoUrl) {
+    attachments.push({ type: "FACADE_PHOTO", url: facadePhotoUrl });
+  }
+
+  return { success: true as const, attachments };
+}
+
 export async function createCommerce(formData: FormData) {
   const auth = await requireUser(["ADMIN", "OPERADOR"]);
   if (!auth.ok) return { success: false, error: auth.error };
@@ -39,6 +69,11 @@ export async function createCommerce(formData: FormData) {
     return { success: false, error: "RedescuentoPct debe estar entre 0 y 1" };
   }
 
+  const attachmentsResult = buildCommerceAttachments(formData);
+  if (!attachmentsResult.success) {
+    return { success: false, error: attachmentsResult.error };
+  }
+
   try {
     const commerce = await prisma.commerce.create({
       data: {
@@ -48,12 +83,24 @@ export async function createCommerce(formData: FormData) {
         businessLine,
         redescuentoPct,
         status: "PENDING",
-        onboardingStep: "REGISTERED",
+        onboardingStep: "DOCS_UPLOADED",
+        attachments: {
+          create: attachmentsResult.attachments.map((attachment) => ({
+            type: attachment.type,
+            url: attachment.url,
+          })),
+        },
       },
+      select: { id: true, attachments: { select: { id: true } } },
     });
     revalidatePath("/commerces");
+    revalidatePath("/approvals");
     revalidatePath("/overview");
-    return { success: true, commerceId: commerce.id };
+    return {
+      success: true,
+      commerceId: commerce.id,
+      docsCount: commerce.attachments.length,
+    };
   } catch {
     return { success: false, error: "Error al crear comercio. Verifique el NIT (único)." };
   }
@@ -62,41 +109,24 @@ export async function createCommerce(formData: FormData) {
 export async function uploadCommerceDocs(commerceId: string, formData: FormData) {
   const auth = await requireUser(["ADMIN", "OPERADOR"]);
   if (!auth.ok) return { success: false, error: auth.error };
-
-  const rutUrl = (formData.get("RUT_URL") as string | null)?.trim();
-  const ccbUrl = (formData.get("CCB_URL") as string | null)?.trim();
-  const financialStatesUrl = (formData.get("FINANCIAL_STATES_URL") as string | null)?.trim();
-  const facadePhotoUrl = (formData.get("FACADE_PHOTO_URL") as string | null)?.trim();
-
-  const rut = formData.get("RUT") as File | null;
-  const ccb = formData.get("CCB") as File | null;
-  const financialStates = formData.get("FINANCIAL_STATES") as File | null;
-  const facadePhoto = formData.get("FACADE_PHOTO") as File | null;
-
-  const attachments: Array<{ type: string; url: string }> = [];
-  if (rutUrl) attachments.push({ type: "RUT", url: rutUrl });
-  else if (rut?.name) attachments.push({ type: "RUT", url: `/mock-files/${rut.name}` });
-
-  if (ccbUrl) attachments.push({ type: "CCB", url: ccbUrl });
-  else if (ccb?.name) attachments.push({ type: "CCB", url: `/mock-files/${ccb.name}` });
-
-  if (financialStatesUrl) attachments.push({ type: "FINANCIAL_STATES", url: financialStatesUrl });
-  else if (financialStates?.name) attachments.push({ type: "FINANCIAL_STATES", url: `/mock-files/${financialStates.name}` });
-
-  if (facadePhotoUrl) attachments.push({ type: "FACADE_PHOTO", url: facadePhotoUrl });
-  else if (facadePhoto?.name) attachments.push({ type: "FACADE_PHOTO", url: `/mock-files/${facadePhoto.name}` });
-
-  if (attachments.length === 0) {
-    return { success: false, error: "Cargue al menos un documento" };
+  const attachmentsResult = buildCommerceAttachments(formData);
+  if (!attachmentsResult.success) {
+    return { success: false, error: attachmentsResult.error };
   }
 
   try {
     await prisma.$transaction([
-      prisma.commerceAttachment.createMany({
-        data: attachments.map((a) => ({
+      prisma.commerceAttachment.deleteMany({
+        where: {
           commerceId,
-          type: a.type,
-          url: a.url,
+          type: { in: attachmentsResult.attachments.map((attachment) => attachment.type) },
+        },
+      }),
+      prisma.commerceAttachment.createMany({
+        data: attachmentsResult.attachments.map((attachment) => ({
+          commerceId,
+          type: attachment.type,
+          url: attachment.url,
         })),
       }),
       prisma.commerce.update({

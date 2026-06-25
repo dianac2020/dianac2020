@@ -89,15 +89,15 @@ export function SaleForm({
         return;
       }
 
-      const [clientPhotoUrl, deliveryPhotoUrl] = await Promise.all([
+      const [clientPhotoUpload, deliveryPhotoUpload] = await Promise.all([
         uploadEvidence(clientPhoto, "sales/client"),
         uploadEvidence(deliveryPhoto, "sales/delivery"),
       ]);
 
       formData.delete("clientPhoto");
       formData.delete("deliveryPhoto");
-      formData.set("clientPhotoUrl", clientPhotoUrl);
-      formData.set("deliveryPhotoUrl", deliveryPhotoUrl);
+      formData.set("clientPhotoUrl", clientPhotoUpload.url);
+      formData.set("deliveryPhotoUrl", deliveryPhotoUpload.url);
 
       const result = await createSale(formData);
       setLoading(false);

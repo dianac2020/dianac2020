@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { getCurrentUser } from "@/app/auth-actions";
-import { createS3ObjectKey, uploadBufferToS3 } from "@/lib/s3";
+import { createS3PresignedUpload } from "@/lib/s3";
 
 const ALLOWED_CONTENT_TYPES = new Set([
   "image/jpeg",
@@ -20,38 +20,43 @@ export async function POST(request: Request): Promise<NextResponse> {
       return NextResponse.json({ error: "No autenticado" }, { status: 401 });
     }
 
-    const formData = await request.formData();
-    const folder = (formData.get("folder") as string | null)?.trim();
-    const file = formData.get("file");
+    const body = (await request.json()) as {
+      folder?: string;
+      fileName?: string;
+      contentType?: string;
+      size?: number;
+    };
+    const folder = body.folder?.trim();
+    const fileName = body.fileName?.trim();
+    const contentType = body.contentType?.trim();
+    const size = typeof body.size === "number" ? body.size : NaN;
 
     if (!folder) {
       return NextResponse.json({ error: "Folder requerido" }, { status: 400 });
     }
 
-    if (!(file instanceof File)) {
-      return NextResponse.json({ error: "Archivo requerido" }, { status: 400 });
+    if (!fileName || !contentType || !Number.isFinite(size)) {
+      return NextResponse.json({ error: "Metadatos del archivo requeridos" }, { status: 400 });
     }
 
-    if (!ALLOWED_CONTENT_TYPES.has(file.type)) {
+    if (!ALLOWED_CONTENT_TYPES.has(contentType)) {
       return NextResponse.json(
         { error: "Tipo de archivo no permitido" },
         { status: 400 },
       );
     }
 
-    if (file.size > MAX_FILE_SIZE_BYTES) {
+    if (size > MAX_FILE_SIZE_BYTES) {
       return NextResponse.json(
         { error: "El archivo excede el límite de 10MB" },
         { status: 400 },
       );
     }
 
-    const buffer = Buffer.from(await file.arrayBuffer());
-    const key = createS3ObjectKey(folder, file.name);
-    const result = await uploadBufferToS3({
-      key,
-      body: buffer,
-      contentType: file.type,
+    const result = await createS3PresignedUpload({
+      folder,
+      originalName: fileName,
+      contentType,
     });
 
     return NextResponse.json(result);
