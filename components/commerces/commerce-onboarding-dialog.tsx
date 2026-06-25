@@ -121,9 +121,9 @@ export function CommerceOnboardingDialog() {
       }
 
       toast.error(result.error || "Error al cargar documentos");
-    } catch {
+    } catch (error) {
       setLoading(false);
-      toast.error("Error al cargar documentos");
+      toast.error(error instanceof Error ? error.message : "Error al cargar documentos");
     }
   }
 
