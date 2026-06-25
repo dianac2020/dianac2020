@@ -49,7 +49,7 @@ export async function uploadFileToS3(file: File, folder: string) {
     });
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
-    throw new Error(`No se pudo cargar el archivo en S3 (${message}). Revise CORS del bucket.`);
+    return await uploadFileToS3ViaProxy(file, folder, message);
   }
 
   if (!uploadResponse.ok) {
@@ -63,6 +63,45 @@ export async function uploadFileToS3(file: File, folder: string) {
     const statusSuffix = `${uploadResponse.status} ${uploadResponse.statusText}`.trim();
     const detailSuffix = responseText ? ` (${responseText})` : "";
     throw new Error(`No se pudo cargar el archivo en S3 (${statusSuffix})${detailSuffix}`);
+  }
+
+  return {
+    key: result.key,
+    url: result.url,
+    fileName: file.name,
+    contentType: file.type,
+  };
+}
+
+async function uploadFileToS3ViaProxy(file: File, folder: string, presignedErrorMessage?: string) {
+  const formData = new FormData();
+  formData.set("folder", folder);
+  formData.set("file", file);
+
+  const response = await fetch("/api/uploads/proxy", {
+    method: "POST",
+    body: formData,
+  });
+
+  const result = (await response.json()) as {
+    key?: string;
+    url?: string;
+    error?: string;
+    detail?: string;
+    missingEnv?: string[];
+    code?: string;
+  };
+
+  if (!response.ok || !result.key || !result.url) {
+    const suffix =
+      result.missingEnv?.length
+        ? ` (${result.missingEnv.join(", ")})`
+        : result.detail
+          ? ` (${result.detail})`
+          : presignedErrorMessage
+            ? ` (${presignedErrorMessage})`
+            : "";
+    throw new Error(`${result.error || "No se pudo cargar el archivo en S3"}${suffix}`);
   }
 
   return {
