@@ -17,9 +17,8 @@ export default function OpenGraphImage() {
           width: "100%",
           height: "100%",
           display: "flex",
-          background:
-            "linear-gradient(135deg, rgba(11,59,46,1) 0%, rgba(15,163,107,1) 100%)",
-          color: "#ECFFF7",
+          background: "#020817",
+          color: "#F8FAFC",
           padding: 72,
           position: "relative",
           fontFamily:
@@ -30,9 +29,9 @@ export default function OpenGraphImage() {
           style={{
             position: "absolute",
             inset: 0,
-            opacity: 0.14,
+            opacity: 0.22,
             background:
-              "radial-gradient(circle at 30% 30%, rgba(255,255,255,0.35) 0%, rgba(255,255,255,0) 55%)",
+              "radial-gradient(circle at 78% 20%, rgba(14,165,233,0.35) 0%, rgba(14,165,233,0) 38%), radial-gradient(circle at 20% 80%, rgba(59,130,246,0.22) 0%, rgba(59,130,246,0) 42%)",
           }}
         />
 
@@ -52,8 +51,8 @@ export default function OpenGraphImage() {
                 width: 72,
                 height: 72,
                 borderRadius: 18,
-                background: "rgba(255,255,255,0.12)",
-                border: "1px solid rgba(236,255,247,0.22)",
+                background: "rgba(248,250,252,0.1)",
+                border: "1px solid rgba(248,250,252,0.2)",
                 display: "flex",
                 alignItems: "center",
                 justifyContent: "center",
@@ -74,10 +73,10 @@ export default function OpenGraphImage() {
                   fontSize: 22,
                   opacity: 0.92,
                   lineHeight: 1.35,
-                  maxWidth: 860,
+                  maxWidth: 900,
                 }}
               >
-                Onboarding de comercios, aprobaciones y registro de ventas con evidencia GPS
+                Aplicación para la vinculación de comercios, registro de ventas y captura de evidencias con GPS para el flujo de comercialización.
               </div>
             </div>
           </div>
@@ -95,23 +94,22 @@ export default function OpenGraphImage() {
                 display: "flex",
                 gap: 14,
                 flexWrap: "wrap",
-                maxWidth: 900,
+                maxWidth: 820,
               }}
             >
               {[
                 "Comercios",
-                "Aprobaciones",
                 "Ventas",
-                "Evidencias",
-                "Roles y permisos",
+                "Evidencias GPS",
+                "Aprobaciones",
               ].map((label) => (
                 <div
                   key={label}
                   style={{
                     padding: "10px 14px",
                     borderRadius: 999,
-                    background: "rgba(0,0,0,0.14)",
-                    border: "1px solid rgba(236,255,247,0.18)",
+                    background: "rgba(15,23,42,0.55)",
+                    border: "1px solid rgba(248,250,252,0.14)",
                     fontSize: 18,
                     opacity: 0.96,
                   }}
@@ -124,14 +122,15 @@ export default function OpenGraphImage() {
             <div
               style={{
                 fontSize: 18,
-                opacity: 0.85,
+                opacity: 0.92,
                 padding: "10px 14px",
                 borderRadius: 14,
-                background: "rgba(0,0,0,0.12)",
-                border: "1px solid rgba(236,255,247,0.16)",
+                background: "rgba(2,132,199,0.18)",
+                border: "1px solid rgba(56,189,248,0.24)",
+                color: "#38BDF8",
               }}
             >
-              demo-financiera
+              MT
             </div>
           </div>
         </div>
