@@ -64,11 +64,13 @@ export default function LoginPage() {
         <div className="absolute inset-0 bg-[radial-gradient(circle_at_top_right,_var(--tw-gradient-stops))] from-primary/25 via-sidebar to-sidebar opacity-60" />
         
         {/* Content Group */}
-        <div className="flex-1 flex flex-col justify-center items-start z-10 space-y-10">
-          <div className="px-2 py-3 flex items-center gap-3">
-            <div className="h-12 w-12 rounded-2xl bg-white/10 ring-1 ring-white/15 flex items-center justify-center">
-              <img src="/icon.svg" alt="Mototool" className="h-10 w-10" />
-            </div>
+        <div className="flex-1 flex flex-col justify-center items-start z-10 space-y-10 py-8">
+          <div className="px-2 py-3 space-y-4">
+            <img
+              src="/img/mototool_logo_1200x630.png"
+              alt="Mototool"
+              className="h-auto w-40 rounded-2xl border border-white/10 shadow-[0_18px_50px_rgba(2,8,23,0.45)]"
+            />
             <div className="text-3xl font-bold tracking-tight text-white">Appmototool</div>
           </div>
           
