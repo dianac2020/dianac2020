@@ -18,7 +18,7 @@ const siteUrl = process.env.NEXT_PUBLIC_SITE_URL
     ? `https://${process.env.VERCEL_URL}`
     : "http://localhost:3000";
 
-const squareOgImageUrl = new URL("/og-square-image", siteUrl).toString();
+const ogBannerImageUrl = new URL("/img/mototool_logo_1200x630.png", siteUrl).toString();
 
 export const metadata: Metadata = {
   title: "Appmototool",
@@ -37,22 +37,24 @@ export const metadata: Metadata = {
     siteName: "Appmototool",
     images: [
       {
-        url: squareOgImageUrl,
-        width: 400,
-        height: 400,
-        alt: "Appmototool - MT",
+        url: ogBannerImageUrl,
+        width: 1200,
+        height: 630,
+        alt: "Appmototool",
       },
     ],
   },
   twitter: {
-    card: "summary",
+    card: "summary_large_image",
     title: "Appmototool",
     description:
       "Aplicación para la vinculación de comercios, registro de ventas y captura de evidencias con GPS para el flujo de comercialización.",
     images: [
       {
-        url: squareOgImageUrl,
-        alt: "Appmototool - MT",
+        url: ogBannerImageUrl,
+        width: 1200,
+        height: 630,
+        alt: "Appmototool",
       },
     ],
   },
