@@ -250,7 +250,7 @@ export function AdvisorsAdminPanel({
                 </div>
               ) : (
                 <>
-              <div className="space-y-4 md:hidden">
+              <div className="space-y-4 lg:hidden">
                 {filteredAdvisors.map((advisor) => {
                   const isSelected = selectedAdvisor?.id === advisor.id;
                   const isToggling = isPending && togglingAdvisorId === advisor.id;
@@ -329,7 +329,7 @@ export function AdvisorsAdminPanel({
                 })}
               </div>
 
-              <div className="hidden md:block">
+              <div className="hidden lg:block">
                 <div className="w-full overflow-x-auto">
                   <Table className="min-w-[1080px]">
                     <TableHeader>

@@ -78,7 +78,7 @@ export function InternalUsersAdmin({ users }: InternalUsersAdminProps) {
           <CardTitle>Directorio de usuarios internos</CardTitle>
         </CardHeader>
         <CardContent>
-          <div className="sm:hidden space-y-3">
+          <div className="lg:hidden space-y-3">
             {users.map((user) => {
               const isToggling = isPending && togglingUserId === user.id;
 
@@ -125,7 +125,7 @@ export function InternalUsersAdmin({ users }: InternalUsersAdminProps) {
             })}
           </div>
 
-          <div className="hidden sm:block">
+          <div className="hidden lg:block">
             <div className="w-full overflow-x-auto">
               <Table className="min-w-[900px]">
                 <TableHeader>
