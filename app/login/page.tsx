@@ -65,7 +65,10 @@ export default function LoginPage() {
         
         {/* Content Group */}
         <div className="flex-1 flex flex-col justify-center items-start z-10 space-y-10">
-          <div className="px-2 py-3">
+          <div className="px-2 py-3 flex items-center gap-3">
+            <div className="h-12 w-12 rounded-2xl bg-white/10 ring-1 ring-white/15 flex items-center justify-center">
+              <img src="/icon.svg" alt="Mototool" className="h-10 w-10" />
+            </div>
             <div className="text-3xl font-bold tracking-tight text-white">Appmototool</div>
           </div>
           
