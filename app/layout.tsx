@@ -12,17 +12,19 @@ const geistMono = Geist_Mono({
   subsets: ["latin"],
 });
 
+const siteUrl = process.env.NEXT_PUBLIC_SITE_URL
+  ? process.env.NEXT_PUBLIC_SITE_URL
+  : process.env.VERCEL_URL
+    ? `https://${process.env.VERCEL_URL}`
+    : "http://localhost:3000";
+
+const squareOgImageUrl = new URL("/og-square-image", siteUrl).toString();
+
 export const metadata: Metadata = {
   title: "Appmototool",
   description:
     "Aplicación para la vinculación de comercios, registro de ventas y captura de evidencias con GPS para el flujo de comercialización.",
-  metadataBase: new URL(
-    process.env.NEXT_PUBLIC_SITE_URL
-      ? process.env.NEXT_PUBLIC_SITE_URL
-      : process.env.VERCEL_URL
-        ? `https://${process.env.VERCEL_URL}`
-        : "http://localhost:3000",
-  ),
+  metadataBase: new URL(siteUrl),
   icons: {
     icon: [{ url: "/icon.svg", type: "image/svg+xml" }],
     shortcut: [{ url: "/icon.svg", type: "image/svg+xml" }],
@@ -35,21 +37,21 @@ export const metadata: Metadata = {
     siteName: "Appmototool",
     images: [
       {
-        url: "/opengraph-image",
-        width: 1200,
-        height: 630,
+        url: squareOgImageUrl,
+        width: 400,
+        height: 400,
         alt: "Appmototool - MT",
       },
     ],
   },
   twitter: {
-    card: "summary_large_image",
+    card: "summary",
     title: "Appmototool",
     description:
       "Aplicación para la vinculación de comercios, registro de ventas y captura de evidencias con GPS para el flujo de comercialización.",
     images: [
       {
-        url: "/opengraph-image",
+        url: squareOgImageUrl,
         alt: "Appmototool - MT",
       },
     ],
