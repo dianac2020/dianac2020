@@ -35,28 +35,14 @@ export const metadata: Metadata = {
       "Aplicación para la vinculación de comercios, registro de ventas y captura de evidencias con GPS para el flujo de comercialización.",
     type: "website",
     siteName: "Appmototool",
-    images: [
-      {
-        url: ogBannerImageUrl,
-        width: 1200,
-        height: 630,
-        alt: "Appmototool",
-      },
-    ],
+    images: [ogBannerImageUrl],
   },
   twitter: {
-    card: "summary_large_image",
+    card: "summary",
     title: "Appmototool",
     description:
       "Aplicación para la vinculación de comercios, registro de ventas y captura de evidencias con GPS para el flujo de comercialización.",
-    images: [
-      {
-        url: ogBannerImageUrl,
-        width: 1200,
-        height: 630,
-        alt: "Appmototool",
-      },
-    ],
+    images: [ogBannerImageUrl],
   },
 };
 
