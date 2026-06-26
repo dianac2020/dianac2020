@@ -376,7 +376,7 @@ export function AdvisorsAdminPanel({
                               <StatusBadge active={advisor.active} />
                             </TableCell>
                             <TableCell>
-                              <div className="flex justify-end gap-2">
+                              <div className="flex flex-col items-end gap-2 lg:flex-row lg:justify-end">
                                 <Button variant="outline" size="sm" className="w-[110px] justify-center" onClick={() => handleEdit(advisor)}>
                                   <PencilLine className="h-4 w-4" />
                                   Editar

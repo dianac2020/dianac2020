@@ -159,7 +159,7 @@ export function InternalUsersAdmin({ users }: InternalUsersAdminProps) {
                           </Badge>
                         </TableCell>
                         <TableCell>
-                          <div className="flex justify-end gap-2">
+                          <div className="flex flex-col items-end gap-2 lg:flex-row lg:justify-end">
                             <UserDialog user={user} onSaved={refreshDirectory} triggerClassName="w-[110px] justify-center" />
                             <Button
                               variant="outline"
