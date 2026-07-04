@@ -1,13 +1,13 @@
 "use client";
 
 import type { MouseEvent, ReactNode } from "react";
-import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { Bell, Menu } from "lucide-react";
 import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet";
 import { getPageTitle } from "@/lib/ui-copy";
 import { useCallback, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
+import Image from "next/image";
 
 export function Topbar({
   sidebarComponent,
@@ -58,11 +58,15 @@ export function Topbar({
         <Button variant="ghost" size="icon" className="text-muted-foreground hover:text-primary">
           <Bell className="h-5 w-5" />
         </Button>
-        <Avatar className="h-8 w-8 lg:h-10 lg:w-10 ring-2 ring-background shadow-sm">
-          <AvatarFallback className="bg-black text-white font-bold text-xs lg:text-sm">
-            MT
-          </AvatarFallback>
-        </Avatar>
+        <div className="flex h-8 w-11 items-center justify-center overflow-hidden rounded-lg border border-border bg-card p-1 shadow-sm lg:h-10 lg:w-14">
+          <Image
+            src="/img/Logo_Real.jpeg"
+            alt="Logo Appmototool"
+            width={160}
+            height={90}
+            className="h-auto w-full object-contain"
+          />
+        </div>
       </div>
     </header>
   );

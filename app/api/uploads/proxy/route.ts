@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { getCurrentUser } from "@/app/auth-actions";
 import { createS3ObjectKey, uploadBufferToS3 } from "@/lib/s3";
+import { saveMockUpload } from "@/lib/mock-upload-storage";
 
 export const runtime = "nodejs";
 
@@ -35,19 +36,6 @@ function normalizeUnknownError(error: unknown) {
 
 export async function POST(request: Request): Promise<NextResponse> {
   const missingEnv = getMissingAwsEnv();
-  if (missingEnv.length > 0) {
-    const message = `Faltan variables de entorno requeridas: ${missingEnv.join(", ")}`;
-    console.error("Error en /api/uploads/proxy (AWS env incompleta)", { missingEnv });
-    return NextResponse.json(
-      {
-        error: "Configuración AWS incompleta",
-        detail: message,
-        missingEnv,
-        code: "AWS_ENV_MISSING",
-      },
-      { status: 500 },
-    );
-  }
 
   try {
     const user = await getCurrentUser();
@@ -73,6 +61,31 @@ export async function POST(request: Request): Promise<NextResponse> {
 
     if (file.size > MAX_FILE_SIZE_BYTES) {
       return NextResponse.json({ error: "El archivo excede el límite de 10MB" }, { status: 400 });
+    }
+
+    if (missingEnv.length > 0) {
+      if (process.env.NODE_ENV === "production") {
+        const message = `Faltan variables de entorno requeridas: ${missingEnv.join(", ")}`;
+        console.error("Error en /api/uploads/proxy (AWS env incompleta)", { missingEnv });
+        return NextResponse.json(
+          {
+            error: "Configuración AWS incompleta",
+            detail: message,
+            missingEnv,
+            code: "AWS_ENV_MISSING",
+          },
+          { status: 500 },
+        );
+      }
+
+      const key = createS3ObjectKey(folder, file.name);
+      const url = await saveMockUpload(file, key);
+
+      return NextResponse.json({
+        key,
+        url,
+        storage: "mock",
+      });
     }
 
     const buffer = Buffer.from(await file.arrayBuffer());

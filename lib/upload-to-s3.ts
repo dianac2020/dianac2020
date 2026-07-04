@@ -24,6 +24,10 @@ export async function uploadFileToS3(file: File, folder: string) {
     code?: string;
   };
   if (!response.ok) {
+    if (result.code === "AWS_ENV_MISSING") {
+      return await uploadFileToS3ViaProxy(file, folder, result.detail);
+    }
+
     const suffix =
       result.missingEnv?.length
         ? ` (${result.missingEnv.join(", ")})`

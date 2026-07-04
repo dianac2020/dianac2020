@@ -1,5 +1,6 @@
 import { getCurrentUser } from "@/app/auth-actions";
 import prisma from "@/lib/prisma";
+import { downloadS3ObjectFromUrl } from "@/lib/s3";
 
 export const runtime = "nodejs";
 
@@ -45,6 +46,19 @@ export async function GET(
   }
 
   if (document.url) {
+    const s3Object = await downloadS3ObjectFromUrl(document.url);
+    if (s3Object) {
+      const fileName = document.fileName ?? "documento";
+      return new Response(new Uint8Array(s3Object.bytes), {
+        status: 200,
+        headers: {
+          "Content-Type": document.contentType ?? s3Object.contentType,
+          "Content-Disposition": buildContentDisposition(fileName),
+          "Cache-Control": "private, no-store",
+        },
+      });
+    }
+
     return Response.redirect(document.url, 302);
   }
 

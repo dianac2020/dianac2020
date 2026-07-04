@@ -1,6 +1,7 @@
 'use client'
 
 import { useState } from "react";
+import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -32,6 +33,7 @@ interface UserDialogProps {
 }
 
 export function UserDialog({ user, onSaved, triggerClassName }: UserDialogProps) {
+  const router = useRouter();
   const [open, setOpen] = useState(false);
   const [loading, setLoading] = useState(false);
   const isEditMode = Boolean(user);
@@ -45,6 +47,7 @@ export function UserDialog({ user, onSaved, triggerClassName }: UserDialogProps)
       toast.success(isEditMode ? "Usuario actualizado exitosamente" : "Usuario creado exitosamente");
       setOpen(false);
       onSaved?.();
+      router.refresh();
     } else {
       toast.error(result.error || (isEditMode ? "Error al actualizar usuario" : "Error al crear usuario"));
     }

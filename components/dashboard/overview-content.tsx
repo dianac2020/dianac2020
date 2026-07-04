@@ -54,9 +54,21 @@ interface OverviewContentProps {
   };
   chartData: ChartDatum[];
   recentSales: RecentSale[];
+  secondaryMetric?: {
+    label: string;
+    value: string | number;
+    href: string;
+  };
+  role?: string | null;
 }
 
-export function OverviewContent({ kpiData, chartData, recentSales }: OverviewContentProps) {
+export function OverviewContent({
+  kpiData,
+  chartData,
+  recentSales,
+  secondaryMetric,
+  role,
+}: OverviewContentProps) {
   return (
     <div className="space-y-6">
       <div className="grid gap-3 grid-cols-2 lg:grid-cols-4">
@@ -100,15 +112,19 @@ export function OverviewContent({ kpiData, chartData, recentSales }: OverviewCon
           </Card>
         </Link>
         <Link
-          href="/sales?gps=1"
+          href={secondaryMetric?.href ?? "/sales?gps=1"}
           className="block focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background rounded-xl"
         >
           <Card className="transition-colors hover:bg-muted/30 active:bg-muted/40">
             <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-              <CardTitle className="text-xs sm:text-sm font-medium text-muted-foreground">Con GPS</CardTitle>
+              <CardTitle className="text-xs sm:text-sm font-medium text-muted-foreground">
+                {secondaryMetric?.label ?? "Con GPS"}
+              </CardTitle>
             </CardHeader>
             <CardContent>
-              <div className="text-xl sm:text-2xl font-bold text-emerald-600">{kpiData.salesWithGpsEvidence}</div>
+              <div className="text-xl sm:text-2xl font-bold text-emerald-600">
+                {secondaryMetric?.value ?? kpiData.salesWithGpsEvidence}
+              </div>
             </CardContent>
           </Card>
         </Link>
@@ -117,7 +133,9 @@ export function OverviewContent({ kpiData, chartData, recentSales }: OverviewCon
       <div className="grid gap-4 grid-cols-1 lg:grid-cols-7 w-full min-w-0">
         <Card className="lg:col-span-4 order-2 lg:order-1 min-w-0 overflow-hidden">
           <CardHeader>
-            <CardTitle>Ventas Recientes</CardTitle>
+            <CardTitle>
+              {role === "GESTOR_VANTI" ? "Ventas de Mis Comercios" : "Ventas Recientes"}
+            </CardTitle>
           </CardHeader>
           <CardContent className="px-0 sm:px-6 min-w-0 overflow-hidden">
             <div className="px-4 sm:hidden space-y-3">
@@ -212,7 +230,9 @@ export function OverviewContent({ kpiData, chartData, recentSales }: OverviewCon
 
         <Card className="lg:col-span-3 order-1 lg:order-2 min-w-0 overflow-hidden">
           <CardHeader>
-            <CardTitle>Estados de Comercios</CardTitle>
+            <CardTitle>
+              {role === "GESTOR_VANTI" ? "Estados de Mis Radicaciones" : "Estados de Comercios"}
+            </CardTitle>
           </CardHeader>
           <CardContent className="p-0 sm:p-6 w-full min-w-0 flex items-center justify-center">
             <OverviewChart data={chartData} />

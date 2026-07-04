@@ -1,15 +1,47 @@
 import prisma from "@/lib/prisma";
+import { getCurrentUser } from "@/app/auth-actions";
 import { OverviewContent } from "@/components/dashboard/overview-content";
+import { buildAdvisorCommerceScopePrefix } from "@/lib/commerce-flow";
 
 export default async function OverviewPage() {
-  const totalCommerces = await prisma.commerce.count();
+  const user = await getCurrentUser();
+  const advisorScopePrefix =
+    user?.role === "GESTOR_VANTI" ? buildAdvisorCommerceScopePrefix(user.id) : null;
+
+  const commerceScopeFilter = advisorScopePrefix
+    ? {
+        attachments: {
+          some: {
+            url: {
+              contains: advisorScopePrefix,
+            },
+          },
+        },
+      }
+    : undefined;
+
+  const salesScopeFilter = advisorScopePrefix
+    ? {
+        commerce: commerceScopeFilter,
+      }
+    : undefined;
+
+  const totalCommerces = await prisma.commerce.count({
+    where: commerceScopeFilter,
+  });
   const pendingCommerces = await prisma.commerce.count({
-    where: { status: "PENDING" },
+    where: {
+      ...(commerceScopeFilter ?? {}),
+      status: "PENDING",
+    },
   });
 
-  const totalSales = await prisma.sale.count();
+  const totalSales = await prisma.sale.count({
+    where: salesScopeFilter,
+  });
   const salesWithGpsEvidence = await prisma.sale.count({
     where: {
+      ...(salesScopeFilter ?? {}),
       evidences: {
         some: {
           type: "PRODUCT_DELIVERY_PHOTO",
@@ -22,6 +54,7 @@ export default async function OverviewPage() {
 
   const recentSales = await prisma.sale.findMany({
     take: 5,
+    where: salesScopeFilter,
     include: {
       commerce: true,
       client: true,
@@ -46,11 +79,23 @@ export default async function OverviewPage() {
   }));
 
   const approvedCommerces = await prisma.commerce.count({
-    where: { status: "APPROVED" },
+    where: {
+      ...(commerceScopeFilter ?? {}),
+      status: "APPROVED",
+    },
   });
   const rejectedCommerces = await prisma.commerce.count({
-    where: { status: "REJECTED" },
+    where: {
+      ...(commerceScopeFilter ?? {}),
+      status: "REJECTED",
+    },
   });
+
+  const salesAggregate = await prisma.sale.aggregate({
+    where: salesScopeFilter,
+    _sum: { saleValue: true },
+  });
+  const commissionEstimate = Number(salesAggregate._sum.saleValue ?? 0) * 0.1;
 
   const chartData = [
     { name: "Pendiente", value: pendingCommerces },
@@ -72,6 +117,18 @@ export default async function OverviewPage() {
         kpiData={kpiData} 
         chartData={chartData} 
         recentSales={recentSalesUi} 
+        secondaryMetric={
+          user?.role === "GESTOR_VANTI"
+            ? {
+                label: "Comisiones",
+                href: "/sales",
+                value: `$${commissionEstimate.toLocaleString("es-CO", {
+                  maximumFractionDigits: 0,
+                })}`,
+              }
+            : undefined
+        }
+        role={user?.role ?? null}
       />
     </div>
   );

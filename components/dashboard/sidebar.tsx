@@ -1,8 +1,10 @@
 import { cn } from "@/lib/utils";
 import { getRoleLabel } from "@/lib/ui-copy";
 import { getCurrentUser } from "@/app/auth-actions";
+import { getAdvisorModuleRoles } from "@/app/actions";
 import { LogoutButton } from "@/components/auth/logout-button";
 import { SidebarNavLink, type SidebarIconName } from "@/components/dashboard/sidebar-nav-link";
+import Image from "next/image";
 
 interface SidebarProps {
   isMobile?: boolean;
@@ -10,6 +12,7 @@ interface SidebarProps {
 
 export async function Sidebar({ isMobile }: SidebarProps = {}) {
   const user = await getCurrentUser();
+  const advisorModuleRoles = await getAdvisorModuleRoles();
   const roleLabel = getRoleLabel(user?.role);
   
   const sidebarItems: Array<{
@@ -31,7 +34,7 @@ export async function Sidebar({ isMobile }: SidebarProps = {}) {
       roles: ['ADMIN', 'OPERADOR', 'OFICIAL_CUMPLIMIENTO', 'GESTOR_VANTI', 'COMERCIO']
     },
     {
-      title: "Aprobaciones",
+      title: user?.role === "GESTOR_VANTI" ? "Seguimiento" : "Aprobaciones",
       href: "/approvals",
       iconName: "BadgeCheck",
       roles: ['ADMIN', 'OFICIAL_CUMPLIMIENTO', 'GESTOR_VANTI']
@@ -61,10 +64,10 @@ export async function Sidebar({ isMobile }: SidebarProps = {}) {
       roles: ['ADMIN']
     },
     {
-      title: "Asesores",
+      title: "Asesor Comercial",
       href: "/advisors",
       iconName: "Users",
-      roles: ['ADMIN', 'OPERADOR', 'OFICIAL_CUMPLIMIENTO', 'GESTOR_VANTI']
+      roles: [...advisorModuleRoles]
     },
     {
       title: "Ayuda y Soporte",
@@ -77,15 +80,28 @@ export async function Sidebar({ isMobile }: SidebarProps = {}) {
   return (
     <div className={cn(
       "flex flex-col bg-gradient-to-b from-sidebar to-sidebar-accent text-sidebar-foreground",
-      isMobile ? "w-full" : "w-64 border-r border-sidebar-border hidden lg:flex"
+      isMobile
+        ? "min-h-[100dvh] w-full"
+        : "hidden h-screen w-64 border-r border-sidebar-border lg:sticky lg:top-0 lg:flex"
     )}>
-      <div className={cn("flex flex-col", isMobile ? "h-[100dvh]" : "h-full")}>
+      <div className={cn("flex flex-1 flex-col", isMobile ? "min-h-[100dvh]" : "h-screen")}>
       <div className="shrink-0 flex flex-col items-center border-b border-sidebar-border py-6 px-4">
-        <div className="w-full max-w-[220px] px-2 py-3">
-          <div className="flex items-center gap-2">
-            <div className="text-2xl font-bold tracking-tight text-white">Appmototool</div>
+        <div className="w-full max-w-[220px] px-2 py-2">
+          <div className="flex items-center gap-3">
+            <div className="flex h-12 w-16 items-center justify-center overflow-hidden rounded-xl border border-white/10 bg-sidebar-accent/60 p-2 shadow-[0_10px_30px_rgba(2,8,23,0.35)]">
+              <Image
+                src="/img/Logo_Real.jpeg"
+                alt="Logo Appmototool"
+                width={160}
+                height={90}
+                className="h-auto w-full object-contain"
+              />
+            </div>
+            <div className="min-w-0">
+              <div className="text-2xl font-bold tracking-tight text-white">Appmototool</div>
+              <div className="mt-1 text-sm font-medium text-slate-300">Plataforma</div>
+            </div>
           </div>
-          <div className="mt-1 text-sm font-medium text-slate-300">Plataforma</div>
         </div>
       </div>
       <nav className="min-h-0 flex-1 overflow-y-auto overscroll-contain space-y-1 p-4">

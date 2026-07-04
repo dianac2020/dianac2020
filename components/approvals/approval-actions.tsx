@@ -13,9 +13,13 @@ export function ApprovalActions({
   onboardingStep: string;
   role: string;
 }) {
+  if (role === "GESTOR_VANTI") {
+    return null;
+  }
+
   const canComplianceApprove = (role === "ADMIN" || role === "OFICIAL_CUMPLIMIENTO") && onboardingStep === "DOCS_UPLOADED";
-  const canManagerApprove = (role === "ADMIN" || role === "GESTOR_VANTI") && onboardingStep === "COMPLIANCE_APPROVED";
-  const canReject = role === "ADMIN" || role === "OFICIAL_CUMPLIMIENTO" || role === "GESTOR_VANTI";
+  const canManagerApprove = role === "ADMIN" && onboardingStep === "COMPLIANCE_APPROVED";
+  const canReject = role === "ADMIN" || role === "OFICIAL_CUMPLIMIENTO";
 
   const approvalStage =
     onboardingStep === "DOCS_UPLOADED"
@@ -30,7 +34,7 @@ export function ApprovalActions({
     approvalStage === "COMPLIANCE"
       ? "Disponible para Cumplimiento"
       : approvalStage === "MANAGER"
-        ? "Disponible para Gestor comercial"
+        ? "Disponible para Admin"
         : "";
 
   const buttonCount = (showApprove ? 1 : 0) + (canReject ? 1 : 0);
@@ -52,7 +56,7 @@ export function ApprovalActions({
                     approvalStage === "COMPLIANCE"
                       ? await complianceApproveCommerce(commerceId)
                       : await managerApproveCommerce(commerceId);
-                  if (result.success) toast.success(approvalStage === "COMPLIANCE" ? "Aprobado por cumplimiento" : "Aprobado por gestor");
+                  if (result.success) toast.success(approvalStage === "COMPLIANCE" ? "Aprobado por cumplimiento" : "Aprobado por asesor comercial");
                   else toast.error(result.error || "Error");
                 }
               : undefined

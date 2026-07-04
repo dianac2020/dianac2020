@@ -1,3 +1,5 @@
+import type { AdvisorDocumentKey } from "@/lib/advisor-module";
+
 export type AdvisorDirectoryItem = {
   id: string;
   codigoAsesor: string | null;
@@ -7,4 +9,5 @@ export type AdvisorDirectoryItem = {
   productoVender: string | null;
   active: boolean;
   rutUrl: string | null;
+  documents: Partial<Record<AdvisorDocumentKey, string | null>>;
 };

@@ -95,7 +95,6 @@ export async function POST(request: Request): Promise<NextResponse> {
     });
     return res;
   } catch (error) {
-    console.error("Error en /api/auth/login", error);
     const wantsJson = request.headers.get("x-mt-json") === "1";
     if (wantsJson) {
       return NextResponse.json(

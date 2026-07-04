@@ -3,7 +3,7 @@ generator client {
 }
 
 datasource db {
-  provider = "sqlite"
+  provider = "postgresql"
   url      = env("DATABASE_URL")
 }
 
@@ -21,11 +21,12 @@ model User {
   createdAt          DateTime  @default(now())
   updatedAt          DateTime  @default(now()) @updatedAt
 
-  commerce   Commerce?  @relation("CommerceUser", fields: [commerceId], references: [id])
-  commerceId String?    @unique
+  commerce Commerce? @relation("CommerceUser", fields: [commerceId], references: [id])
+  commerceId String? @unique
 
-  client   Client?    @relation("ClientUser", fields: [clientId], references: [id])
-  clientId String?    @unique
+  client Client? @relation("ClientUser", fields: [clientId], references: [id])
+  clientId String? @unique
+
   documents Document[]
 }
 
@@ -40,6 +41,17 @@ model Document {
   createdAt   DateTime @default(now())
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model ModuleRoleAccess {
+  id        String   @id @default(cuid())
+  moduleKey String
+  role      String
+  enabled   Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([moduleKey, role])
 }
 
 model Commerce {

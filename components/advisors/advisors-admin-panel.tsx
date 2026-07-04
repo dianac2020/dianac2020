@@ -1,44 +1,122 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useMemo, useState, useTransition } from "react";
+import { useEffect, useMemo, useState, useTransition } from "react";
 import { toast } from "sonner";
-import { Search, Eye, PencilLine, Power, PowerOff, Trash2, Eraser } from "lucide-react";
+import {
+  Search,
+  Eye,
+  PencilLine,
+  Power,
+  PowerOff,
+  Trash2,
+  Eraser,
+  FolderOpen,
+  ShieldCheck,
+} from "lucide-react";
 import type { AdvisorDirectoryItem } from "@/lib/advisors";
-import { deleteAdvisor, deleteAdvisorTestRecords, toggleAdvisorStatus } from "@/app/actions";
+import {
+  deleteAdvisor,
+  deleteAdvisorTestRecords,
+  type getAdvisorPermissionSelections,
+  toggleAdvisorStatus,
+  updateAdvisorPermissionSelection,
+} from "@/app/actions";
+import {
+  ADVISOR_DOCUMENT_DEFINITIONS,
+  ADVISOR_DIRECTORY_ACTION_KEY,
+  ADVISOR_GENERAL_DOCUMENTS_ACTION_KEY,
+  ADVISOR_PERMISSION_ACTION_DEFINITIONS,
+  ADVISOR_PERMISSION_ROLE_DEFINITIONS,
+  type AdvisorPermissionActionKey,
+  type AdvisorPermissionRoleKey,
+} from "@/lib/advisor-module";
 import { AdvisorRegistrationForm } from "@/components/advisors/advisor-registration-form";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 
 interface AdvisorsAdminPanelProps {
   advisors: AdvisorDirectoryItem[];
   loadError?: string | null;
   currentUserRole?: string | null;
+  permissionSelections: Awaited<ReturnType<typeof getAdvisorPermissionSelections>>;
 }
 
 export function AdvisorsAdminPanel({
   advisors,
   loadError,
   currentUserRole,
+  permissionSelections,
 }: AdvisorsAdminPanelProps) {
   const router = useRouter();
   const [query, setQuery] = useState("");
   const [selectedAdvisor, setSelectedAdvisor] = useState<AdvisorDirectoryItem | null>(null);
+  const [documentAdvisor, setDocumentAdvisor] = useState<AdvisorDirectoryItem | null>(null);
   const [togglingAdvisorId, setTogglingAdvisorId] = useState<string | null>(null);
   const [deletingAdvisorId, setDeletingAdvisorId] = useState<string | null>(null);
   const [cleaningTests, setCleaningTests] = useState(false);
   const [confirmCleanDialogOpen, setConfirmCleanDialogOpen] = useState(false);
   const [confirmCleanText, setConfirmCleanText] = useState("");
+  const [permissionState, setPermissionState] = useState<Record<string, AdvisorPermissionActionKey[]>>(
+    () =>
+      Object.fromEntries(
+        permissionSelections.map((permission) => [permission.role, permission.enabledActionKeys]),
+      ),
+  );
+  const [selectedPermissionRole, setSelectedPermissionRole] = useState<AdvisorPermissionRoleKey>(
+    ADVISOR_PERMISSION_ROLE_DEFINITIONS[0].role,
+  );
   const [isPending, startTransition] = useTransition();
 
   const isProduction = process.env.NODE_ENV === "production";
   const canCleanTests = !isProduction && currentUserRole === "ADMIN";
+  const canManagePermissions = currentUserRole === "ADMIN";
   const cleanConfirmPhrase = "LIMPIAR PRUEBAS";
   const cleanConfirmOk = confirmCleanText.trim().toUpperCase() === cleanConfirmPhrase;
+
+  useEffect(() => {
+    setPermissionState(
+      Object.fromEntries(
+        permissionSelections.map((permission) => [permission.role, permission.enabledActionKeys]),
+      ),
+    );
+  }, [permissionSelections]);
+
+  const currentUserPermissionKeys = useMemo(() => {
+    if (!currentUserRole || currentUserRole === "ADMIN") {
+      return [
+        ADVISOR_DIRECTORY_ACTION_KEY,
+        ADVISOR_GENERAL_DOCUMENTS_ACTION_KEY,
+      ] as AdvisorPermissionActionKey[];
+    }
+
+    return (permissionState[currentUserRole] ?? []) as AdvisorPermissionActionKey[];
+  }, [currentUserRole, permissionState]);
+
+  const canManageAdvisors =
+    currentUserRole === "ADMIN" || currentUserPermissionKeys.includes(ADVISOR_DIRECTORY_ACTION_KEY);
+  const canViewDocuments =
+    currentUserRole === "ADMIN" ||
+    currentUserPermissionKeys.includes(ADVISOR_DIRECTORY_ACTION_KEY) ||
+    currentUserPermissionKeys.includes(ADVISOR_GENERAL_DOCUMENTS_ACTION_KEY);
+
+  const selectedRoleDefinition =
+    ADVISOR_PERMISSION_ROLE_DEFINITIONS.find((permission) => permission.role === selectedPermissionRole) ??
+    ADVISOR_PERMISSION_ROLE_DEFINITIONS[0];
+  const selectedRoleActions = permissionState[selectedRoleDefinition.role] ?? [];
+
+  const selectedRoleSummary = useMemo(
+    () =>
+      ADVISOR_PERMISSION_ACTION_DEFINITIONS.filter((action) =>
+        selectedRoleActions.includes(action.actionKey),
+      ),
+    [selectedRoleActions],
+  );
 
   const filteredAdvisors = useMemo(() => {
     const normalizedQuery = query.trim().toLowerCase();
@@ -69,6 +147,45 @@ export function AdvisorsAdminPanel({
 
   function handleCancelEdit() {
     setSelectedAdvisor(null);
+  }
+
+  function handleOpenDocuments(advisor: AdvisorDirectoryItem) {
+    setDocumentAdvisor(advisor);
+  }
+
+  function handlePermissionChange(
+    role: AdvisorPermissionRoleKey,
+    actionKey: AdvisorPermissionActionKey,
+    enabled: boolean,
+  ) {
+    if (!canManagePermissions) return;
+    const previousActionKeys = permissionState[role] ?? [];
+    const nextActionKeys = enabled
+      ? Array.from(new Set([...previousActionKeys, actionKey]))
+      : previousActionKeys.filter((key) => key !== actionKey);
+
+    setPermissionState((current) => ({ ...current, [role]: nextActionKeys }));
+    startTransition(async () => {
+      try {
+        const response = await updateAdvisorPermissionSelection(role, actionKey, enabled);
+        if (!response.success) {
+          setPermissionState((current) => ({ ...current, [role]: previousActionKeys }));
+          toast.error(response.error || "No se pudo actualizar la matriz de permisos");
+          return;
+        }
+
+        setPermissionState(
+          Object.fromEntries(
+            response.selections.map((permission) => [permission.role, permission.enabledActionKeys]),
+          ),
+        );
+        toast.success("Delegacion administrativa actualizada");
+        router.refresh();
+      } catch {
+        setPermissionState((current) => ({ ...current, [role]: previousActionKeys }));
+        toast.error("No se pudo actualizar la matriz de permisos");
+      }
+    });
   }
 
   function handleToggle(advisorId: string, currentActive: boolean) {
@@ -150,17 +267,28 @@ export function AdvisorsAdminPanel({
 
   return (
     <div className="space-y-6">
-      <AdvisorRegistrationForm
-        selectedAdvisor={selectedAdvisor}
-        onSaved={handleSaved}
-        onCancelEdit={handleCancelEdit}
-      />
+      {canManageAdvisors ? (
+        <AdvisorRegistrationForm
+          selectedAdvisor={selectedAdvisor}
+          onSaved={handleSaved}
+          onCancelEdit={handleCancelEdit}
+        />
+      ) : (
+        <Card className="overflow-hidden">
+          <CardHeader className="border-b border-border bg-[radial-gradient(circle_at_top_right,_var(--tw-gradient-stops))] from-primary/10 via-background to-background">
+            <CardTitle className="text-foreground">Acceso en modo solo lectura</CardTitle>
+            <CardDescription>
+              Tu rol puede consultar el directorio y abrir la documentacion general, pero no crear ni administrar asesores comerciales.
+            </CardDescription>
+          </CardHeader>
+        </Card>
+      )}
 
       <Card className="overflow-hidden">
         <CardHeader className="border-b border-border bg-[radial-gradient(circle_at_top_right,_var(--tw-gradient-stops))] from-primary/15 via-background to-background">
-          <CardTitle className="text-foreground">Directorio de Asesores</CardTitle>
+          <CardTitle className="text-foreground">Directorio de Asesor Comercial</CardTitle>
           <CardDescription>
-            Consulte, edite y administre el estado operativo de los asesores registrados.
+            Consulte, edite y administre el estado operativo y documental de los asesores registrados.
           </CardDescription>
         </CardHeader>
         <CardContent className="p-6">
@@ -170,7 +298,7 @@ export function AdvisorsAdminPanel({
             </div>
           ) : advisors.length === 0 ? (
             <div className="rounded-lg border border-dashed border-border bg-muted/20 p-6 text-sm text-muted-foreground">
-              Aun no hay asesores registrados. El primer asesor que guardes aparecera aqui automaticamente.
+              Aun no hay asesores comerciales registrados. El primero que guardes aparecera aqui automaticamente.
             </div>
           ) : (
             <>
@@ -186,7 +314,7 @@ export function AdvisorsAdminPanel({
                 </div>
                 <div className="flex items-center gap-3">
                   <div className="text-sm text-muted-foreground">
-                    {filteredAdvisors.length} asesor{filteredAdvisors.length === 1 ? "" : "es"}
+                    {filteredAdvisors.length} asesor{filteredAdvisors.length === 1 ? "" : "es"} comercial{filteredAdvisors.length === 1 ? "" : "es"}
                   </div>
                   {canCleanTests ? (
                     <Button
@@ -244,9 +372,55 @@ export function AdvisorsAdminPanel({
                 </DialogContent>
               </Dialog>
 
+              <Dialog
+                open={canViewDocuments && Boolean(documentAdvisor)}
+                onOpenChange={(open) => !open && setDocumentAdvisor(null)}
+              >
+                <DialogContent className="sm:max-w-2xl">
+                  <DialogHeader>
+                    <DialogTitle>Documentación Comercio</DialogTitle>
+                    <DialogDescription>
+                      Expediente documental del asesor comercial {documentAdvisor?.name ?? ""}.
+                    </DialogDescription>
+                  </DialogHeader>
+                  <div className="space-y-3">
+                    {ADVISOR_DOCUMENT_DEFINITIONS.map((document) => {
+                      const documentUrl = documentAdvisor?.documents?.[document.key] ?? null;
+                      return (
+                        <div
+                          key={document.key}
+                          className="flex items-center justify-between gap-3 rounded-lg border border-border bg-muted/20 px-4 py-3"
+                        >
+                          <div>
+                            <div className="font-medium text-foreground">{document.label}</div>
+                            <div className="text-sm text-muted-foreground">
+                              {documentUrl
+                                ? "Documento cargado y disponible para consulta."
+                                : "optional" in document && document.optional
+                                  ? "Documento opcional pendiente por cargar."
+                                  : "Documento pendiente por cargar."}
+                            </div>
+                          </div>
+                          {documentUrl ? (
+                            <Button asChild variant="outline" size="sm">
+                              <a href={documentUrl} target="_blank" rel="noreferrer">
+                                <Eye className="h-4 w-4" />
+                                Ver documento
+                              </a>
+                            </Button>
+                          ) : (
+                            <Badge variant="outline">Pendiente</Badge>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                </DialogContent>
+              </Dialog>
+
               {filteredAdvisors.length === 0 ? (
                 <div className="rounded-lg border border-dashed border-border bg-muted/20 p-6 text-sm text-muted-foreground">
-                  No se encontraron asesores con ese criterio de búsqueda.
+                  No se encontraron asesores comerciales con ese criterio de búsqueda.
                 </div>
               ) : (
                 <>
@@ -280,49 +454,51 @@ export function AdvisorsAdminPanel({
                       </div>
 
                       <div className="mt-4 flex flex-wrap gap-2">
-                        {advisor.rutUrl ? (
-                          <Button asChild variant="outline" size="sm">
-                            <a href={advisor.rutUrl} target="_blank" rel="noreferrer">
-                              <Eye className="h-4 w-4" />
-                              Ver RUT
-                            </a>
+                        {canViewDocuments ? (
+                          <Button variant="outline" size="sm" onClick={() => handleOpenDocuments(advisor)}>
+                            <FolderOpen className="h-4 w-4" />
+                            Ver expediente
                           </Button>
+                        ) : null}
+                        {canManageAdvisors ? (
+                          <>
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              className="w-[110px] justify-center"
+                              onClick={() => handleEdit(advisor)}
+                            >
+                              <PencilLine className="h-4 w-4" />
+                              Editar
+                            </Button>
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              className={`w-[110px] justify-center ${
+                                advisor.active
+                                  ? "border-amber-300 text-amber-700 hover:bg-amber-50 hover:text-amber-800 dark:border-amber-500/40 dark:text-amber-300 dark:hover:bg-amber-500/10"
+                                  : "border-emerald-500/30 text-emerald-700 hover:bg-emerald-50 hover:text-emerald-800 dark:border-emerald-500/40 dark:text-emerald-300 dark:hover:bg-emerald-500/10"
+                              }`}
+                              disabled={isToggling || isDeleting}
+                              onClick={() => handleToggle(advisor.id, advisor.active)}
+                            >
+                              {advisor.active ? <PowerOff className="h-4 w-4" /> : <Power className="h-4 w-4" />}
+                              {advisor.active ? "Desactivar" : "Activar"}
+                            </Button>
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              className="w-[110px] justify-center border-destructive/30 text-destructive hover:bg-destructive/10 hover:text-destructive"
+                              disabled={isDeleting || isToggling}
+                              onClick={() => handleDelete(advisor)}
+                            >
+                              <Trash2 className="h-4 w-4" />
+                              Eliminar
+                            </Button>
+                          </>
                         ) : (
-                          <span className="text-sm text-muted-foreground">No adjunto</span>
+                          <Badge variant="outline">Solo lectura</Badge>
                         )}
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          className="w-[110px] justify-center"
-                          onClick={() => handleEdit(advisor)}
-                        >
-                          <PencilLine className="h-4 w-4" />
-                          Editar
-                        </Button>
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          className={`w-[110px] justify-center ${
-                            advisor.active
-                              ? "border-amber-300 text-amber-700 hover:bg-amber-50 hover:text-amber-800 dark:border-amber-500/40 dark:text-amber-300 dark:hover:bg-amber-500/10"
-                              : "border-emerald-500/30 text-emerald-700 hover:bg-emerald-50 hover:text-emerald-800 dark:border-emerald-500/40 dark:text-emerald-300 dark:hover:bg-emerald-500/10"
-                          }`}
-                          disabled={isToggling || isDeleting}
-                          onClick={() => handleToggle(advisor.id, advisor.active)}
-                        >
-                          {advisor.active ? <PowerOff className="h-4 w-4" /> : <Power className="h-4 w-4" />}
-                          {advisor.active ? "Desactivar" : "Activar"}
-                        </Button>
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          className="w-[110px] justify-center border-destructive/30 text-destructive hover:bg-destructive/10 hover:text-destructive"
-                          disabled={isDeleting || isToggling}
-                          onClick={() => handleDelete(advisor)}
-                        >
-                          <Trash2 className="h-4 w-4" />
-                          Eliminar
-                        </Button>
                       </div>
                     </div>
                   );
@@ -338,7 +514,7 @@ export function AdvisorsAdminPanel({
                         <TableHead>Nombre completo</TableHead>
                         <TableHead>Cedula</TableHead>
                         <TableHead>Producto a vender</TableHead>
-                        <TableHead>Documento RUT</TableHead>
+                            <TableHead>Documentación Comercio</TableHead>
                         <TableHead>Estado</TableHead>
                         <TableHead className="text-right">Acciones</TableHead>
                       </TableRow>
@@ -361,15 +537,13 @@ export function AdvisorsAdminPanel({
                             <TableCell>{advisor.cedula ?? "No registrada"}</TableCell>
                             <TableCell>{advisor.productoVender ?? "No definido"}</TableCell>
                             <TableCell>
-                              {advisor.rutUrl ? (
-                                <Button asChild variant="outline" size="sm">
-                                  <a href={advisor.rutUrl} target="_blank" rel="noreferrer">
-                                    <Eye className="h-4 w-4" />
-                                    Ver RUT
-                                  </a>
+                              {canViewDocuments ? (
+                                <Button variant="outline" size="sm" onClick={() => handleOpenDocuments(advisor)}>
+                                  <FolderOpen className="h-4 w-4" />
+                                  Ver expediente
                                 </Button>
                               ) : (
-                                <span className="text-sm text-muted-foreground">No adjunto</span>
+                                <Badge variant="outline">Sin visualizacion</Badge>
                               )}
                             </TableCell>
                             <TableCell>
@@ -377,34 +551,40 @@ export function AdvisorsAdminPanel({
                             </TableCell>
                             <TableCell>
                               <div className="flex flex-col items-end gap-2 lg:flex-row lg:justify-end">
-                                <Button variant="outline" size="sm" className="w-[110px] justify-center" onClick={() => handleEdit(advisor)}>
-                                  <PencilLine className="h-4 w-4" />
-                                  Editar
-                                </Button>
-                                <Button
-                                  variant="outline"
-                                  size="sm"
-                                  className={`w-[110px] justify-center ${
-                                    advisor.active
-                                      ? "border-amber-300 text-amber-700 hover:bg-amber-50 hover:text-amber-800 dark:border-amber-500/40 dark:text-amber-300 dark:hover:bg-amber-500/10"
-                                      : "border-emerald-500/30 text-emerald-700 hover:bg-emerald-50 hover:text-emerald-800 dark:border-emerald-500/40 dark:text-emerald-300 dark:hover:bg-emerald-500/10"
-                                  }`}
-                                  disabled={isToggling || isDeleting}
-                                  onClick={() => handleToggle(advisor.id, advisor.active)}
-                                >
-                                  {advisor.active ? <PowerOff className="h-4 w-4" /> : <Power className="h-4 w-4" />}
-                                  {advisor.active ? "Desactivar" : "Activar"}
-                                </Button>
-                                <Button
-                                  variant="outline"
-                                  size="sm"
-                                  className="w-[110px] justify-center border-destructive/30 text-destructive hover:bg-destructive/10 hover:text-destructive"
-                                  disabled={isDeleting || isToggling}
-                                  onClick={() => handleDelete(advisor)}
-                                >
-                                  <Trash2 className="h-4 w-4" />
-                                  Eliminar
-                                </Button>
+                                {canManageAdvisors ? (
+                                  <>
+                                    <Button variant="outline" size="sm" className="w-[110px] justify-center" onClick={() => handleEdit(advisor)}>
+                                      <PencilLine className="h-4 w-4" />
+                                      Editar
+                                    </Button>
+                                    <Button
+                                      variant="outline"
+                                      size="sm"
+                                      className={`w-[110px] justify-center ${
+                                        advisor.active
+                                          ? "border-amber-300 text-amber-700 hover:bg-amber-50 hover:text-amber-800 dark:border-amber-500/40 dark:text-amber-300 dark:hover:bg-amber-500/10"
+                                          : "border-emerald-500/30 text-emerald-700 hover:bg-emerald-50 hover:text-emerald-800 dark:border-emerald-500/40 dark:text-emerald-300 dark:hover:bg-emerald-500/10"
+                                      }`}
+                                      disabled={isToggling || isDeleting}
+                                      onClick={() => handleToggle(advisor.id, advisor.active)}
+                                    >
+                                      {advisor.active ? <PowerOff className="h-4 w-4" /> : <Power className="h-4 w-4" />}
+                                      {advisor.active ? "Desactivar" : "Activar"}
+                                    </Button>
+                                    <Button
+                                      variant="outline"
+                                      size="sm"
+                                      className="w-[110px] justify-center border-destructive/30 text-destructive hover:bg-destructive/10 hover:text-destructive"
+                                      disabled={isDeleting || isToggling}
+                                      onClick={() => handleDelete(advisor)}
+                                    >
+                                      <Trash2 className="h-4 w-4" />
+                                      Eliminar
+                                    </Button>
+                                  </>
+                                ) : (
+                                  <Badge variant="outline">Solo lectura</Badge>
+                                )}
                               </div>
                             </TableCell>
                           </TableRow>
@@ -418,6 +598,108 @@ export function AdvisorsAdminPanel({
               )}
             </>
           )}
+        </CardContent>
+      </Card>
+
+      <Card className="overflow-hidden">
+        <CardHeader className="border-b border-border bg-[radial-gradient(circle_at_top_right,_var(--tw-gradient-stops))] from-primary/10 via-background to-background">
+          <CardTitle className="flex items-center gap-2 text-foreground">
+            <ShieldCheck className="h-5 w-5 text-primary" />
+            Delegación de Funciones Administrativas
+          </CardTitle>
+          <CardDescription>
+            Selecciona un rol y activa solo las funciones administrativas transversales que deban delegarse.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="p-6">
+          <div className="grid gap-4 lg:grid-cols-[minmax(0,260px)_minmax(0,1fr)]">
+            <div className="space-y-2">
+              <div className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                Rol delegado
+              </div>
+              <Select
+                value={selectedRoleDefinition.role}
+                onValueChange={(value) => setSelectedPermissionRole(value as AdvisorPermissionRoleKey)}
+              >
+                <SelectTrigger className="w-full">
+                  <SelectValue placeholder="Seleccione un rol" />
+                </SelectTrigger>
+                <SelectContent>
+                  {ADVISOR_PERMISSION_ROLE_DEFINITIONS.map((permission) => (
+                    <SelectItem key={permission.role} value={permission.role}>
+                      {permission.roleLabel}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+
+            <div className="rounded-xl border border-border bg-muted/20 p-4">
+              <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
+                <div className="space-y-1">
+                  <div className="text-sm font-semibold text-foreground">{selectedRoleDefinition.roleLabel}</div>
+                  <p className="text-sm text-muted-foreground">{selectedRoleDefinition.roleDescription}</p>
+                </div>
+                <Badge
+                  variant="outline"
+                  className={
+                    selectedRoleActions.length > 0
+                      ? "border-emerald-300 bg-emerald-50 text-emerald-700"
+                      : "border-slate-300 bg-slate-50 text-slate-600"
+                  }
+                >
+                  {selectedRoleActions.length > 0 ? "Delegacion activa" : "Sin delegacion"}
+                </Badge>
+              </div>
+
+              <div className="mt-4 space-y-3">
+                {ADVISOR_PERMISSION_ACTION_DEFINITIONS.map((action) => {
+                  const checked = selectedRoleActions.includes(action.actionKey);
+                  return (
+                    <label
+                      key={action.actionKey}
+                      className={`flex cursor-pointer items-start gap-3 rounded-lg border p-3 transition-colors ${
+                        checked ? "border-primary/30 bg-primary/5" : "border-border bg-background"
+                      } ${!canManagePermissions || isPending ? "cursor-default opacity-70" : ""}`}
+                    >
+                      <input
+                        type="checkbox"
+                        className="mt-1 h-4 w-4 rounded border-border text-primary focus:ring-primary"
+                        checked={checked}
+                        disabled={!canManagePermissions || isPending}
+                        onChange={(event) =>
+                          handlePermissionChange(
+                            selectedRoleDefinition.role,
+                            action.actionKey,
+                            event.target.checked,
+                          )
+                        }
+                      />
+                      <div className="space-y-1">
+                        <div className="text-sm font-medium text-foreground">{action.actionLabel}</div>
+                        <p className="text-sm text-muted-foreground">{action.actionDescription}</p>
+                      </div>
+                    </label>
+                  );
+                })}
+              </div>
+
+              <div className="mt-4 flex flex-wrap items-center gap-2">
+                <Badge variant="outline" className="border-primary/30 bg-primary/5 text-primary">
+                  Admin siempre conserva el control total
+                </Badge>
+                {selectedRoleSummary.length === 0 ? (
+                  <Badge variant="outline">No hay delegaciones activas para este rol</Badge>
+                ) : (
+                  selectedRoleSummary.map((action) => (
+                    <Badge key={action.actionKey} variant="outline">
+                      {action.actionLabel}
+                    </Badge>
+                  ))
+                )}
+              </div>
+            </div>
+          </div>
         </CardContent>
       </Card>
     </div>

@@ -1,4 +1,4 @@
-import { PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
+import { GetObjectCommand, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import crypto from "node:crypto";
 
@@ -111,6 +111,47 @@ export async function createS3PresignedUpload({
     key,
     url: buildS3ObjectUrl(key),
     uploadUrl,
+  };
+}
+
+export function getS3ObjectKeyFromUrl(url: string) {
+  try {
+    const parsed = new URL(url);
+    const { publicBaseUrl } = getS3Config();
+    if (!parsed.href.startsWith(`${publicBaseUrl}/`)) {
+      return null;
+    }
+
+    return decodeURIComponent(parsed.pathname.replace(/^\/+/, ""));
+  } catch {
+    return null;
+  }
+}
+
+export async function downloadS3ObjectFromUrl(url: string) {
+  const key = getS3ObjectKeyFromUrl(url);
+  if (!key) {
+    return null;
+  }
+
+  const client = getS3Client();
+  const { bucket } = getS3Config();
+  const response = await client.send(
+    new GetObjectCommand({
+      Bucket: bucket,
+      Key: key,
+    }),
+  );
+
+  const bytes = response.Body ? await response.Body.transformToByteArray() : null;
+  if (!bytes) {
+    return null;
+  }
+
+  return {
+    key,
+    bytes,
+    contentType: response.ContentType ?? "application/octet-stream",
   };
 }
 

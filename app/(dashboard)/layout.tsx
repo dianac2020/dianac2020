@@ -16,14 +16,14 @@ export default async function DashboardLayout({
   }
 
   return (
-    <div className="flex h-[100dvh] bg-background overflow-hidden relative">
+    <div className="relative flex h-screen overflow-hidden bg-background">
       <SessionTimeout />
-      <div className="hidden lg:block z-50">
+      <div className="hidden shrink-0 lg:sticky lg:top-0 lg:block lg:h-screen">
         <Sidebar />
       </div>
-      <div className="flex flex-1 flex-col w-full min-w-0">
+      <div className="flex h-screen min-w-0 flex-1 flex-col overflow-hidden">
         <Topbar sidebarComponent={<Sidebar isMobile />} />
-        <main className="flex-1 overflow-y-auto overflow-x-hidden p-4 lg:p-6 pb-24 lg:pb-6">
+        <main className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden p-4 pb-24 lg:p-6 lg:pb-6">
           <div className="mx-auto max-w-7xl w-full">
             {children}
           </div>

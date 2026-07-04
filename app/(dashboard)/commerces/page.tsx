@@ -4,8 +4,14 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
 import { CommerceOnboardingDialog } from "@/components/commerces/commerce-onboarding-dialog";
+import { AdvisorCommerceOnboardingDialog } from "@/components/commerces/advisor-commerce-onboarding-dialog";
 import { getCurrentUser } from "@/app/auth-actions";
 import { redirect } from "next/navigation";
+import {
+  buildAdvisorCommerceScopePrefix,
+  getCommerceStageLabel,
+  getCommerceStatusLabel,
+} from "@/lib/commerce-flow";
 
 export default async function CommercesPage({
   searchParams,
@@ -21,8 +27,25 @@ export default async function CommercesPage({
       ? (rawStatus as "APPROVED" | "PENDING" | "REJECTED")
       : null;
 
+  const advisorScopePrefix =
+    user.role === "GESTOR_VANTI" ? buildAdvisorCommerceScopePrefix(user.id) : null;
+  const commerceScopeFilter = advisorScopePrefix
+    ? {
+        attachments: {
+          some: {
+            url: {
+              contains: advisorScopePrefix,
+            },
+          },
+        },
+      }
+    : undefined;
+
   const commerces = await prisma.commerce.findMany({
-    where: statusFilter ? { status: statusFilter } : undefined,
+    where: {
+      ...(commerceScopeFilter ?? {}),
+      ...(statusFilter ? { status: statusFilter } : {}),
+    },
     include: {
       attachments: true,
       user: true,
@@ -34,7 +57,9 @@ export default async function CommercesPage({
     <div className="space-y-6">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex items-center gap-2">
-          <h2 className="text-3xl font-bold tracking-tight text-foreground">Comercios</h2>
+          <h2 className="text-3xl font-bold tracking-tight text-foreground">
+            {user.role === "GESTOR_VANTI" ? "Mis Comercios Radicados" : "Comercios"}
+          </h2>
           {statusFilter && (
             <Badge variant="secondary">
               {statusFilter === "APPROVED" ? "Aprobados" : statusFilter === "REJECTED" ? "Rechazados" : "Pendientes"}
@@ -47,13 +72,18 @@ export default async function CommercesPage({
               Ver todos
             </Link>
           )}
+          {user.role === "GESTOR_VANTI" && <AdvisorCommerceOnboardingDialog currentUserId={user.id} />}
           {(user.role === "ADMIN" || user.role === "OPERADOR") && <CommerceOnboardingDialog />}
         </div>
       </div>
 
       <Card>
         <CardHeader>
-          <CardTitle>Listado</CardTitle>
+          <CardTitle>
+            {user.role === "GESTOR_VANTI"
+              ? "Historial de Mis Comercios Radicados"
+              : "Listado"}
+          </CardTitle>
         </CardHeader>
         <CardContent>
           <div className="sm:hidden space-y-3">
@@ -81,21 +111,21 @@ export default async function CommercesPage({
                 </div>
 
                 <div className="mt-3 flex flex-wrap gap-2">
-                  <Badge variant="secondary">
-                    {c.onboardingStep === "REGISTERED"
-                      ? "Registro"
-                      : c.onboardingStep === "DOCS_UPLOADED"
-                        ? "Docs cargados"
-                        : c.onboardingStep === "COMPLIANCE_APPROVED"
-                          ? "Cumplimiento"
-                          : "Aprobación Gestor"}
-                  </Badge>
-                  <Badge variant="outline" className="text-muted-foreground">
-                    Redescuento: {Number(c.redescuentoPct) * 100}%
-                  </Badge>
-                  <Badge variant="outline" className="text-muted-foreground">
-                    Docs: {c.attachments.length}
-                  </Badge>
+                  <Badge variant="secondary">{getCommerceStageLabel(c.onboardingStep, c.status)}</Badge>
+                  {user.role === "GESTOR_VANTI" ? (
+                    <Badge variant="outline" className="text-muted-foreground">
+                      Etapa actual del flujo
+                    </Badge>
+                  ) : (
+                    <>
+                      <Badge variant="outline" className="text-muted-foreground">
+                        Redescuento: {Number(c.redescuentoPct) * 100}%
+                      </Badge>
+                      <Badge variant="outline" className="text-muted-foreground">
+                        Docs: {c.attachments.length}
+                      </Badge>
+                    </>
+                  )}
                 </div>
               </div>
             ))}
@@ -109,8 +139,8 @@ export default async function CommercesPage({
                   <TableHead>Comercio</TableHead>
                   <TableHead>Estado</TableHead>
                   <TableHead>Etapa</TableHead>
-                  <TableHead>Redescuento</TableHead>
-                  <TableHead>Docs</TableHead>
+                  {user.role !== "GESTOR_VANTI" && <TableHead>Redescuento</TableHead>}
+                  {user.role !== "GESTOR_VANTI" && <TableHead>Docs</TableHead>}
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -129,22 +159,14 @@ export default async function CommercesPage({
                               : "bg-amber-50 text-amber-900 border-amber-200"
                         }
                       >
-                        {c.status === "APPROVED" ? "Aprobado" : c.status === "REJECTED" ? "Rechazado" : "Pendiente"}
+                        {getCommerceStatusLabel(c.status)}
                       </Badge>
                     </TableCell>
                     <TableCell>
-                      <Badge variant="secondary">
-                        {c.onboardingStep === "REGISTERED"
-                          ? "Registro"
-                          : c.onboardingStep === "DOCS_UPLOADED"
-                            ? "Docs cargados"
-                            : c.onboardingStep === "COMPLIANCE_APPROVED"
-                              ? "Cumplimiento"
-                              : "Aprobación Gestor"}
-                      </Badge>
+                      <Badge variant="secondary">{getCommerceStageLabel(c.onboardingStep, c.status)}</Badge>
                     </TableCell>
-                    <TableCell>{Number(c.redescuentoPct) * 100}%</TableCell>
-                    <TableCell>{c.attachments.length}</TableCell>
+                    {user.role !== "GESTOR_VANTI" && <TableCell>{Number(c.redescuentoPct) * 100}%</TableCell>}
+                    {user.role !== "GESTOR_VANTI" && <TableCell>{c.attachments.length}</TableCell>}
                   </TableRow>
                 ))}
               </TableBody>

@@ -8,7 +8,7 @@ export const PAGE_TITLES: Record<string, string> = {
   "/risk": "Riesgo",
   "/settings": "Configuración",
   "/users": "Usuarios",
-  "/advisors": "Asesores",
+  "/advisors": "Asesor Comercial",
   "/help": "Ayuda y Soporte",
 };
 
@@ -31,13 +31,13 @@ export function getRoleLabel(role?: string | null) {
     case "OFICIAL_CUMPLIMIENTO":
       return "Oficial de cumplimiento";
     case "GESTOR_VANTI":
-      return "Gestor comercial";
+      return "Asesor comercial";
     case "COMERCIO":
       return "Comercio";
     case "CLIENTE":
       return "Cliente";
     case "ASESOR":
-      return "Asesor";
+      return "Asesor comercial";
     default:
       return "Usuario";
   }
@@ -51,8 +51,11 @@ export function getDisplayUserName(name?: string | null, role?: string | null) {
     return "Admin";
   }
 
-  if (role === "GESTOR_VANTI" && /^gestor(?:\s+(?:vanti|comercial))?$/i.test(trimmedName)) {
-    return "Gestor comercial";
+  if (
+    role === "GESTOR_VANTI" &&
+    /^(?:gestor(?:\s+(?:vanti|comercial))?|asesor(?:\s+comercial)?)$/i.test(trimmedName)
+  ) {
+    return "Asesor comercial";
   }
 
   return trimmedName;

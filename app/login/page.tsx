@@ -8,6 +8,7 @@ import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { Loader2, Eye, EyeOff } from "lucide-react";
 import Link from "next/link";
+import Image from "next/image";
 
 export default function LoginPage() {
   const [loading, setLoading] = useState(false);
@@ -65,13 +66,20 @@ export default function LoginPage() {
         
         {/* Content Group */}
         <div className="flex-1 flex flex-col justify-center items-start z-10 space-y-10 py-8">
-          <div className="px-2 py-3 space-y-4">
-            <img
-              src="/img/mototool_logo_1200x630.png"
-              alt="Mototool"
-              className="h-auto w-40 rounded-2xl border border-white/10 shadow-[0_18px_50px_rgba(2,8,23,0.45)]"
-            />
-            <div className="text-3xl font-bold tracking-tight text-white">Appmototool</div>
+          <div className="px-2 py-3 space-y-5">
+            <div className="flex items-center gap-4">
+              <div className="flex h-16 w-24 items-center justify-center overflow-hidden rounded-2xl border border-white/10 bg-sidebar-accent/70 p-2 shadow-[0_18px_50px_rgba(2,8,23,0.45)]">
+                <Image
+                  src="/img/Logo_Real.jpeg"
+                  alt="Logo Appmototool"
+                  width={220}
+                  height={120}
+                  priority
+                  className="h-auto w-full object-contain"
+                />
+              </div>
+              <div className="text-3xl font-bold tracking-tight text-white">Appmototool</div>
+            </div>
           </div>
           
           {/* Text */}
@@ -155,7 +163,7 @@ export default function LoginPage() {
           <div className="w-full max-w-md rounded-lg border border-border bg-muted/40 px-4 py-4 md:max-w-lg">
             <p className="text-sm font-semibold text-foreground mb-1 uppercase tracking-wide">Credenciales de acceso</p>
             <p className="text-xs text-muted-foreground mb-3">
-              Usuarios internos oficiales sincronizados para acceso administrativo.
+              Usuarios internos oficiales y accesos simulados del flujo operativo.
             </p>
             
             <div className="grid grid-cols-1 gap-2 text-sm text-foreground">
@@ -166,7 +174,7 @@ export default function LoginPage() {
                 </span>
               </div>
               <div className="flex flex-col gap-1 md:grid md:grid-cols-[160px_minmax(0,1fr)] md:items-center md:gap-3">
-                <span className="shrink-0">Gestor comercial:</span>
+                <span className="shrink-0">Asesor comercial:</span>
                 <span className="break-all text-xs font-mono rounded border border-border bg-muted px-2 py-0.5 sm:text-sm md:w-auto md:max-w-sm md:justify-self-end md:break-normal md:whitespace-nowrap md:text-[13px] lg:text-sm">
                   paola.comercial@appmototool.com
                 </span>
@@ -175,6 +183,18 @@ export default function LoginPage() {
                 <span className="shrink-0">Oficial de cumplimiento:</span>
                 <span className="break-all text-xs font-mono rounded border border-border bg-muted px-2 py-0.5 sm:text-sm md:w-auto md:max-w-sm md:justify-self-end md:break-normal md:whitespace-nowrap md:text-[13px] lg:text-sm">
                   andrea.legal@appmototool.com
+                </span>
+              </div>
+              <div className="flex flex-col gap-1 md:grid md:grid-cols-[160px_minmax(0,1fr)] md:items-center md:gap-3">
+                <span className="shrink-0">Gestor financiero:</span>
+                <span className="break-all text-xs font-mono rounded border border-border bg-muted px-2 py-0.5 sm:text-sm md:w-auto md:max-w-sm md:justify-self-end md:break-normal md:whitespace-nowrap md:text-[13px] lg:text-sm">
+                  operaciones.mf@appmototool.com
+                </span>
+              </div>
+              <div className="flex flex-col gap-1 md:grid md:grid-cols-[160px_minmax(0,1fr)] md:items-center md:gap-3">
+                <span className="shrink-0">Comercio aliado:</span>
+                <span className="break-all text-xs font-mono rounded border border-border bg-muted px-2 py-0.5 sm:text-sm md:w-auto md:max-w-sm md:justify-self-end md:break-normal md:whitespace-nowrap md:text-[13px] lg:text-sm">
+                  comercio.prueba@appmototool.com
                 </span>
               </div>
             </div>

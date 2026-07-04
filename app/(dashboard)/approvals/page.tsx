@@ -5,12 +5,61 @@ import { Badge } from "@/components/ui/badge";
 import { getCurrentUser } from "@/app/auth-actions";
 import { redirect } from "next/navigation";
 import { ApprovalActions } from "@/components/approvals/approval-actions";
+import { AdvisorTrackingTable } from "@/components/approvals/advisor-tracking-table";
+import {
+  buildAdvisorCommerceScopePrefix,
+  getCommerceStageLabel,
+  getCommerceStatusLabel,
+  getCommerceTrackingObservation,
+} from "@/lib/commerce-flow";
 
 export default async function ApprovalsPage() {
   const user = await getCurrentUser();
   if (!user) redirect("/login");
   if (!["ADMIN", "OFICIAL_CUMPLIMIENTO", "GESTOR_VANTI"].includes(user.role)) {
     redirect("/overview");
+  }
+
+  if (user.role === "GESTOR_VANTI") {
+    const advisorScopePrefix = buildAdvisorCommerceScopePrefix(user.id);
+    const commerces = await prisma.commerce.findMany({
+      where: {
+        attachments: {
+          some: {
+            url: {
+              contains: advisorScopePrefix,
+            },
+          },
+        },
+      },
+      orderBy: { updatedAt: "desc" },
+      include: {
+        attachments: true,
+      },
+    });
+
+    const trackingItems = commerces.map((commerce) => ({
+      id: commerce.id,
+      nit: commerce.nit,
+      businessName: commerce.businessName,
+      statusLabel: getCommerceStatusLabel(commerce.status),
+      stageLabel: getCommerceStageLabel(commerce.onboardingStep, commerce.status),
+      observation: getCommerceTrackingObservation(commerce.status, commerce.onboardingStep),
+    }));
+
+    return (
+      <div className="space-y-6">
+        <h2 className="text-3xl font-bold tracking-tight text-foreground">Seguimiento de Trámites</h2>
+        <Card>
+          <CardHeader>
+            <CardTitle>Mis Radicaciones en Seguimiento</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <AdvisorTrackingTable items={trackingItems} />
+          </CardContent>
+        </Card>
+      </div>
+    );
   }
 
   const commerces = await prisma.commerce.findMany({
@@ -46,7 +95,7 @@ export default async function ApprovalsPage() {
                 </div>
                 <div className="mt-3 flex flex-wrap items-center gap-2">
                   <Badge variant="secondary">
-                    {c.onboardingStep === "DOCS_UPLOADED" ? "Validación Cumplimiento" : "Aprobación Gestor"}
+                    {c.onboardingStep === "DOCS_UPLOADED" ? "Validación Cumplimiento" : "Aprobación Asesor Comercial"}
                   </Badge>
                 </div>
                 <div className="mt-3">
@@ -74,7 +123,7 @@ export default async function ApprovalsPage() {
                     <TableCell className="font-mono text-sm">{c.nit}</TableCell>
                     <TableCell>
                       <Badge variant="secondary">
-                        {c.onboardingStep === "DOCS_UPLOADED" ? "Validación Cumplimiento" : "Aprobación Gestor"}
+                        {c.onboardingStep === "DOCS_UPLOADED" ? "Validación Cumplimiento" : "Aprobación Asesor Comercial"}
                       </Badge>
                     </TableCell>
                     <TableCell>{c.attachments.length}</TableCell>

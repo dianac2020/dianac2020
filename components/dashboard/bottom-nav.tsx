@@ -39,7 +39,7 @@ export function BottomNav({ userRole, sidebarComponent }: BottomNavProps) {
       roles: ['ADMIN', 'OPERADOR', 'OFICIAL_CUMPLIMIENTO', 'GESTOR_VANTI', 'COMERCIO']
     },
     {
-      title: "Aprobaciones",
+      title: userRole === "GESTOR_VANTI" ? "Seguimiento" : "Aprobaciones",
       href: "/approvals",
       icon: BadgeCheck,
       roles: ['ADMIN', 'OFICIAL_CUMPLIMIENTO', 'GESTOR_VANTI']

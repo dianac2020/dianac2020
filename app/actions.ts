@@ -7,11 +7,34 @@ import { getCurrentUser } from "@/app/auth-actions";
 import crypto from "node:crypto";
 import type { AdvisorDirectoryItem } from "@/lib/advisors";
 import {
+  ADVISOR_DOCUMENT_DEFINITIONS,
+  ADVISOR_DIRECTORY_ACTION_KEY,
+  ADVISOR_PERMISSION_ACTION_KEYS,
+  ADVISOR_PERMISSION_ACTION_DEFINITIONS,
+  ADVISOR_PERMISSION_ROLE_KEYS,
+  ADVISOR_PERMISSION_ROLE_DEFINITIONS,
+  ADVISOR_MODULE_KEY,
+  type AdvisorPermissionActionKey,
+  type AdvisorPermissionRoleKey,
+  type AdvisorPermissionSelection,
+  type AdvisorDocumentKey,
+} from "@/lib/advisor-module";
+import {
   INTERNAL_USER_ROLES,
   OFFICIAL_INTERNAL_USER_EMAILS,
   isInternalUserRole,
   type InternalUserDirectoryItem,
 } from "@/lib/internal-users";
+import {
+  advisorRegistrationSchema,
+  getMissingRequiredAdvisorDocuments,
+  REQUIRED_ADVISOR_DOCUMENT_KEYS,
+} from "@/lib/advisor-validation";
+import {
+  ADVISOR_RADICATION_DOCUMENTS,
+  ADVISOR_OPTIONAL_RADICATION_DOCUMENTS,
+  LEGACY_COMMERCE_DOCUMENT_TYPES,
+} from "@/lib/commerce-flow";
 
 async function requireUser(roles?: string[]) {
   const user = await getCurrentUser();
@@ -20,7 +43,7 @@ async function requireUser(roles?: string[]) {
   return { ok: true as const, user };
 }
 
-const REQUIRED_COMMERCE_DOCUMENT_TYPES = ["RUT", "CCB", "FINANCIAL_STATES"] as const;
+const ADVISOR_DOCUMENT_NAMES = ADVISOR_DOCUMENT_DEFINITIONS.map((document) => document.key);
 
 type CommerceAttachmentInput = {
   type: string;
@@ -28,14 +51,34 @@ type CommerceAttachmentInput = {
 };
 
 function buildCommerceAttachments(formData: FormData) {
+  const advisorRadicationAttachments = ADVISOR_RADICATION_DOCUMENTS.map((document) => ({
+    type: document.key,
+    url: (formData.get(`${document.key}_URL`) as string | null)?.trim() ?? "",
+  }));
+  const hasAdvisorRadicationPayload = advisorRadicationAttachments.some((attachment) => attachment.url);
+
+  if (advisorRadicationAttachments.every((attachment) => attachment.url)) {
+    const optionalAdvisorAttachments = ADVISOR_OPTIONAL_RADICATION_DOCUMENTS.map((document) => ({
+      type: document.key,
+      url: (formData.get(`${document.key}_URL`) as string | null)?.trim() ?? "",
+    })).filter((attachment) => attachment.url);
+
+    return {
+      success: true as const,
+      attachments: [...advisorRadicationAttachments, ...optionalAdvisorAttachments],
+    };
+  }
+
   const attachments: CommerceAttachmentInput[] = [];
 
-  for (const type of REQUIRED_COMMERCE_DOCUMENT_TYPES) {
+  for (const type of LEGACY_COMMERCE_DOCUMENT_TYPES) {
     const url = (formData.get(`${type}_URL`) as string | null)?.trim();
     if (!url) {
       return {
         success: false as const,
-        error: "Debe cargar RUT, Cámara de Comercio y Estados Financieros",
+        error: hasAdvisorRadicationPayload
+          ? "Debe cargar Camara de Comercio, RUT, Declaracion Juramentada, Autorizacion de Consulta, Cedula del Representante Legal y Estados Financieros"
+          : "Debe cargar RUT, Cámara de Comercio y Estados Financieros",
       };
     }
 
@@ -51,17 +94,27 @@ function buildCommerceAttachments(formData: FormData) {
 }
 
 export async function createCommerce(formData: FormData) {
-  const auth = await requireUser(["ADMIN", "OPERADOR"]);
+  const auth = await requireUser(["ADMIN", "OPERADOR", "GESTOR_VANTI"]);
   if (!auth.ok) return { success: false, error: auth.error };
 
   const nit = (formData.get("nit") as string | null)?.trim();
   const businessName = (formData.get("businessName") as string | null)?.trim();
   const legalRep = (formData.get("legalRep") as string | null)?.trim();
   const businessLine = (formData.get("businessLine") as string | null)?.trim();
-  const redescuentoPctRaw = (formData.get("redescuentoPct") as string | null)?.trim();
+  const productToSell = (formData.get("productToSell") as string | null)?.trim();
+  const redescuentoPctRaw = (formData.get("redescuentoPct") as string | null)?.trim() || "0.06";
+  const advisorCode = (formData.get("advisorCode") as string | null)?.trim();
 
-  if (!nit || !businessName || !legalRep || !businessLine || !redescuentoPctRaw) {
+  if (!nit || !businessName || !businessLine || !redescuentoPctRaw) {
     return { success: false, error: "Todos los campos son requeridos" };
+  }
+
+  if (auth.user.role === "GESTOR_VANTI" && !advisorCode) {
+    return { success: false, error: "El codigo de asesor es obligatorio para radicar el comercio" };
+  }
+
+  if (auth.user.role === "GESTOR_VANTI" && !productToSell) {
+    return { success: false, error: "El producto a vender es obligatorio para la radicacion" };
   }
 
   const redescuentoPct = Number(redescuentoPctRaw);
@@ -79,8 +132,8 @@ export async function createCommerce(formData: FormData) {
       data: {
         nit,
         businessName,
-        legalRep,
-        businessLine,
+        legalRep: legalRep || "Pendiente por validar",
+        businessLine: productToSell ? `${businessLine} | Producto: ${productToSell}` : businessLine,
         redescuentoPct,
         status: "PENDING",
         onboardingStep: "DOCS_UPLOADED",
@@ -165,7 +218,7 @@ export async function complianceApproveCommerce(commerceId: string) {
 }
 
 export async function managerApproveCommerce(commerceId: string) {
-  const auth = await requireUser(["ADMIN", "GESTOR_VANTI"]);
+  const auth = await requireUser(["ADMIN"]);
   if (!auth.ok) return { success: false, error: auth.error };
 
   try {
@@ -181,12 +234,12 @@ export async function managerApproveCommerce(commerceId: string) {
     revalidatePath("/overview");
     return { success: true };
   } catch {
-    return { success: false, error: "Error al aprobar (gestor)" };
+    return { success: false, error: "Error al aprobar (asesor comercial)" };
   }
 }
 
 export async function rejectCommerce(commerceId: string) {
-  const auth = await requireUser(["ADMIN", "OFICIAL_CUMPLIMIENTO", "GESTOR_VANTI"]);
+  const auth = await requireUser(["ADMIN", "OFICIAL_CUMPLIMIENTO"]);
   if (!auth.ok) return { success: false, error: auth.error };
 
   try {
@@ -358,7 +411,6 @@ export async function getInternalUsers() {
     const users = await prisma.user.findMany({
       where: {
         role: { in: [...INTERNAL_USER_ROLES] },
-        email: { in: [...OFFICIAL_INTERNAL_USER_EMAILS] },
       },
       orderBy: [{ name: "asc" }],
       select: {
@@ -478,6 +530,53 @@ function generateCodigoAsesor() {
   return `ASE-${crypto.randomUUID().slice(0, 8).toUpperCase()}`;
 }
 
+async function readAdvisorPermissionSelections(): Promise<AdvisorPermissionSelection[]> {
+  try {
+    const configured = await prisma.moduleRoleAccess.findMany({
+      where: {
+        moduleKey: { in: [...ADVISOR_PERMISSION_ACTION_KEYS] },
+        role: { in: [...ADVISOR_PERMISSION_ROLE_KEYS] },
+        enabled: true,
+      },
+      select: { role: true, moduleKey: true },
+    });
+
+    return ADVISOR_PERMISSION_ROLE_DEFINITIONS.map((permission) => ({
+      ...permission,
+      enabledActionKeys: configured
+        .filter((entry) => entry.role === permission.role)
+        .map((entry) => entry.moduleKey as AdvisorPermissionActionKey),
+    }));
+  } catch {
+    return ADVISOR_PERMISSION_ROLE_DEFINITIONS.map((permission) => ({
+      ...permission,
+      enabledActionKeys: [],
+    }));
+  }
+}
+
+async function readAdvisorModuleRoles() {
+  const selections = await readAdvisorPermissionSelections();
+  const allowedRoles = selections
+    .filter((permission) => permission.enabledActionKeys.length > 0)
+    .map((permission) => permission.role);
+
+  return Array.from(new Set(["ADMIN", ...allowedRoles]));
+}
+
+async function readAdvisorManagementRoles() {
+  const selections = await readAdvisorPermissionSelections();
+  const managementRoles = selections
+    .filter((permission) => permission.enabledActionKeys.includes(ADVISOR_DIRECTORY_ACTION_KEY))
+    .map((permission) => permission.role);
+
+  return Array.from(new Set(["ADMIN", ...managementRoles]));
+}
+
+function buildAdvisorDocumentUrl(document: { id: string; url: string | null; content: Uint8Array | null }) {
+  return document.content || document.url ? `/api/documents/${document.id}` : null;
+}
+
 function mapAdvisorDirectoryItem(
   advisor: {
     id: string;
@@ -495,7 +594,14 @@ function mapAdvisorDirectoryItem(
     }>;
   },
 ): AdvisorDirectoryItem {
-  const rutDocument = advisor.documents.find((document) => document.name === "RUT");
+  const documents = Object.fromEntries(
+    ADVISOR_DOCUMENT_NAMES.map((documentName) => {
+      const document = advisor.documents.find((entry) => entry.name === documentName);
+      return [documentName, document ? buildAdvisorDocumentUrl(document) : null];
+    }),
+  ) as Partial<Record<AdvisorDocumentKey, string | null>>;
+
+  const rutDocument = documents.RUT ?? null;
 
   return {
     id: advisor.id,
@@ -505,15 +611,12 @@ function mapAdvisorDirectoryItem(
     actividadEconomica: advisor.actividadEconomica,
     productoVender: advisor.productoVender,
     active: advisor.active,
-    rutUrl: rutDocument
-      ? rutDocument.content
-        ? `/api/documents/${rutDocument.id}`
-        : rutDocument.url
-      : null,
+    rutUrl: rutDocument,
+    documents,
   };
 }
 
-async function buildRutDocumentData(file: File) {
+async function buildAdvisorDocumentData(file: File) {
   const bytes = await file.arrayBuffer();
   return {
     url: null,
@@ -523,8 +626,131 @@ async function buildRutDocumentData(file: File) {
   };
 }
 
+async function buildAdvisorDocumentPayload(formData: FormData, key: AdvisorDocumentKey) {
+  const uploadedUrl = (formData.get(`document_${key}_URL`) as string | null)?.trim();
+  if (uploadedUrl) {
+    return {
+      name: key,
+      url: uploadedUrl,
+      fileName: ((formData.get(`document_${key}_FILE_NAME`) as string | null)?.trim() || null),
+      contentType: ((formData.get(`document_${key}_CONTENT_TYPE`) as string | null)?.trim() || null),
+      content: null,
+    };
+  }
+
+  const file = formData.get(`document_${key}`) as File | null;
+  if (!file?.name) return null;
+
+  return {
+    name: key,
+    ...(await buildAdvisorDocumentData(file)),
+  };
+}
+
+function buildAdvisorDocumentAvailabilityMap(
+  selectedDocumentNames: string[],
+  existingDocumentNames: string[] = [],
+) {
+  const selectedNames = new Set(selectedDocumentNames);
+  const existingNames = new Set(existingDocumentNames);
+
+  return Object.fromEntries(
+    REQUIRED_ADVISOR_DOCUMENT_KEYS.map((documentKey) => [
+      documentKey,
+      selectedNames.has(documentKey) || existingNames.has(documentKey),
+    ]),
+  ) as Partial<Record<AdvisorDocumentKey, boolean>>;
+}
+
+export async function getAdvisorModuleRoles() {
+  return readAdvisorModuleRoles();
+}
+
+export async function getAdvisorPermissionSelections() {
+  return readAdvisorPermissionSelections();
+}
+
+export async function updateAdvisorPermissionSelection(
+  role: AdvisorPermissionRoleKey,
+  actionKey: AdvisorPermissionActionKey,
+  enabled: boolean,
+) {
+  const auth = await requireUser(["ADMIN"]);
+  if (!auth.ok) {
+    return {
+      success: false,
+      error: auth.error,
+      selections: await readAdvisorPermissionSelections(),
+      directoryRoles: await readAdvisorModuleRoles(),
+    };
+  }
+
+  const roleDefinition = ADVISOR_PERMISSION_ROLE_DEFINITIONS.find((permission) => permission.role === role);
+  if (!roleDefinition) {
+    return {
+      success: false,
+      error: "Rol no soportado en la matriz de permisos",
+      selections: await readAdvisorPermissionSelections(),
+      directoryRoles: await readAdvisorModuleRoles(),
+    };
+  }
+
+  const actionDefinition = ADVISOR_PERMISSION_ACTION_DEFINITIONS.find(
+    (permission) => permission.actionKey === actionKey,
+  );
+  if (!actionDefinition) {
+    return {
+      success: false,
+      error: "La accion seleccionada no pertenece a la matriz de delegacion",
+      selections: await readAdvisorPermissionSelections(),
+      directoryRoles: await readAdvisorModuleRoles(),
+    };
+  }
+
+  try {
+    await prisma.$transaction(async (tx) => {
+      await tx.moduleRoleAccess.deleteMany({
+        where: {
+          moduleKey: actionKey,
+          role: roleDefinition.role,
+        },
+      });
+
+      if (enabled) {
+        await tx.moduleRoleAccess.create({
+          data: {
+            moduleKey: actionKey,
+            role: roleDefinition.role,
+            enabled: true,
+          },
+        });
+      }
+    });
+
+    const persistedSelections = await readAdvisorPermissionSelections();
+    const directoryRoles = await readAdvisorModuleRoles();
+    revalidatePath("/advisors");
+    revalidatePath("/overview");
+    revalidatePath("/login");
+
+    return {
+      success: true,
+      selections: persistedSelections,
+      directoryRoles,
+    };
+  } catch {
+    return {
+      success: false,
+      error: "No se pudo actualizar la matriz de permisos del modulo",
+      selections: await readAdvisorPermissionSelections(),
+      directoryRoles: await readAdvisorModuleRoles(),
+    };
+  }
+}
+
 export async function getAdvisorDirectory() {
-  const auth = await requireUser(["ADMIN", "OPERADOR", "OFICIAL_CUMPLIMIENTO", "GESTOR_VANTI"]);
+  const allowedRoles = await readAdvisorModuleRoles();
+  const auth = await requireUser(allowedRoles);
   if (!auth.ok) return { success: false, error: auth.error, advisors: [] as AdvisorDirectoryItem[] };
 
   try {
@@ -533,9 +759,8 @@ export async function getAdvisorDirectory() {
       orderBy: [{ createdAt: "desc" }],
       include: {
         documents: {
-          where: { name: "RUT" },
+          where: { name: { in: [...ADVISOR_DOCUMENT_NAMES] } },
           orderBy: { createdAt: "desc" },
-          take: 1,
           select: {
             id: true,
             name: true,
@@ -560,7 +785,8 @@ export async function getAdvisorDirectory() {
 }
 
 export async function toggleAdvisorStatus(advisorId: string) {
-  const auth = await requireUser(["ADMIN", "OPERADOR", "OFICIAL_CUMPLIMIENTO", "GESTOR_VANTI"]);
+  const allowedRoles = await readAdvisorManagementRoles();
+  const auth = await requireUser(allowedRoles);
   if (!auth.ok) return { success: false, error: auth.error };
 
   try {
@@ -588,7 +814,8 @@ export async function toggleAdvisorStatus(advisorId: string) {
 }
 
 export async function deleteAdvisor(advisorId: string) {
-  const auth = await requireUser(["ADMIN", "OPERADOR", "OFICIAL_CUMPLIMIENTO", "GESTOR_VANTI"]);
+  const allowedRoles = await readAdvisorManagementRoles();
+  const auth = await requireUser(allowedRoles);
   if (!auth.ok) return { success: false, error: auth.error };
 
   try {
@@ -642,7 +869,8 @@ export async function deleteAdvisorTestRecords() {
 }
 
 export async function createAdvisor(formData: FormData) {
-  const auth = await requireUser(["ADMIN", "OPERADOR", "OFICIAL_CUMPLIMIENTO", "GESTOR_VANTI"]);
+  const allowedRoles = await readAdvisorManagementRoles();
+  const auth = await requireUser(allowedRoles);
   if (!auth.ok) return { success: false, error: auth.error };
 
   const advisorId = (formData.get("advisorId") as string | null)?.trim() || null;
@@ -650,11 +878,31 @@ export async function createAdvisor(formData: FormData) {
   const name = (formData.get("name") as string | null)?.trim();
   const actividadEconomica = (formData.get("actividadEconomica") as string | null)?.trim();
   const productoVender = (formData.get("productoVender") as string | null)?.trim();
-  const rutFile = formData.get("rut") as File | null;
+  const advisorDocuments = await Promise.all(
+    ADVISOR_DOCUMENT_DEFINITIONS.map(async ({ key }) => buildAdvisorDocumentPayload(formData, key)),
+  );
+  const advisorDocumentPayload = advisorDocuments.filter(Boolean) as Array<
+    NonNullable<(typeof advisorDocuments)[number]>
+  >;
 
-  if (!cedula || !name || !actividadEconomica || !productoVender) {
-    return { success: false, error: "Todos los campos son requeridos" };
+  const fieldValidation = advisorRegistrationSchema.safeParse({
+    name,
+    cedula,
+    actividadEconomica,
+    productoVender,
+  });
+
+  if (!fieldValidation.success) {
+    const flattened = fieldValidation.error.flatten().fieldErrors;
+    const firstError =
+      flattened.name?.[0] ??
+      flattened.cedula?.[0] ??
+      flattened.actividadEconomica?.[0] ??
+      flattened.productoVender?.[0] ??
+      "Todos los campos son requeridos";
+    return { success: false, error: firstError };
   }
+  const parsedFields = fieldValidation.data;
 
   try {
     if (advisorId) {
@@ -662,9 +910,8 @@ export async function createAdvisor(formData: FormData) {
         where: { id: advisorId, role: "ASESOR" },
         include: {
           documents: {
-            where: { name: "RUT" },
+            where: { name: { in: [...ADVISOR_DOCUMENT_NAMES] } },
             orderBy: { createdAt: "desc" },
-            take: 1,
             select: {
               id: true,
               name: true,
@@ -679,39 +926,53 @@ export async function createAdvisor(formData: FormData) {
         return { success: false, error: "Asesor no encontrado" };
       }
 
-      const rutDocumentData = rutFile?.name ? await buildRutDocumentData(rutFile) : null;
+      const missingRequiredDocuments = getMissingRequiredAdvisorDocuments(
+        buildAdvisorDocumentAvailabilityMap(
+          advisorDocumentPayload.map((document) => document.name),
+          existingAdvisor.documents.map((document) => document.name),
+        ),
+      );
+
+      if (missingRequiredDocuments.length > 0) {
+        return {
+          success: false,
+          error: `Debes cargar los documentos obligatorios: ${missingRequiredDocuments
+            .map((document) => document.label)
+            .join(", ")}`,
+        };
+      }
 
       await prisma.$transaction(async (tx) => {
         await tx.user.update({
           where: { id: advisorId },
           data: {
-            name,
-            cedula,
-            actividadEconomica,
-            productoVender,
+            name: parsedFields.name,
+            cedula: parsedFields.cedula,
+            actividadEconomica: parsedFields.actividadEconomica,
+            productoVender: parsedFields.productoVender,
           },
         });
 
-        if (rutDocumentData) {
-          const currentRut = await tx.document.findFirst({
-            where: { userId: advisorId, name: "RUT" },
+        for (const documentPayload of advisorDocumentPayload) {
+          const currentDocument = await tx.document.findFirst({
+            where: { userId: advisorId, name: documentPayload.name },
             orderBy: { createdAt: "desc" },
           });
 
-          if (currentRut) {
+          if (currentDocument) {
             await tx.document.update({
-              where: { id: currentRut.id },
-              data: rutDocumentData,
+              where: { id: currentDocument.id },
+              data: documentPayload,
             });
-          } else {
-            await tx.document.create({
-              data: {
-                userId: advisorId,
-                name: "RUT",
-                ...rutDocumentData,
-              },
-            });
+            continue;
           }
+
+          await tx.document.create({
+            data: {
+              userId: advisorId,
+              ...documentPayload,
+            },
+          });
         }
       });
 
@@ -719,9 +980,8 @@ export async function createAdvisor(formData: FormData) {
         where: { id: advisorId },
         include: {
           documents: {
-            where: { name: "RUT" },
+            where: { name: { in: [...ADVISOR_DOCUMENT_NAMES] } },
             orderBy: { createdAt: "desc" },
-            take: 1,
             select: {
               id: true,
               name: true,
@@ -743,8 +1003,20 @@ export async function createAdvisor(formData: FormData) {
         success: true,
         mode: "updated" as const,
         userId: updatedAdvisor.id,
-        codigoAsesor: updatedAdvisor.codigoAsesor,
-        rutUrl: mapAdvisorDirectoryItem(updatedAdvisor).rutUrl,
+        ...mapAdvisorDirectoryItem(updatedAdvisor),
+      };
+    }
+
+    const missingRequiredDocuments = getMissingRequiredAdvisorDocuments(
+      buildAdvisorDocumentAvailabilityMap(advisorDocumentPayload.map((document) => document.name)),
+    );
+
+    if (missingRequiredDocuments.length > 0) {
+      return {
+        success: false,
+        error: `Debes cargar los documentos obligatorios: ${missingRequiredDocuments
+          .map((document) => document.label)
+          .join(", ")}`,
       };
     }
 
@@ -765,33 +1037,27 @@ export async function createAdvisor(formData: FormData) {
     const email = `${codigoAsesor.toLowerCase()}@advisor.local`;
     const passwordPlain = crypto.randomUUID();
     const passwordHash = await hash(passwordPlain, 10);
-    const rutDocumentData = rutFile?.name ? await buildRutDocumentData(rutFile) : null;
-
     const user = await prisma.user.create({
       data: {
         email,
-        name,
+        name: parsedFields.name,
         password: passwordHash,
         role: "ASESOR",
         codigoAsesor,
-        cedula,
-        actividadEconomica,
-        productoVender,
+        cedula: parsedFields.cedula,
+        actividadEconomica: parsedFields.actividadEconomica,
+        productoVender: parsedFields.productoVender,
         active: true,
-        documents: rutDocumentData
+        documents: advisorDocumentPayload.length > 0
           ? {
-              create: {
-                name: "RUT",
-                ...rutDocumentData,
-              },
+              create: advisorDocumentPayload,
             }
           : undefined,
       },
       include: {
         documents: {
-          where: { name: "RUT" },
+          where: { name: { in: [...ADVISOR_DOCUMENT_NAMES] } },
           orderBy: { createdAt: "desc" },
-          take: 1,
           select: {
             id: true,
             name: true,
@@ -809,8 +1075,7 @@ export async function createAdvisor(formData: FormData) {
       success: true,
       mode: "created" as const,
       userId: user.id,
-      codigoAsesor: user.codigoAsesor,
-      rutUrl: mapAdvisorDirectoryItem(user).rutUrl,
+      ...mapAdvisorDirectoryItem(user),
     };
   } catch {
     return { success: false, error: "Error al crear asesor" };

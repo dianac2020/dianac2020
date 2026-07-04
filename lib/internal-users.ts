@@ -28,7 +28,7 @@ export type InternalUserRole = (typeof INTERNAL_USER_ROLES)[number];
 
 export const INTERNAL_USER_ROLE_OPTIONS: Array<{ value: InternalUserRole; label: string }> = [
   { value: "ADMIN", label: "Admin" },
-  { value: "GESTOR_VANTI", label: "Gestor comercial" },
+  { value: "GESTOR_VANTI", label: "Asesor comercial" },
   { value: "OFICIAL_CUMPLIMIENTO", label: "Oficial de cumplimiento" },
 ];
 
