@@ -5,6 +5,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { 
   LayoutDashboard, 
+  Gauge,
   Store,
   BadgeCheck,
   CreditCard,
@@ -12,7 +13,7 @@ import {
   Landmark,
   Menu
 } from "lucide-react";
-import { includesAllowedRole } from "@/lib/role-access";
+import { includesAllowedRole, isAdvisorRole } from "@/lib/role-access";
 import { cn } from "@/lib/utils";
 import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet";
 import { useCallback, useState } from "react";
@@ -26,8 +27,31 @@ export function BottomNav({ userRole, sidebarComponent }: BottomNavProps) {
   const pathname = usePathname();
   const router = useRouter();
   const [menuOpen, setMenuOpen] = useState(false);
-  
-  const navItems = [
+
+  const advisorNavItems = [
+    {
+      title: "Dashboard",
+      href: "/overview",
+      icon: LayoutDashboard,
+    },
+    {
+      title: "Comercios",
+      href: "/commerces",
+      icon: Store,
+    },
+    {
+      title: "Seguimiento",
+      href: "/tracking",
+      icon: Gauge,
+    },
+    {
+      title: "Ayuda",
+      href: "/help",
+      icon: BadgeCheck,
+    }
+  ];
+
+  const defaultNavItems = [
     {
       title: userRole === "ALIADO_AVANTI" ? "Campo" : "Resumen",
       href: userRole === "ALIADO_AVANTI" ? "/avanti/dashboard" : "/overview",
@@ -67,7 +91,9 @@ export function BottomNav({ userRole, sidebarComponent }: BottomNavProps) {
   ];
 
   // Filter items based on user role
-  const visibleItems = navItems.filter((item) => !userRole || includesAllowedRole(userRole, item.roles));
+  const visibleItems = isAdvisorRole(userRole)
+    ? advisorNavItems
+    : defaultNavItems.filter((item) => !userRole || includesAllowedRole(userRole, item.roles));
   // Only show max 4 items on bottom nav to prevent crowding
   const displayItems = visibleItems.slice(0, 4);
 

@@ -1,7 +1,6 @@
 import { cn } from "@/lib/utils";
 import { getRoleLabel } from "@/lib/ui-copy";
 import { getCurrentUser } from "@/app/auth-actions";
-import { getAdvisorModuleRoles } from "@/app/actions";
 import { SidebarAccountActions } from "@/components/dashboard/sidebar-account-actions";
 import { SidebarNavLink, type SidebarIconName } from "@/components/dashboard/sidebar-nav-link";
 import { isAdvisorRole } from "@/lib/role-access";
@@ -11,17 +10,53 @@ interface SidebarProps {
   isMobile?: boolean;
 }
 
+type SidebarItem = {
+  title: string;
+  href: string;
+  iconName: SidebarIconName;
+};
+
+type RestrictedSidebarItem = SidebarItem & {
+  roles: string[];
+};
+
+function isRestrictedSidebarItem(item: SidebarItem | RestrictedSidebarItem): item is RestrictedSidebarItem {
+  return "roles" in item;
+}
+
 export async function Sidebar({ isMobile }: SidebarProps = {}) {
   const user = await getCurrentUser();
-  const advisorModuleRoles = await getAdvisorModuleRoles();
   const roleLabel = getRoleLabel(user?.role);
-  
-  const sidebarItems: Array<{
-    title: string;
-    href: string;
-    iconName: SidebarIconName;
-    roles: string[];
-  }> = [
+
+  const advisorSidebarItems: SidebarItem[] = [
+    {
+      title: "Dashboard",
+      href: "/overview",
+      iconName: "LayoutDashboard",
+    },
+    {
+      title: "Comercios",
+      href: "/commerces",
+      iconName: "Store",
+    },
+    {
+      title: "Seguimiento",
+      href: "/tracking",
+      iconName: "Gauge",
+    },
+    {
+      title: "Asesor Comercial",
+      href: "/advisors",
+      iconName: "Users",
+    },
+    {
+      title: "Ayuda y Soporte",
+      href: "/help",
+      iconName: "HelpCircle",
+    },
+  ];
+
+  const defaultSidebarItems: RestrictedSidebarItem[] = [
     {
       title: user?.role === "ALIADO_AVANTI" ? "Validación en Campo" : "Dashboard",
       href: user?.role === "ALIADO_AVANTI" ? "/avanti/dashboard" : "/overview",
@@ -80,7 +115,7 @@ export async function Sidebar({ isMobile }: SidebarProps = {}) {
       title: "Asesor Comercial",
       href: "/advisors",
       iconName: "Users",
-      roles: [...advisorModuleRoles]
+      roles: ['ADMIN']
     },
     {
       title: "Ayuda y Soporte",
@@ -95,6 +130,10 @@ export async function Sidebar({ isMobile }: SidebarProps = {}) {
       roles: ['ADMIN']
     },
   ];
+
+  const sidebarItems = isAdvisorRole(user?.role)
+    ? advisorSidebarItems.filter((item) => item.href !== "/advisors" || user?.canCreateAdvisors === true)
+    : defaultSidebarItems;
 
   return (
     <div className={cn(
@@ -125,10 +164,15 @@ export async function Sidebar({ isMobile }: SidebarProps = {}) {
       </div>
       <nav className="min-h-0 flex-1 overflow-y-auto overscroll-contain space-y-1 p-4">
         {sidebarItems.map((item) => {
-          if (user && !item.roles.includes(user.role) && !(isAdvisorRole(user.role) && item.roles.some(isAdvisorRole))) {
+          if (
+            isRestrictedSidebarItem(item) &&
+            user &&
+            !item.roles.includes(user.role) &&
+            !(isAdvisorRole(user.role) && item.roles.some(isAdvisorRole))
+          ) {
             return null;
           }
-          
+
           return (
             <SidebarNavLink
               key={item.href}

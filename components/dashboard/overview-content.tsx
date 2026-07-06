@@ -100,7 +100,7 @@ export function OverviewContent({
           </Card>
         </Link>
         <Link
-          href="/sales"
+          href={isAdvisorRole(role) ? "/overview#ventas-mis-comercios" : "/sales"}
           className="block focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background rounded-xl"
         >
           <Card className="transition-colors hover:bg-muted/30 active:bg-muted/40">
@@ -132,7 +132,7 @@ export function OverviewContent({
       </div>
 
       <div className="grid gap-4 grid-cols-1 lg:grid-cols-7 w-full min-w-0">
-        <Card className="lg:col-span-4 order-2 lg:order-1 min-w-0 overflow-hidden">
+        <Card id="ventas-mis-comercios" className="lg:col-span-4 order-2 lg:order-1 min-w-0 overflow-hidden">
           <CardHeader>
             <CardTitle>
               {isAdvisorRole(role) ? "Ventas de Mis Comercios" : "Ventas Recientes"}

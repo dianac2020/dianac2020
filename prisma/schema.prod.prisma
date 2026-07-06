@@ -13,6 +13,7 @@ model User {
   name                String
   role                String   @default("ASESOR")
   password            String
+  canCreateAdvisors   Boolean  @default(false)
   codigoAsesor        String?  @unique
   cedula              String?
   direccionResidencia String?
@@ -28,6 +29,7 @@ model User {
   client   Client? @relation("ClientUser", fields: [clientId], references: [id])
   clientId String? @unique
 
+  advisorOwnedCommerces Commerce[] @relation("AdvisorOwnedCommerces")
   documents          Document[]
   tickets            Ticket[]
   reviewedCommerces  Commerce[] @relation("CommerceComplianceReviewer")
@@ -77,6 +79,7 @@ model Commerce {
   id                       String    @id @default(uuid())
   nit                      String    @unique
   commerceCode             String?
+  advisorOwnerId           String?
   businessName             String
   legalRep                 String
   businessLine             String
@@ -102,10 +105,12 @@ model Commerce {
   attachments          CommerceAttachment[]
   sales                Sale[]
   loans                Loan[]
+  advisorOwner         User?                @relation("AdvisorOwnedCommerces", fields: [advisorOwnerId], references: [id], onDelete: SetNull)
   user                 User?                @relation("CommerceUser")
   complianceReviewedBy User?                @relation("CommerceComplianceReviewer", fields: [complianceReviewedById], references: [id], onDelete: SetNull)
   activatedBy          User?                @relation("CommerceActivator", fields: [activatedById], references: [id], onDelete: SetNull)
 
+  @@index([advisorOwnerId])
   @@index([commerceCode])
 }
 

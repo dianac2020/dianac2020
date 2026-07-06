@@ -11,10 +11,10 @@ async function main() {
   await prisma.saleEvidence.deleteMany();
   await prisma.sale.deleteMany();
   await prisma.commerceAttachment.deleteMany();
+  await prisma.user.deleteMany();
   await prisma.commerce.deleteMany();
   await prisma.product.deleteMany();
   await prisma.client.deleteMany();
-  await prisma.user.deleteMany();
 
   const admin = await prisma.user.create({
     data: {
@@ -32,6 +32,9 @@ async function main() {
       name: 'Paola',
       role: 'ASESOR_COMERCIAL',
       password: defaultInternalPassword,
+      canCreateAdvisors: true,
+      codigoAsesor: 'ASE-8122BF82',
+      cedula: '1014234567',
       active: true,
     },
   });
@@ -68,6 +71,7 @@ async function main() {
 
   const managerApprovedCommerce = await prisma.commerce.create({
     data: {
+      advisorOwnerId: asesorComercial.id,
       nit: '900444555-6',
       businessName: 'Comercio Visita Aprobada Avanti S.A.S',
       legalRep: 'Diana Torres',
@@ -99,6 +103,7 @@ async function main() {
 
   const avantiRejectedCommerce = await prisma.commerce.create({
     data: {
+      advisorOwnerId: asesorComercial.id,
       nit: '900666777-8',
       businessName: 'Comercio Rechazado en Campo S.A.S',
       legalRep: 'Nicolás Duarte',
@@ -131,6 +136,7 @@ async function main() {
 
   const activatedCommerce = await prisma.commerce.create({
     data: {
+      advisorOwnerId: asesorComercial.id,
       nit: '900888999-0',
       businessName: 'Comercio Activado Histórico S.A.S',
       legalRep: 'María Camila Soto',
@@ -150,6 +156,15 @@ async function main() {
       contractUrl: '/mock-files/contrato_demo.pdf',
       activatedById: gestorFinanciero.id,
       activatedAt: new Date(),
+      user: {
+        create: {
+          email: 'comercio.prueba@appmototool.com',
+          name: 'Comercio Prueba',
+          role: 'COMERCIO',
+          password: defaultInternalPassword,
+          active: true,
+        },
+      },
       attachments: {
         create: [
           { type: 'CAMARA_COMERCIO', url: '/mock-files/camara_activado.pdf' },
@@ -167,6 +182,7 @@ async function main() {
 
   const pendingCommerceTwo = await prisma.commerce.create({
     data: {
+      advisorOwnerId: asesorComercial.id,
       nit: '900777888-9',
       businessName: 'Comercio Pendiente Dos S.A.S',
       legalRep: 'Jorge Ramírez',
@@ -189,6 +205,7 @@ async function main() {
 
   const pendingCommerce = await prisma.commerce.create({
     data: {
+      advisorOwnerId: asesorComercial.id,
       nit: '900111222-3',
       businessName: 'Comercio Pendiente S.A.S',
       legalRep: 'Laura Gómez',
@@ -211,6 +228,7 @@ async function main() {
 
   const fieldValidationCommerce = await prisma.commerce.create({
     data: {
+      advisorOwnerId: asesorComercial.id,
       nit: '900333444-5',
       businessName: 'Comercio Pendiente Visita Avanti S.A.S',
       legalRep: 'Carlos Pérez',
@@ -238,6 +256,7 @@ async function main() {
 
   const rejectedCommerce = await prisma.commerce.create({
     data: {
+      advisorOwnerId: asesorComercial.id,
       nit: '900555666-7',
       businessName: 'Comercio Rechazado S.A.S',
       legalRep: 'Ana Martínez',
@@ -307,7 +326,17 @@ async function main() {
   });
 
   console.log('Seeding finished.', {
-    users: { admin, asesorComercial, avanti, cumplimiento, gestorFinanciero },
+    users: {
+      admin,
+      asesorComercial,
+      avanti,
+      cumplimiento,
+      gestorFinanciero,
+      comercio: {
+        email: 'comercio.prueba@appmototool.com',
+        role: 'COMERCIO',
+      },
+    },
     commerces: {
       pendingCommerce,
       pendingCommerceTwo,

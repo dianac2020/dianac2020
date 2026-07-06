@@ -3,6 +3,7 @@ import { isAdvisorRole } from "@/lib/role-access";
 export const PAGE_TITLES: Record<string, string> = {
   "/overview": "Dashboard",
   "/commerces": "Comercios",
+  "/tracking": "Seguimiento",
   "/approvals": "Aprobaciones",
   "/sales": "Ventas",
   "/b2b": "Originación",

@@ -1,14 +1,14 @@
 import { getCurrentUser } from "@/app/auth-actions";
-import { getAdvisorDirectory, getAdvisorModuleRoles, getAdvisorPermissionSelections } from "@/app/actions";
-import { includesAllowedRole } from "@/lib/role-access";
+import { getAdvisorDirectory, getAdvisorPermissionSelections } from "@/app/actions";
+import { isAdvisorRole } from "@/lib/role-access";
 import { redirect } from "next/navigation";
 import { AdvisorsAdminPanel } from "@/components/advisors/advisors-admin-panel";
 
 export default async function AdvisorsPage() {
   const user = await getCurrentUser();
   if (!user) redirect("/login");
-  const advisorModuleRoles = await getAdvisorModuleRoles();
-  if (!includesAllowedRole(user.role, advisorModuleRoles)) {
+  const canAccessAdvisorModule = user.role === "ADMIN" || (isAdvisorRole(user.role) && user.canCreateAdvisors === true);
+  if (!canAccessAdvisorModule) {
     redirect("/overview");
   }
 
@@ -27,6 +27,7 @@ export default async function AdvisorsPage() {
         advisors={directoryResponse.advisors}
         loadError={directoryResponse.success ? null : directoryResponse.error}
         currentUserRole={user.role}
+        currentUserCanCreateAdvisors={user.canCreateAdvisors === true}
         permissionSelections={permissionSelections}
       />
     </div>

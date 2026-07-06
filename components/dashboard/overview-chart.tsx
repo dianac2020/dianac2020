@@ -1,5 +1,6 @@
 "use client"
 
+import { useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
 import { Pie, PieChart, Cell, ResponsiveContainer, Tooltip } from "recharts";
 
@@ -26,6 +27,11 @@ function formatPercent(value: number) {
 
 export function OverviewChart({ data }: OverviewChartProps) {
   const router = useRouter();
+  const mounted = useSyncExternalStore(
+    () => () => {},
+    () => true,
+    () => false,
+  );
   const total = data.reduce((acc, item) => acc + (Number.isFinite(item.value) ? item.value : 0), 0);
 
   const enriched = data.map((d, index) => {
@@ -47,6 +53,8 @@ export function OverviewChart({ data }: OverviewChartProps) {
   return (
     <div className="w-full">
       <div className="w-full h-[260px] sm:h-[350px] overflow-hidden">
+        {!mounted ? <div className="h-full w-full" /> : null}
+        {mounted ? (
         <ResponsiveContainer width="100%" height="100%">
           <PieChart margin={{ top: 8, right: 8, bottom: 8, left: 8 }}>
             <Pie
@@ -106,6 +114,7 @@ export function OverviewChart({ data }: OverviewChartProps) {
             />
           </PieChart>
         </ResponsiveContainer>
+        ) : null}
       </div>
 
       <div className="mt-3 flex flex-wrap justify-center gap-2">

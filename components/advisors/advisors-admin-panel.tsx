@@ -42,6 +42,7 @@ interface AdvisorsAdminPanelProps {
   advisors: AdvisorDirectoryItem[];
   loadError?: string | null;
   currentUserRole?: string | null;
+  currentUserCanCreateAdvisors?: boolean;
   permissionSelections: Awaited<ReturnType<typeof getAdvisorPermissionSelections>>;
 }
 
@@ -49,6 +50,7 @@ export function AdvisorsAdminPanel({
   advisors,
   loadError,
   currentUserRole,
+  currentUserCanCreateAdvisors,
   permissionSelections,
 }: AdvisorsAdminPanelProps) {
   const router = useRouter();
@@ -97,11 +99,11 @@ export function AdvisorsAdminPanel({
   }, [currentUserRole, permissionState]);
 
   const canManageAdvisors =
-    currentUserRole === "ADMIN" || currentUserPermissionKeys.includes(ADVISOR_DIRECTORY_ACTION_KEY);
+    currentUserRole === "ADMIN" || Boolean(currentUserCanCreateAdvisors);
 
   const canViewDocumentation =
     currentUserRole === "ADMIN" ||
-    currentUserPermissionKeys.includes(ADVISOR_DIRECTORY_ACTION_KEY) ||
+    Boolean(currentUserCanCreateAdvisors) ||
     currentUserPermissionKeys.includes(ADVISOR_GENERAL_DOCUMENTS_ACTION_KEY);
 
   const selectedRoleDefinition =
@@ -622,107 +624,109 @@ export function AdvisorsAdminPanel({
         </CardContent>
       </Card>
 
-      <Card className="overflow-hidden">
-        <CardHeader className="border-b border-border bg-[radial-gradient(circle_at_top_right,_var(--tw-gradient-stops))] from-primary/10 via-background to-background">
-          <CardTitle className="flex items-center gap-2 text-foreground">
-            <ShieldCheck className="h-5 w-5 text-primary" />
-            Delegación de Funciones Administrativas
-          </CardTitle>
-          <CardDescription>
-            Selecciona un rol y activa solo las funciones administrativas transversales que deban delegarse.
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="p-6">
-          <div className="grid gap-4 lg:grid-cols-[minmax(0,260px)_minmax(0,1fr)]">
-            <div className="space-y-2">
-              <div className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
-                Rol delegado
-              </div>
-              <Select
-                value={selectedRoleDefinition.role}
-                onValueChange={(value) => setSelectedPermissionRole(value as AdvisorPermissionRoleKey)}
-              >
-                <SelectTrigger className="w-full">
-                  <SelectValue placeholder="Seleccione un rol" />
-                </SelectTrigger>
-                <SelectContent>
-                  {ADVISOR_PERMISSION_ROLE_DEFINITIONS.map((permission) => (
-                    <SelectItem key={permission.role} value={permission.role}>
-                      {permission.roleLabel}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-
-            <div className="rounded-xl border border-border bg-muted/20 p-4">
-              <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
-                <div className="space-y-1">
-                  <div className="text-sm font-semibold text-foreground">{selectedRoleDefinition.roleLabel}</div>
-                  <p className="text-sm text-muted-foreground">{selectedRoleDefinition.roleDescription}</p>
+      {currentUserRole === "ADMIN" ? (
+        <Card className="overflow-hidden">
+          <CardHeader className="border-b border-border bg-[radial-gradient(circle_at_top_right,_var(--tw-gradient-stops))] from-primary/10 via-background to-background">
+            <CardTitle className="flex items-center gap-2 text-foreground">
+              <ShieldCheck className="h-5 w-5 text-primary" />
+              Delegación de Funciones Administrativas
+            </CardTitle>
+            <CardDescription>
+              Selecciona un rol y activa solo las funciones administrativas transversales que deban delegarse.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="p-6">
+            <div className="grid gap-4 lg:grid-cols-[minmax(0,260px)_minmax(0,1fr)]">
+              <div className="space-y-2">
+                <div className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                  Rol delegado
                 </div>
-                <Badge
-                  variant="outline"
-                  className={
-                    selectedRoleActions.length > 0
-                      ? "border-emerald-300 bg-emerald-50 text-emerald-700"
-                      : "border-slate-300 bg-slate-50 text-slate-600"
-                  }
+                <Select
+                  value={selectedRoleDefinition.role}
+                  onValueChange={(value) => setSelectedPermissionRole(value as AdvisorPermissionRoleKey)}
                 >
-                  {selectedRoleActions.length > 0 ? "Delegacion activa" : "Sin delegacion"}
-                </Badge>
+                  <SelectTrigger className="w-full">
+                    <SelectValue placeholder="Seleccione un rol" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {ADVISOR_PERMISSION_ROLE_DEFINITIONS.map((permission) => (
+                      <SelectItem key={permission.role} value={permission.role}>
+                        {permission.roleLabel}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
               </div>
 
-              <div className="mt-4 space-y-3">
-                {ADVISOR_PERMISSION_ACTION_DEFINITIONS.map((action) => {
-                  const checked = selectedRoleActions.includes(action.actionKey);
-                  return (
-                    <label
-                      key={action.actionKey}
-                      className={`flex cursor-pointer items-start gap-3 rounded-lg border p-3 transition-colors ${
-                        checked ? "border-primary/30 bg-primary/5" : "border-border bg-background"
-                      } ${!canManagePermissions || isPending ? "cursor-default opacity-70" : ""}`}
-                    >
-                      <input
-                        type="checkbox"
-                        className="mt-1 h-4 w-4 rounded border-border text-primary focus:ring-primary"
-                        checked={checked}
-                        disabled={!canManagePermissions || isPending}
-                        onChange={(event) =>
-                          handlePermissionChange(
-                            selectedRoleDefinition.role,
-                            action.actionKey,
-                            event.target.checked,
-                          )
-                        }
-                      />
-                      <div className="space-y-1">
-                        <div className="text-sm font-medium text-foreground">{action.actionLabel}</div>
-                        <p className="text-sm text-muted-foreground">{action.actionDescription}</p>
-                      </div>
-                    </label>
-                  );
-                })}
-              </div>
+              <div className="rounded-xl border border-border bg-muted/20 p-4">
+                <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
+                  <div className="space-y-1">
+                    <div className="text-sm font-semibold text-foreground">{selectedRoleDefinition.roleLabel}</div>
+                    <p className="text-sm text-muted-foreground">{selectedRoleDefinition.roleDescription}</p>
+                  </div>
+                  <Badge
+                    variant="outline"
+                    className={
+                      selectedRoleActions.length > 0
+                        ? "border-emerald-300 bg-emerald-50 text-emerald-700"
+                        : "border-slate-300 bg-slate-50 text-slate-600"
+                    }
+                  >
+                    {selectedRoleActions.length > 0 ? "Delegacion activa" : "Sin delegacion"}
+                  </Badge>
+                </div>
 
-              <div className="mt-4 flex flex-wrap items-center gap-2">
-                <Badge variant="outline" className="border-primary/30 bg-primary/5 text-primary">
-                  Admin siempre conserva el control total
-                </Badge>
-                {selectedRoleSummary.length === 0 ? (
-                  <Badge variant="outline">No hay delegaciones activas para este rol</Badge>
-                ) : (
-                  selectedRoleSummary.map((action) => (
-                    <Badge key={action.actionKey} variant="outline">
-                      {action.actionLabel}
-                    </Badge>
-                  ))
-                )}
+                <div className="mt-4 space-y-3">
+                  {ADVISOR_PERMISSION_ACTION_DEFINITIONS.map((action) => {
+                    const checked = selectedRoleActions.includes(action.actionKey);
+                    return (
+                      <label
+                        key={action.actionKey}
+                        className={`flex cursor-pointer items-start gap-3 rounded-lg border p-3 transition-colors ${
+                          checked ? "border-primary/30 bg-primary/5" : "border-border bg-background"
+                        } ${!canManagePermissions || isPending ? "cursor-default opacity-70" : ""}`}
+                      >
+                        <input
+                          type="checkbox"
+                          className="mt-1 h-4 w-4 rounded border-border text-primary focus:ring-primary"
+                          checked={checked}
+                          disabled={!canManagePermissions || isPending}
+                          onChange={(event) =>
+                            handlePermissionChange(
+                              selectedRoleDefinition.role,
+                              action.actionKey,
+                              event.target.checked,
+                            )
+                          }
+                        />
+                        <div className="space-y-1">
+                          <div className="text-sm font-medium text-foreground">{action.actionLabel}</div>
+                          <p className="text-sm text-muted-foreground">{action.actionDescription}</p>
+                        </div>
+                      </label>
+                    );
+                  })}
+                </div>
+
+                <div className="mt-4 flex flex-wrap items-center gap-2">
+                  <Badge variant="outline" className="border-primary/30 bg-primary/5 text-primary">
+                    Admin siempre conserva el control total
+                  </Badge>
+                  {selectedRoleSummary.length === 0 ? (
+                    <Badge variant="outline">No hay delegaciones activas para este rol</Badge>
+                  ) : (
+                    selectedRoleSummary.map((action) => (
+                      <Badge key={action.actionKey} variant="outline">
+                        {action.actionLabel}
+                      </Badge>
+                    ))
+                  )}
+                </div>
               </div>
             </div>
-          </div>
-        </CardContent>
-      </Card>
+          </CardContent>
+        </Card>
+      ) : null}
     </div>
   );
 }

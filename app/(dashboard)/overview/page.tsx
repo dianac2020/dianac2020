@@ -2,7 +2,6 @@ import prisma from "@/lib/prisma";
 import { getCurrentUser } from "@/app/auth-actions";
 import { RejectionReasonDialog } from "@/components/dashboard/rejection-reason-dialog";
 import { OverviewContent } from "@/components/dashboard/overview-content";
-import { AdvisorTrackingTable } from "@/components/approvals/advisor-tracking-table";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import {
@@ -14,12 +13,8 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import {
-  buildAdvisorCommerceScopePrefix,
   COMMERCE_STATUS_ACTIVE,
   getComplianceDecisionLabel,
-  getCommerceStageLabel,
-  getCommerceStatusLabel,
-  getCommerceTrackingObservation,
 } from "@/lib/commerce-flow";
 import { isAdvisorRole } from "@/lib/role-access";
 import { redirect } from "next/navigation";
@@ -206,21 +201,13 @@ export default async function OverviewPage() {
     );
   }
 
-  const advisorScopePrefix = isAdvisorRole(user.role) ? buildAdvisorCommerceScopePrefix(user.id) : null;
-
-  const commerceScopeFilter = advisorScopePrefix
+  const commerceScopeFilter = isAdvisorRole(user.role)
     ? {
-        attachments: {
-          some: {
-            url: {
-              contains: advisorScopePrefix,
-            },
-          },
-        },
+        advisorOwnerId: user.id,
       }
     : undefined;
 
-  const salesScopeFilter = advisorScopePrefix
+  const salesScopeFilter = isAdvisorRole(user.role)
     ? {
         commerce: commerceScopeFilter,
       }
@@ -278,20 +265,6 @@ export default async function OverviewPage() {
     })),
   }));
 
-  const trackedCommerces = isAdvisorRole(user.role)
-    ? await prisma.commerce.findMany({
-        where: commerceScopeFilter,
-        select: {
-          id: true,
-          nit: true,
-          businessName: true,
-          status: true,
-          onboardingStep: true,
-        },
-        orderBy: { createdAt: "desc" },
-      })
-    : [];
-
   const approvedCommerces = await prisma.commerce.count({
     where: {
       ...(commerceScopeFilter ?? {}),
@@ -335,7 +308,7 @@ export default async function OverviewPage() {
           isAdvisorRole(user?.role)
             ? {
                 label: "Comisiones",
-                href: "/sales",
+                href: "/overview#ventas-mis-comercios",
                 value: `$${commissionEstimate.toLocaleString("es-CO", {
                   maximumFractionDigits: 0,
                 })}`,
@@ -344,25 +317,6 @@ export default async function OverviewPage() {
         }
         role={user?.role ?? null}
       />
-      {isAdvisorRole(user.role) ? (
-        <Card>
-          <CardHeader>
-            <CardTitle>Seguimiento del trámite</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <AdvisorTrackingTable
-              items={trackedCommerces.map((commerce) => ({
-                id: commerce.id,
-                nit: commerce.nit,
-                businessName: commerce.businessName,
-                statusLabel: getCommerceStatusLabel(commerce.status),
-                stageLabel: getCommerceStageLabel(commerce.onboardingStep, commerce.status),
-                observation: getCommerceTrackingObservation(commerce.status, commerce.onboardingStep),
-              }))}
-            />
-          </CardContent>
-        </Card>
-      ) : null}
     </div>
   );
 }

@@ -1,5 +1,6 @@
 export const INTERNAL_USER_ROLES = [
   "ADMIN",
+  "OPERADOR",
   "ASESOR_COMERCIAL",
   "ALIADO_AVANTI",
   "OFICIAL_CUMPLIMIENTO",
@@ -16,6 +17,9 @@ export const OFFICIAL_INTERNAL_USERS = [
     role: "ASESOR_COMERCIAL",
     name: "Paola",
     email: "paola.comercial@appmototool.com",
+    canCreateAdvisors: true,
+    codigoAsesor: "ASE-8122BF82",
+    cedula: "1014234567",
   },
   {
     role: "ALIADO_AVANTI",
@@ -40,6 +44,7 @@ export type InternalUserRole = (typeof INTERNAL_USER_ROLES)[number];
 
 export const INTERNAL_USER_ROLE_OPTIONS: Array<{ value: InternalUserRole; label: string }> = [
   { value: "ADMIN", label: "Admin" },
+  { value: "OPERADOR", label: "Supervisor comercial" },
   { value: "ASESOR_COMERCIAL", label: "Asesor comercial" },
   { value: "ALIADO_AVANTI", label: "Aliado externo Avanti" },
   { value: "OFICIAL_CUMPLIMIENTO", label: "Oficial de cumplimiento" },
@@ -52,6 +57,7 @@ export type InternalUserDirectoryItem = {
   email: string;
   role: InternalUserRole;
   active: boolean;
+  canCreateAdvisors?: boolean;
 };
 
 export function isInternalUserRole(role: string): role is InternalUserRole {

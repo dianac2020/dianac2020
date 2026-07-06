@@ -85,6 +85,10 @@ async function requireUser(roles?: string[]) {
   return { ok: true as const, user };
 }
 
+function canManageAdvisorDirectory(user: { role: string; canCreateAdvisors: boolean }) {
+  return user.role === "ADMIN" || (isAdvisorRole(user.role) && user.canCreateAdvisors === true);
+}
+
 export async function submitSupportTicket(formData: FormData) {
   const auth = await requireUser();
   if (!auth.ok) {
@@ -290,6 +294,7 @@ export async function createCommerce(formData: FormData) {
   try {
     const commerce = await prisma.commerce.create({
       data: {
+        advisorOwnerId: isAdvisorRole(auth.user.role) ? auth.user.id : null,
         nit,
         businessName,
         legalRep: legalRep || "Pendiente por validar",
@@ -670,6 +675,7 @@ export async function createUser(formData: FormData) {
         email,
         password: hashedPassword,
         role,
+        canCreateAdvisors: false,
       },
     });
     revalidatePath("/users");
@@ -685,6 +691,7 @@ function mapInternalUser(user: {
   email: string;
   role: string;
   active: boolean;
+  canCreateAdvisors: boolean;
 }): InternalUserDirectoryItem {
   return {
     id: user.id,
@@ -692,6 +699,7 @@ function mapInternalUser(user: {
     email: user.email,
     role: isInternalUserRole(user.role) ? user.role : "ADMIN",
     active: user.active,
+    canCreateAdvisors: user.canCreateAdvisors,
   };
 }
 
@@ -711,15 +719,17 @@ export async function getInternalUsers() {
         email: true,
         role: true,
         active: true,
+        canCreateAdvisors: true,
       },
     });
 
     const rolePriority: Record<string, number> = {
       ADMIN: 0,
-      ASESOR_COMERCIAL: 1,
-      ALIADO_AVANTI: 2,
-      OFICIAL_CUMPLIMIENTO: 3,
-      GESTOR_FINANCIERO: 4,
+      OPERADOR: 1,
+      ASESOR_COMERCIAL: 2,
+      ALIADO_AVANTI: 3,
+      OFICIAL_CUMPLIMIENTO: 4,
+      GESTOR_FINANCIERO: 5,
     };
 
     const sorted = users
@@ -1083,9 +1093,12 @@ export async function updateAdvisorPermissionSelection(
 }
 
 export async function getAdvisorDirectory() {
-  const allowedRoles = await readAdvisorModuleRoles();
-  const auth = await requireUser(allowedRoles);
+  const auth = await requireUser();
   if (!auth.ok) return { success: false, error: auth.error, advisors: [] as AdvisorDirectoryItem[] };
+
+  if (!canManageAdvisorDirectory(auth.user)) {
+    return { success: false, error: "No autorizado", advisors: [] as AdvisorDirectoryItem[] };
+  }
 
   try {
     const advisors = await prisma.user.findMany({
@@ -1126,9 +1139,12 @@ export async function getAdvisorDirectory() {
 }
 
 export async function toggleAdvisorStatus(advisorId: string) {
-  const allowedRoles = await readAdvisorManagementRoles();
-  const auth = await requireUser(allowedRoles);
+  const auth = await requireUser();
   if (!auth.ok) return { success: false, error: auth.error };
+
+  if (!canManageAdvisorDirectory(auth.user)) {
+    return { success: false, error: "No autorizado" };
+  }
 
   try {
     const advisor = await prisma.user.findFirst({
@@ -1155,9 +1171,12 @@ export async function toggleAdvisorStatus(advisorId: string) {
 }
 
 export async function deleteAdvisor(advisorId: string) {
-  const allowedRoles = await readAdvisorManagementRoles();
-  const auth = await requireUser(allowedRoles);
+  const auth = await requireUser();
   if (!auth.ok) return { success: false, error: auth.error };
+
+  if (!canManageAdvisorDirectory(auth.user)) {
+    return { success: false, error: "No autorizado" };
+  }
 
   try {
     const advisor = await prisma.user.findFirst({
@@ -1210,9 +1229,12 @@ export async function deleteAdvisorTestRecords() {
 }
 
 export async function createAdvisor(formData: FormData) {
-  const allowedRoles = await readAdvisorManagementRoles();
-  const auth = await requireUser(allowedRoles);
+  const auth = await requireUser();
   if (!auth.ok) return { success: false, error: auth.error };
+
+  if (!canManageAdvisorDirectory(auth.user)) {
+    return { success: false, error: "No autorizado" };
+  }
 
   const advisorId = (formData.get("advisorId") as string | null)?.trim() || null;
   const cedula = (formData.get("cedula") as string | null)?.trim();

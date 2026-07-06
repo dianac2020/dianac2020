@@ -21,6 +21,8 @@ function getRoleBadgeClass(role: string) {
   switch (role) {
     case "ADMIN":
       return "bg-purple-50 text-purple-700 border-purple-200";
+    case "OPERADOR":
+      return "bg-blue-50 text-blue-800 border-blue-200";
     case "ASESOR_COMERCIAL":
       return "bg-emerald-50 text-emerald-800 border-emerald-200";
     case "ALIADO_AVANTI":

@@ -13,6 +13,9 @@ const internalUsers = [
     role: "ASESOR_COMERCIAL",
     name: "Paola",
     email: "paola.comercial@appmototool.com",
+    canCreateAdvisors: true,
+    codigoAsesor: "ASE-8122BF82",
+    cedula: "1014234567",
   },
   {
     role: "ALIADO_AVANTI",
@@ -48,6 +51,9 @@ async function upsertInternalUser(user, passwordHash) {
         name: user.name,
         role: user.role,
         active: true,
+        canCreateAdvisors: Boolean(user.canCreateAdvisors),
+        codigoAsesor: user.codigoAsesor ?? null,
+        cedula: user.cedula ?? null,
         ...(shouldResetPassword ? { password: passwordHash } : {}),
       },
     });
@@ -67,6 +73,9 @@ async function upsertInternalUser(user, passwordHash) {
         email: user.email,
         role: user.role,
         active: true,
+        canCreateAdvisors: Boolean(user.canCreateAdvisors),
+        codigoAsesor: user.codigoAsesor ?? null,
+        cedula: user.cedula ?? null,
         ...(shouldResetPassword ? { password: passwordHash } : {}),
       },
     });
@@ -80,6 +89,9 @@ async function upsertInternalUser(user, passwordHash) {
       role: user.role,
       password: passwordHash,
       active: true,
+      canCreateAdvisors: Boolean(user.canCreateAdvisors),
+      codigoAsesor: user.codigoAsesor ?? null,
+      cedula: user.cedula ?? null,
     },
   });
 
@@ -98,7 +110,11 @@ async function main() {
   let cleanup = null;
   if (enforceExclusiveInternalUsers) {
     const allowedEmails = internalUsers.map((user) => user.email);
-    const internalRoles = [...new Set([...internalUsers.map((user) => user.role), "GESTOR_VANTI"])];
+    const internalRoles = [
+      ...new Set(
+        [...internalUsers.map((user) => user.role), "GESTOR_VANTI"].filter((role) => role !== "OPERADOR"),
+      ),
+    ];
     const deleted = await prisma.user.deleteMany({
       where: {
         role: { in: internalRoles },
