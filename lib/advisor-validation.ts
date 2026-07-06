@@ -7,8 +7,16 @@ import {
 export const advisorRegistrationSchema = z.object({
   name: z.string().trim().min(1, "El nombre es obligatorio"),
   cedula: z.string().trim().min(1, "La cédula es obligatoria"),
-  actividadEconomica: z.string().trim().min(1, "La actividad económica es obligatoria"),
-  productoVender: z.string().trim().min(1, "El producto a vender es obligatorio"),
+  email: z
+    .string()
+    .trim()
+    .min(1, "El correo es obligatorio")
+    .email("El correo no tiene un formato válido"),
+  direccionResidencia: z
+    .string()
+    .trim()
+    .min(1, "La dirección de residencia es obligatoria")
+    .min(8, "La dirección de residencia es demasiado corta (mínimo 8 caracteres)"),
 });
 
 export const REQUIRED_ADVISOR_DOCUMENT_DEFINITIONS = ADVISOR_DOCUMENT_DEFINITIONS.filter(

@@ -9,6 +9,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { createAdvisor } from "@/app/actions";
 import { uploadFileToS3 } from "@/lib/upload-to-s3";
+import { advisorRegistrationSchema } from "@/lib/advisor-validation";
 
 type Result =
   | null
@@ -45,25 +46,31 @@ export function AdvisorRegistrationForm({
 
   const fieldValidation = useMemo(
     () =>
-      ({
-        cedula: cedula.trim() ? null : "La cédula es obligatoria",
-        name: nombre.trim() ? null : "El nombre es obligatorio",
-        email: correo.trim() ? null : "El correo es obligatorio",
-        emailFormat:
-          correo.trim() && (!correo.includes("@") || !correo.includes("."))
-            ? "El correo no tiene un formato válido"
-            : null,
-        direccionResidencia: direccionResidencia.trim() ? null : "La dirección de residencia es obligatoria",
-      }) as const,
+      advisorRegistrationSchema.safeParse({
+        cedula,
+        name: nombre,
+        email: correo,
+        direccionResidencia,
+      }),
     [cedula, correo, direccionResidencia, nombre],
   );
 
   const fieldErrors = useMemo(() => {
+    if (fieldValidation.success) {
+      return {
+        name: null,
+        cedula: null,
+        email: null,
+        direccionResidencia: null,
+      };
+    }
+
+    const flattened = fieldValidation.error.flatten().fieldErrors;
     return {
-      name: fieldValidation.name,
-      cedula: fieldValidation.cedula,
-      email: fieldValidation.email || fieldValidation.emailFormat,
-      direccionResidencia: fieldValidation.direccionResidencia,
+      name: flattened.name?.[0] ?? null,
+      cedula: flattened.cedula?.[0] ?? null,
+      email: flattened.email?.[0] ?? null,
+      direccionResidencia: flattened.direccionResidencia?.[0] ?? null,
     };
   }, [fieldValidation]);
 

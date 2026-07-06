@@ -47,6 +47,7 @@ import {
   isAdvisorRole,
 } from "@/lib/role-access";
 import { resolveLocalSupportTicket, saveLocalSupportTicket } from "@/lib/support-ticket-storage";
+import { advisorRegistrationSchema } from "@/lib/advisor-validation";
 
 type AdvisorPersonalDocumentKey = "ASESOR_CEDULA" | "ASESOR_HOJA_VIDA";
 
@@ -1222,13 +1223,26 @@ export async function createAdvisor(formData: FormData) {
     buildAdvisorPersonalDocumentPayload(formData, document.key),
   ).filter(Boolean) as Array<NonNullable<ReturnType<typeof buildAdvisorPersonalDocumentPayload>>>;
 
-  if (!cedula || !name || !email || !direccionResidencia) {
-    return { success: false, error: "Cédula, nombre, correo y dirección son requeridos" };
+  const fieldValidation = advisorRegistrationSchema.safeParse({
+    cedula,
+    name,
+    email,
+    direccionResidencia,
+  });
+
+  if (!fieldValidation.success) {
+    const flattened = fieldValidation.error.flatten().fieldErrors;
+    const firstError =
+      flattened.cedula?.[0] ??
+      flattened.name?.[0] ??
+      flattened.email?.[0] ??
+      flattened.direccionResidencia?.[0] ??
+      "Cédula, nombre, correo y dirección son requeridos";
+
+    return { success: false, error: firstError };
   }
 
-  if (!email.includes("@") || !email.includes(".")) {
-    return { success: false, error: "Correo electrónico inválido" };
-  }
+  const parsedFields = fieldValidation.data;
 
   try {
     if (advisorId) {
@@ -1257,10 +1271,10 @@ export async function createAdvisor(formData: FormData) {
         await tx.user.update({
           where: { id: advisorId },
           data: {
-            name,
-            email,
-            cedula,
-            direccionResidencia,
+            name: parsedFields.name,
+            email: parsedFields.email,
+            cedula: parsedFields.cedula,
+            direccionResidencia: parsedFields.direccionResidencia,
             role: "ASESOR_COMERCIAL",
           },
         });
@@ -1350,13 +1364,13 @@ export async function createAdvisor(formData: FormData) {
     const passwordHash = await hash(defaultPassword, 10);
     const user = await prisma.user.create({
       data: {
-        email,
-        name,
+        email: parsedFields.email,
+        name: parsedFields.name,
         password: passwordHash,
         role: "ASESOR_COMERCIAL",
         codigoAsesor,
-        cedula,
-        direccionResidencia,
+        cedula: parsedFields.cedula,
+        direccionResidencia: parsedFields.direccionResidencia,
         active: true,
         documents: {
           create: advisorDocuments.map((doc) => ({
