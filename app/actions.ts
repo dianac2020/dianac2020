@@ -7,48 +7,179 @@ import { getCurrentUser } from "@/app/auth-actions";
 import crypto from "node:crypto";
 import type { AdvisorDirectoryItem } from "@/lib/advisors";
 import {
-  ADVISOR_DOCUMENT_DEFINITIONS,
   ADVISOR_DIRECTORY_ACTION_KEY,
   ADVISOR_PERMISSION_ACTION_KEYS,
   ADVISOR_PERMISSION_ACTION_DEFINITIONS,
   ADVISOR_PERMISSION_ROLE_KEYS,
   ADVISOR_PERMISSION_ROLE_DEFINITIONS,
-  ADVISOR_MODULE_KEY,
   type AdvisorPermissionActionKey,
   type AdvisorPermissionRoleKey,
   type AdvisorPermissionSelection,
-  type AdvisorDocumentKey,
 } from "@/lib/advisor-module";
 import {
   INTERNAL_USER_ROLES,
-  OFFICIAL_INTERNAL_USER_EMAILS,
   isInternalUserRole,
   type InternalUserDirectoryItem,
 } from "@/lib/internal-users";
 import {
-  advisorRegistrationSchema,
-  getMissingRequiredAdvisorDocuments,
-  REQUIRED_ADVISOR_DOCUMENT_KEYS,
-} from "@/lib/advisor-validation";
-import {
   ADVISOR_RADICATION_DOCUMENTS,
   ADVISOR_OPTIONAL_RADICATION_DOCUMENTS,
+  AVANTI_STATUS_APPROVED,
+  AVANTI_STATUS_PENDING,
+  AVANTI_STATUS_REJECTED,
+  buildCommerceCode,
+  COMMERCE_INITIAL_STATUS,
+  COMMERCE_STAGE_COMPLETED,
+  COMMERCE_STAGE_FIELD_VALIDATION,
+  COMMERCE_STAGE_MANAGER_APPROVED,
+  COMMERCE_STAGE_LEGAL_VALIDATION,
+  COMMERCE_REDESCUENTO_OPTIONS,
+  COMMERCE_STATUS_ACTIVE,
+  COMMERCE_STATUS_REJECTED,
+  COMPLIANCE_DECISION_APPROVED,
+  COMPLIANCE_DECISION_REJECTED,
   LEGACY_COMMERCE_DOCUMENT_TYPES,
+  isValidCommerceRedescuento,
 } from "@/lib/commerce-flow";
+import {
+  ADVISOR_COMPATIBLE_ROLES,
+  includesAllowedRole,
+  isAdvisorRole,
+} from "@/lib/role-access";
+import { resolveLocalSupportTicket, saveLocalSupportTicket } from "@/lib/support-ticket-storage";
+
+type AdvisorPersonalDocumentKey = "ASESOR_CEDULA" | "ASESOR_HOJA_VIDA";
+
+const ADVISOR_PERSONAL_DOCUMENTS: Array<{
+  key: AdvisorPersonalDocumentKey;
+  required: boolean;
+}> = [
+  { key: "ASESOR_CEDULA", required: true },
+  { key: "ASESOR_HOJA_VIDA", required: false },
+];
+
+function buildUserDocumentUrl(document: { id: string; url: string | null; content: Uint8Array | null }) {
+  return document.content || document.url ? `/api/documents/${document.id}` : null;
+}
+
+function buildAdvisorPersonalDocumentPayload(formData: FormData, key: AdvisorPersonalDocumentKey) {
+  const uploadedUrl = (formData.get(`advisorDoc_${key}_URL`) as string | null)?.trim();
+  if (!uploadedUrl) return null;
+
+  return {
+    name: key,
+    url: uploadedUrl,
+    fileName: ((formData.get(`advisorDoc_${key}_FILE_NAME`) as string | null)?.trim() || null),
+    contentType: ((formData.get(`advisorDoc_${key}_CONTENT_TYPE`) as string | null)?.trim() || null),
+    content: null,
+  };
+}
 
 async function requireUser(roles?: string[]) {
   const user = await getCurrentUser();
   if (!user) return { ok: false as const, error: "No autenticado" };
-  if (roles && !roles.includes(user.role)) return { ok: false as const, error: "No autorizado" };
+  if (roles && !includesAllowedRole(user.role, roles)) {
+    return { ok: false as const, error: "No autorizado" };
+  }
   return { ok: true as const, user };
 }
 
-const ADVISOR_DOCUMENT_NAMES = ADVISOR_DOCUMENT_DEFINITIONS.map((document) => document.key);
+export async function submitSupportTicket(formData: FormData) {
+  const auth = await requireUser();
+  if (!auth.ok) {
+    return { success: false as const, error: auth.error };
+  }
+
+  const type = (formData.get("type") as string | null)?.trim();
+  const subject = (formData.get("subject") as string | null)?.trim();
+  const description = (formData.get("description") as string | null)?.trim();
+  const allowedTypes = ["TECNICA", "DOCUMENTACION_S3", "DATOS_COMERCIO"] as const;
+
+  if (!type || !subject || !description) {
+    return {
+      success: false as const,
+      error: "Debe seleccionar el tipo de falla y completar el asunto y la descripción",
+    };
+  }
+
+  if (!allowedTypes.includes(type as (typeof allowedTypes)[number])) {
+    return { success: false as const, error: "El tipo de falla seleccionado no es válido" };
+  }
+
+  if (subject.length < 5) {
+    return { success: false as const, error: "El asunto debe tener al menos 5 caracteres" };
+  }
+
+  if (description.length < 15) {
+    return {
+      success: false as const,
+      error: "La descripción debe explicar mejor la falla o el ajuste solicitado",
+    };
+  }
+
+  try {
+    if (process.env.NODE_ENV === "production") {
+      await prisma.ticket.create({
+        data: {
+          userId: auth.user.id,
+          type,
+          subject,
+          description,
+        },
+      });
+    } else {
+      await saveLocalSupportTicket({
+        userId: auth.user.id,
+        type,
+        subject,
+        description,
+        user: {
+          name: auth.user.name,
+          email: auth.user.email,
+          role: auth.user.role,
+        },
+      });
+    }
+    revalidatePath("/help");
+    revalidatePath("/admin/tickets");
+    return { success: true as const };
+  } catch (error) {
+    console.error("Error creando ticket de soporte", error);
+    return { success: false as const, error: "No se pudo registrar el ticket de soporte" };
+  }
+}
+
+export async function resolveTicket(ticketId: string) {
+  const auth = await requireUser(["ADMIN"]);
+  if (!auth.ok) {
+    return { success: false as const, error: auth.error };
+  }
+
+  try {
+    if (process.env.NODE_ENV === "production") {
+      await prisma.ticket.update({
+        where: { id: ticketId },
+        data: { status: "RESOLVED" },
+      });
+    } else {
+      await resolveLocalSupportTicket(ticketId);
+    }
+
+    revalidatePath("/admin/tickets");
+    revalidatePath("/help");
+    return { success: true as const };
+  } catch (error) {
+    console.error("Error resolviendo ticket", error);
+    return { success: false as const, error: "No se pudo actualizar el ticket" };
+  }
+}
 
 type CommerceAttachmentInput = {
   type: string;
   url: string;
 };
+
+const DEFAULT_COMMERCE_REDESCUENTO = COMMERCE_REDESCUENTO_OPTIONS[0]?.value ?? "0.01";
 
 function buildCommerceAttachments(formData: FormData) {
   const advisorRadicationAttachments = ADVISOR_RADICATION_DOCUMENTS.map((document) => ({
@@ -94,7 +225,7 @@ function buildCommerceAttachments(formData: FormData) {
 }
 
 export async function createCommerce(formData: FormData) {
-  const auth = await requireUser(["ADMIN", "OPERADOR", "GESTOR_VANTI"]);
+  const auth = await requireUser(["ADMIN", "OPERADOR", "ASESOR_COMERCIAL"]);
   if (!auth.ok) return { success: false, error: auth.error };
 
   const nit = (formData.get("nit") as string | null)?.trim();
@@ -102,24 +233,52 @@ export async function createCommerce(formData: FormData) {
   const legalRep = (formData.get("legalRep") as string | null)?.trim();
   const businessLine = (formData.get("businessLine") as string | null)?.trim();
   const productToSell = (formData.get("productToSell") as string | null)?.trim();
-  const redescuentoPctRaw = (formData.get("redescuentoPct") as string | null)?.trim() || "0.06";
+  const redescuentoPctRaw = (formData.get("redescuentoPct") as string | null)?.trim() || DEFAULT_COMMERCE_REDESCUENTO;
   const advisorCode = (formData.get("advisorCode") as string | null)?.trim();
 
   if (!nit || !businessName || !businessLine || !redescuentoPctRaw) {
     return { success: false, error: "Todos los campos son requeridos" };
   }
 
-  if (auth.user.role === "GESTOR_VANTI" && !advisorCode) {
+  if (isAdvisorRole(auth.user.role) && !advisorCode) {
     return { success: false, error: "El codigo de asesor es obligatorio para radicar el comercio" };
   }
 
-  if (auth.user.role === "GESTOR_VANTI" && !productToSell) {
+  if (isAdvisorRole(auth.user.role) && !productToSell) {
     return { success: false, error: "El producto a vender es obligatorio para la radicacion" };
   }
 
+  if (isAdvisorRole(auth.user.role)) {
+    const normalizedAdvisorCode = advisorCode?.trim();
+    const advisorOwner = normalizedAdvisorCode
+      ? await prisma.user.findFirst({
+          where: {
+            codigoAsesor: normalizedAdvisorCode,
+            role: { in: [...ADVISOR_COMPATIBLE_ROLES] },
+            active: true,
+          },
+          select: {
+            id: true,
+            codigoAsesor: true,
+          },
+        })
+      : null;
+
+    if (!advisorOwner) {
+      return { success: false, error: "El codigo de asesor no es válido o no se encuentra activo" };
+    }
+
+    if (auth.user.codigoAsesor && auth.user.codigoAsesor !== advisorOwner.codigoAsesor) {
+      return {
+        success: false,
+        error: "Solo puede radicar comercios con su propio codigo de asesor",
+      };
+    }
+  }
+
   const redescuentoPct = Number(redescuentoPctRaw);
-  if (!Number.isFinite(redescuentoPct) || redescuentoPct < 0 || redescuentoPct > 1) {
-    return { success: false, error: "RedescuentoPct debe estar entre 0 y 1" };
+  if (!Number.isFinite(redescuentoPct) || !isValidCommerceRedescuento(redescuentoPct)) {
+    return { success: false, error: "Seleccione un porcentaje de redescuento válido entre 1% y 10%" };
   }
 
   const attachmentsResult = buildCommerceAttachments(formData);
@@ -135,8 +294,21 @@ export async function createCommerce(formData: FormData) {
         legalRep: legalRep || "Pendiente por validar",
         businessLine: productToSell ? `${businessLine} | Producto: ${productToSell}` : businessLine,
         redescuentoPct,
-        status: "PENDING",
-        onboardingStep: "DOCS_UPLOADED",
+        status: COMMERCE_INITIAL_STATUS,
+        onboardingStep: COMMERCE_STAGE_LEGAL_VALIDATION,
+        complianceDecision: null,
+        complianceReviewedById: null,
+        complianceReviewedAt: null,
+        rejectionReason: null,
+        rejectedAt: null,
+        contractUrl: null,
+        activatedById: null,
+        activatedAt: null,
+        avantiVerifiedLocal: false,
+        avantiVerifiedRep: false,
+        avantiVerifiedExperience: false,
+        avantiNotes: null,
+        avantiStatus: AVANTI_STATUS_PENDING,
         attachments: {
           create: attachmentsResult.attachments.map((attachment) => ({
             type: attachment.type,
@@ -184,7 +356,23 @@ export async function uploadCommerceDocs(commerceId: string, formData: FormData)
       }),
       prisma.commerce.update({
         where: { id: commerceId },
-        data: { onboardingStep: "DOCS_UPLOADED", status: "PENDING" },
+        data: {
+          onboardingStep: COMMERCE_STAGE_LEGAL_VALIDATION,
+          status: COMMERCE_INITIAL_STATUS,
+          complianceDecision: null,
+          complianceReviewedById: null,
+          complianceReviewedAt: null,
+          rejectionReason: null,
+          rejectedAt: null,
+          contractUrl: null,
+          activatedById: null,
+          activatedAt: null,
+          avantiVerifiedLocal: false,
+          avantiVerifiedRep: false,
+          avantiVerifiedExperience: false,
+          avantiNotes: null,
+          avantiStatus: AVANTI_STATUS_PENDING,
+        },
       }),
     ]);
     revalidatePath("/commerces");
@@ -204,8 +392,18 @@ export async function complianceApproveCommerce(commerceId: string) {
     await prisma.commerce.update({
       where: { id: commerceId },
       data: {
-        onboardingStep: "COMPLIANCE_APPROVED",
-        status: "PENDING",
+        onboardingStep: COMMERCE_STAGE_FIELD_VALIDATION,
+        status: COMMERCE_INITIAL_STATUS,
+        complianceDecision: COMPLIANCE_DECISION_APPROVED,
+        complianceReviewedById: auth.user.id,
+        complianceReviewedAt: new Date(),
+        rejectionReason: null,
+        rejectedAt: null,
+        avantiVerifiedLocal: false,
+        avantiVerifiedRep: false,
+        avantiVerifiedExperience: false,
+        avantiNotes: null,
+        avantiStatus: AVANTI_STATUS_PENDING,
       },
     });
     revalidatePath("/approvals");
@@ -225,28 +423,45 @@ export async function managerApproveCommerce(commerceId: string) {
     await prisma.commerce.update({
       where: { id: commerceId },
       data: {
-        onboardingStep: "MANAGER_APPROVED",
-        status: "APPROVED",
+        onboardingStep: COMMERCE_STAGE_MANAGER_APPROVED,
+        status: COMMERCE_INITIAL_STATUS,
+        avantiStatus: AVANTI_STATUS_APPROVED,
       },
     });
-    revalidatePath("/approvals");
+    revalidatePath("/admin/avanti");
+    revalidatePath("/contracts");
     revalidatePath("/commerces");
     revalidatePath("/overview");
     return { success: true };
   } catch {
-    return { success: false, error: "Error al aprobar (asesor comercial)" };
+    return { success: false, error: "Error al aprobar la visita de Avanti" };
   }
 }
 
-export async function rejectCommerce(commerceId: string) {
+export async function rejectCommerce(commerceId: string, rejectionReason: string) {
   const auth = await requireUser(["ADMIN", "OFICIAL_CUMPLIMIENTO"]);
   if (!auth.ok) return { success: false, error: auth.error };
+
+  const normalizedReason = rejectionReason.trim();
+  if (normalizedReason.length < 10) {
+    return { success: false, error: "Debe registrar un motivo de rechazo claro y detallado" };
+  }
 
   try {
     await prisma.commerce.update({
       where: { id: commerceId },
       data: {
-        status: "REJECTED",
+        status: COMMERCE_STATUS_REJECTED,
+        complianceDecision: COMPLIANCE_DECISION_REJECTED,
+        complianceReviewedById: auth.user.id,
+        complianceReviewedAt: new Date(),
+        rejectionReason: normalizedReason,
+        rejectedAt: new Date(),
+        avantiVerifiedLocal: false,
+        avantiVerifiedRep: false,
+        avantiVerifiedExperience: false,
+        avantiNotes: null,
+        avantiStatus: AVANTI_STATUS_PENDING,
       },
     });
     revalidatePath("/approvals");
@@ -255,6 +470,82 @@ export async function rejectCommerce(commerceId: string) {
     return { success: true };
   } catch {
     return { success: false, error: "Error al rechazar comercio" };
+  }
+}
+
+export async function submitAvantiVisit(input: {
+  commerceId: string;
+  decision: "APPROVED" | "REJECTED";
+  verifiedLocal: boolean;
+  verifiedRep: boolean;
+  verifiedExperience: boolean;
+  notes?: string | null;
+}) {
+  const auth = await requireUser(["ALIADO_AVANTI", "ADMIN"]);
+  if (!auth.ok) return { success: false, error: auth.error };
+
+  const commerceId = input.commerceId.trim();
+  const notes = input.notes?.trim() || null;
+
+  if (!commerceId) {
+    return { success: false, error: "Debe seleccionar un comercio para registrar la visita" };
+  }
+
+  if (
+    input.decision === AVANTI_STATUS_APPROVED &&
+    (!input.verifiedLocal || !input.verifiedRep || !input.verifiedExperience)
+  ) {
+    return {
+      success: false,
+      error: "Para aprobar la visita debe validar local, representante legal y experiencia comercial",
+    };
+  }
+
+  try {
+    const result = await prisma.commerce.updateMany({
+      where: {
+        id: commerceId,
+        status: COMMERCE_INITIAL_STATUS,
+        onboardingStep: COMMERCE_STAGE_FIELD_VALIDATION,
+        avantiStatus: AVANTI_STATUS_PENDING,
+      },
+      data: {
+        avantiVerifiedLocal: input.verifiedLocal,
+        avantiVerifiedRep: input.verifiedRep,
+        avantiVerifiedExperience: input.verifiedExperience,
+        avantiNotes: notes,
+        avantiStatus: input.decision,
+        onboardingStep:
+          input.decision === AVANTI_STATUS_APPROVED
+            ? COMMERCE_STAGE_MANAGER_APPROVED
+            : COMMERCE_STAGE_FIELD_VALIDATION,
+        status:
+          input.decision === AVANTI_STATUS_APPROVED
+            ? COMMERCE_INITIAL_STATUS
+            : COMMERCE_STATUS_REJECTED,
+        rejectedAt: input.decision === AVANTI_STATUS_REJECTED ? new Date() : null,
+      },
+    });
+
+    if (result.count === 0) {
+      return {
+        success: false,
+        error: "El comercio ya no está disponible para registrar la visita o cambió de estado",
+      };
+    }
+
+    revalidatePath("/avanti/dashboard");
+    revalidatePath("/admin/avanti");
+    revalidatePath("/contracts");
+    revalidatePath("/overview");
+    revalidatePath("/commerces");
+
+    return { success: true };
+  } catch (error) {
+    return {
+      success: false,
+      error: error instanceof Error ? error.message : "No se pudo registrar la visita de Avanti",
+    };
   }
 }
 
@@ -424,8 +715,10 @@ export async function getInternalUsers() {
 
     const rolePriority: Record<string, number> = {
       ADMIN: 0,
-      GESTOR_VANTI: 1,
-      OFICIAL_CUMPLIMIENTO: 2,
+      ASESOR_COMERCIAL: 1,
+      ALIADO_AVANTI: 2,
+      OFICIAL_CUMPLIMIENTO: 3,
+      GESTOR_FINANCIERO: 4,
     };
 
     const sorted = users
@@ -555,6 +848,101 @@ async function readAdvisorPermissionSelections(): Promise<AdvisorPermissionSelec
   }
 }
 
+export async function activateCommerce(formData: FormData) {
+  const auth = await requireUser(["GESTOR_FINANCIERO", "ADMIN"]);
+  if (!auth.ok) return { success: false, error: auth.error };
+
+  const commerceId = (formData.get("commerceId") as string | null)?.trim();
+  const contractUrl = (formData.get("contractUrl") as string | null)?.trim();
+
+  if (!commerceId || !contractUrl) {
+    return { success: false, error: "Debe seleccionar el comercio y cargar el contrato firmado" };
+  }
+
+  try {
+    const result = await prisma.$transaction(async (tx) => {
+      const commerce = await tx.commerce.findUnique({
+        where: { id: commerceId },
+        select: {
+          id: true,
+          onboardingStep: true,
+          status: true,
+          commerceCode: true,
+          avantiStatus: true,
+        },
+      });
+
+      if (!commerce) {
+        throw new Error("No se encontró el comercio seleccionado");
+      }
+
+      if (commerce.status === "REJECTED") {
+        throw new Error("El comercio está rechazado y no puede activarse");
+      }
+
+      if (commerce.onboardingStep !== COMMERCE_STAGE_MANAGER_APPROVED) {
+        throw new Error("El comercio aún no está listo para la creación del contrato MF");
+      }
+
+      if (commerce.avantiStatus !== AVANTI_STATUS_APPROVED) {
+        throw new Error("La visita de Avanti debe estar aprobada antes de activar el comercio");
+      }
+
+      let nextCommerceCode = commerce.commerceCode;
+      if (!nextCommerceCode) {
+        const existingCodes = await tx.commerce.findMany({
+          where: {
+            commerceCode: {
+              startsWith: "COM-",
+            },
+          },
+          select: {
+            commerceCode: true,
+          },
+        });
+
+        const latestNumber = existingCodes.reduce((max, item) => {
+          const current = Number(item.commerceCode?.replace("COM-", "") ?? "0");
+          return Number.isFinite(current) && current > max ? current : max;
+        }, 0);
+        nextCommerceCode = buildCommerceCode(Number.isFinite(latestNumber) ? latestNumber + 1 : 1);
+      }
+
+      await tx.commerce.update({
+        where: { id: commerceId },
+        data: {
+          commerceCode: nextCommerceCode,
+          contractUrl,
+          status: COMMERCE_STATUS_ACTIVE,
+          onboardingStep: COMMERCE_STAGE_COMPLETED,
+          activatedById: auth.user.id,
+          activatedAt: new Date(),
+        },
+      });
+
+      await tx.commerceAttachment.create({
+        data: {
+          commerceId,
+          type: "CONTRATO_CORRESPONSABILIDAD_FIRMADO",
+          url: contractUrl,
+        },
+      });
+
+      return { commerceCode: nextCommerceCode };
+    });
+
+    revalidatePath("/contracts");
+    revalidatePath("/overview");
+    revalidatePath("/commerces");
+    return { success: true, commerceCode: result.commerceCode };
+  } catch (error) {
+    return {
+      success: false,
+      error: error instanceof Error ? error.message : "No se pudo activar el comercio",
+    };
+  }
+}
+
 async function readAdvisorModuleRoles() {
   const selections = await readAdvisorPermissionSelections();
   const allowedRoles = selections
@@ -573,18 +961,14 @@ async function readAdvisorManagementRoles() {
   return Array.from(new Set(["ADMIN", ...managementRoles]));
 }
 
-function buildAdvisorDocumentUrl(document: { id: string; url: string | null; content: Uint8Array | null }) {
-  return document.content || document.url ? `/api/documents/${document.id}` : null;
-}
-
 function mapAdvisorDirectoryItem(
   advisor: {
     id: string;
     codigoAsesor: string | null;
     name: string;
+    email: string;
     cedula: string | null;
-    actividadEconomica: string | null;
-    productoVender: string | null;
+    direccionResidencia: string | null;
     active: boolean;
     documents: Array<{
       id: string;
@@ -594,72 +978,21 @@ function mapAdvisorDirectoryItem(
     }>;
   },
 ): AdvisorDirectoryItem {
-  const documents = Object.fromEntries(
-    ADVISOR_DOCUMENT_NAMES.map((documentName) => {
-      const document = advisor.documents.find((entry) => entry.name === documentName);
-      return [documentName, document ? buildAdvisorDocumentUrl(document) : null];
-    }),
-  ) as Partial<Record<AdvisorDocumentKey, string | null>>;
-
-  const rutDocument = documents.RUT ?? null;
+  const documents = new Map(advisor.documents.map((doc) => [doc.name, doc]));
+  const cedulaDoc = documents.get("ASESOR_CEDULA") ?? null;
+  const hojaVidaDoc = documents.get("ASESOR_HOJA_VIDA") ?? null;
 
   return {
     id: advisor.id,
     codigoAsesor: advisor.codigoAsesor,
-    name: advisor.name,
     cedula: advisor.cedula,
-    actividadEconomica: advisor.actividadEconomica,
-    productoVender: advisor.productoVender,
+    name: advisor.name,
+    email: advisor.email,
+    direccionResidencia: advisor.direccionResidencia,
+    cedulaDocumentoUrl: cedulaDoc ? buildUserDocumentUrl(cedulaDoc) : null,
+    hojaVidaUrl: hojaVidaDoc ? buildUserDocumentUrl(hojaVidaDoc) : null,
     active: advisor.active,
-    rutUrl: rutDocument,
-    documents,
   };
-}
-
-async function buildAdvisorDocumentData(file: File) {
-  const bytes = await file.arrayBuffer();
-  return {
-    url: null,
-    fileName: file.name,
-    contentType: file.type || "application/octet-stream",
-    content: Buffer.from(bytes),
-  };
-}
-
-async function buildAdvisorDocumentPayload(formData: FormData, key: AdvisorDocumentKey) {
-  const uploadedUrl = (formData.get(`document_${key}_URL`) as string | null)?.trim();
-  if (uploadedUrl) {
-    return {
-      name: key,
-      url: uploadedUrl,
-      fileName: ((formData.get(`document_${key}_FILE_NAME`) as string | null)?.trim() || null),
-      contentType: ((formData.get(`document_${key}_CONTENT_TYPE`) as string | null)?.trim() || null),
-      content: null,
-    };
-  }
-
-  const file = formData.get(`document_${key}`) as File | null;
-  if (!file?.name) return null;
-
-  return {
-    name: key,
-    ...(await buildAdvisorDocumentData(file)),
-  };
-}
-
-function buildAdvisorDocumentAvailabilityMap(
-  selectedDocumentNames: string[],
-  existingDocumentNames: string[] = [],
-) {
-  const selectedNames = new Set(selectedDocumentNames);
-  const existingNames = new Set(existingDocumentNames);
-
-  return Object.fromEntries(
-    REQUIRED_ADVISOR_DOCUMENT_KEYS.map((documentKey) => [
-      documentKey,
-      selectedNames.has(documentKey) || existingNames.has(documentKey),
-    ]),
-  ) as Partial<Record<AdvisorDocumentKey, boolean>>;
 }
 
 export async function getAdvisorModuleRoles() {
@@ -755,11 +1088,18 @@ export async function getAdvisorDirectory() {
 
   try {
     const advisors = await prisma.user.findMany({
-      where: { role: "ASESOR" },
+      where: { role: { in: [...ADVISOR_COMPATIBLE_ROLES] } },
       orderBy: [{ createdAt: "desc" }],
-      include: {
+      select: {
+        id: true,
+        codigoAsesor: true,
+        name: true,
+        email: true,
+        cedula: true,
+        direccionResidencia: true,
+        active: true,
         documents: {
-          where: { name: { in: [...ADVISOR_DOCUMENT_NAMES] } },
+          where: { name: { in: ADVISOR_PERSONAL_DOCUMENTS.map((doc) => doc.key) } },
           orderBy: { createdAt: "desc" },
           select: {
             id: true,
@@ -791,7 +1131,7 @@ export async function toggleAdvisorStatus(advisorId: string) {
 
   try {
     const advisor = await prisma.user.findFirst({
-      where: { id: advisorId, role: "ASESOR" },
+      where: { id: advisorId, role: { in: [...ADVISOR_COMPATIBLE_ROLES] } },
       select: { id: true, active: true },
     });
 
@@ -820,7 +1160,7 @@ export async function deleteAdvisor(advisorId: string) {
 
   try {
     const advisor = await prisma.user.findFirst({
-      where: { id: advisorId, role: "ASESOR" },
+      where: { id: advisorId, role: { in: [...ADVISOR_COMPATIBLE_ROLES] } },
       select: { id: true },
     });
 
@@ -852,7 +1192,7 @@ export async function deleteAdvisorTestRecords() {
   try {
     const result = await prisma.user.deleteMany({
       where: {
-        role: "ASESOR",
+        role: { in: [...ADVISOR_COMPATIBLE_ROLES] },
         name: {
           in: ["Pruebas Diana 1", "Pruebas Diana 3", "Pruebas Diana 4"],
         },
@@ -876,87 +1216,60 @@ export async function createAdvisor(formData: FormData) {
   const advisorId = (formData.get("advisorId") as string | null)?.trim() || null;
   const cedula = (formData.get("cedula") as string | null)?.trim();
   const name = (formData.get("name") as string | null)?.trim();
-  const actividadEconomica = (formData.get("actividadEconomica") as string | null)?.trim();
-  const productoVender = (formData.get("productoVender") as string | null)?.trim();
-  const advisorDocuments = await Promise.all(
-    ADVISOR_DOCUMENT_DEFINITIONS.map(async ({ key }) => buildAdvisorDocumentPayload(formData, key)),
-  );
-  const advisorDocumentPayload = advisorDocuments.filter(Boolean) as Array<
-    NonNullable<(typeof advisorDocuments)[number]>
-  >;
+  const email = (formData.get("email") as string | null)?.trim().toLowerCase();
+  const direccionResidencia = (formData.get("direccionResidencia") as string | null)?.trim();
+  const advisorDocuments = ADVISOR_PERSONAL_DOCUMENTS.map((document) =>
+    buildAdvisorPersonalDocumentPayload(formData, document.key),
+  ).filter(Boolean) as Array<NonNullable<ReturnType<typeof buildAdvisorPersonalDocumentPayload>>>;
 
-  const fieldValidation = advisorRegistrationSchema.safeParse({
-    name,
-    cedula,
-    actividadEconomica,
-    productoVender,
-  });
-
-  if (!fieldValidation.success) {
-    const flattened = fieldValidation.error.flatten().fieldErrors;
-    const firstError =
-      flattened.name?.[0] ??
-      flattened.cedula?.[0] ??
-      flattened.actividadEconomica?.[0] ??
-      flattened.productoVender?.[0] ??
-      "Todos los campos son requeridos";
-    return { success: false, error: firstError };
+  if (!cedula || !name || !email || !direccionResidencia) {
+    return { success: false, error: "Cédula, nombre, correo y dirección son requeridos" };
   }
-  const parsedFields = fieldValidation.data;
+
+  if (!email.includes("@") || !email.includes(".")) {
+    return { success: false, error: "Correo electrónico inválido" };
+  }
 
   try {
     if (advisorId) {
       const existingAdvisor = await prisma.user.findFirst({
-        where: { id: advisorId, role: "ASESOR" },
-        include: {
-          documents: {
-            where: { name: { in: [...ADVISOR_DOCUMENT_NAMES] } },
-            orderBy: { createdAt: "desc" },
-            select: {
-              id: true,
-              name: true,
-              url: true,
-              content: true,
-            },
-          },
-        },
+        where: { id: advisorId, role: { in: [...ADVISOR_COMPATIBLE_ROLES] } },
+        select: { id: true },
       });
 
       if (!existingAdvisor) {
         return { success: false, error: "Asesor no encontrado" };
       }
 
-      const missingRequiredDocuments = getMissingRequiredAdvisorDocuments(
-        buildAdvisorDocumentAvailabilityMap(
-          advisorDocumentPayload.map((document) => document.name),
-          existingAdvisor.documents.map((document) => document.name),
-        ),
-      );
+      const existingDocs = await prisma.document.findMany({
+        where: { userId: advisorId, name: { in: ADVISOR_PERSONAL_DOCUMENTS.map((doc) => doc.key) } },
+        orderBy: { createdAt: "desc" },
+        select: { id: true, name: true },
+      });
 
-      if (missingRequiredDocuments.length > 0) {
-        return {
-          success: false,
-          error: `Debes cargar los documentos obligatorios: ${missingRequiredDocuments
-            .map((document) => document.label)
-            .join(", ")}`,
-        };
+      const hasExistingCedula = existingDocs.some((doc) => doc.name === "ASESOR_CEDULA");
+      const hasIncomingCedula = advisorDocuments.some((doc) => doc.name === "ASESOR_CEDULA");
+      if (!hasExistingCedula && !hasIncomingCedula) {
+        return { success: false, error: "Debe adjuntar la cédula del asesor" };
       }
 
       await prisma.$transaction(async (tx) => {
         await tx.user.update({
           where: { id: advisorId },
           data: {
-            name: parsedFields.name,
-            cedula: parsedFields.cedula,
-            actividadEconomica: parsedFields.actividadEconomica,
-            productoVender: parsedFields.productoVender,
+            name,
+            email,
+            cedula,
+            direccionResidencia,
+            role: "ASESOR_COMERCIAL",
           },
         });
 
-        for (const documentPayload of advisorDocumentPayload) {
+        for (const documentPayload of advisorDocuments) {
           const currentDocument = await tx.document.findFirst({
             where: { userId: advisorId, name: documentPayload.name },
             orderBy: { createdAt: "desc" },
+            select: { id: true },
           });
 
           if (currentDocument) {
@@ -978,9 +1291,16 @@ export async function createAdvisor(formData: FormData) {
 
       const updatedAdvisor = await prisma.user.findUnique({
         where: { id: advisorId },
-        include: {
+        select: {
+          id: true,
+          codigoAsesor: true,
+          name: true,
+          email: true,
+          cedula: true,
+          direccionResidencia: true,
+          active: true,
           documents: {
-            where: { name: { in: [...ADVISOR_DOCUMENT_NAMES] } },
+            where: { name: { in: ADVISOR_PERSONAL_DOCUMENTS.map((doc) => doc.key) } },
             orderBy: { createdAt: "desc" },
             select: {
               id: true,
@@ -1002,22 +1322,14 @@ export async function createAdvisor(formData: FormData) {
       return {
         success: true,
         mode: "updated" as const,
-        userId: updatedAdvisor.id,
+        userId: advisorId,
         ...mapAdvisorDirectoryItem(updatedAdvisor),
       };
     }
 
-    const missingRequiredDocuments = getMissingRequiredAdvisorDocuments(
-      buildAdvisorDocumentAvailabilityMap(advisorDocumentPayload.map((document) => document.name)),
-    );
-
-    if (missingRequiredDocuments.length > 0) {
-      return {
-        success: false,
-        error: `Debes cargar los documentos obligatorios: ${missingRequiredDocuments
-          .map((document) => document.label)
-          .join(", ")}`,
-      };
+    const hasCedulaDoc = advisorDocuments.some((doc) => doc.name === "ASESOR_CEDULA");
+    if (!hasCedulaDoc) {
+      return { success: false, error: "Debe adjuntar la cédula del asesor" };
     }
 
     let codigoAsesor = "";
@@ -1034,29 +1346,38 @@ export async function createAdvisor(formData: FormData) {
       return { success: false, error: "No se pudo generar un código de asesor único" };
     }
 
-    const email = `${codigoAsesor.toLowerCase()}@advisor.local`;
-    const passwordPlain = crypto.randomUUID();
-    const passwordHash = await hash(passwordPlain, 10);
+    const defaultPassword = process.env.INTERNAL_USERS_DEFAULT_PASSWORD || "Appmototool2026!";
+    const passwordHash = await hash(defaultPassword, 10);
     const user = await prisma.user.create({
       data: {
         email,
-        name: parsedFields.name,
+        name,
         password: passwordHash,
-        role: "ASESOR",
+        role: "ASESOR_COMERCIAL",
         codigoAsesor,
-        cedula: parsedFields.cedula,
-        actividadEconomica: parsedFields.actividadEconomica,
-        productoVender: parsedFields.productoVender,
+        cedula,
+        direccionResidencia,
         active: true,
-        documents: advisorDocumentPayload.length > 0
-          ? {
-              create: advisorDocumentPayload,
-            }
-          : undefined,
-      },
-      include: {
         documents: {
-          where: { name: { in: [...ADVISOR_DOCUMENT_NAMES] } },
+          create: advisorDocuments.map((doc) => ({
+            name: doc.name,
+            url: doc.url,
+            fileName: doc.fileName,
+            contentType: doc.contentType,
+            content: null,
+          })),
+        },
+      },
+      select: {
+        id: true,
+        codigoAsesor: true,
+        name: true,
+        email: true,
+        cedula: true,
+        direccionResidencia: true,
+        active: true,
+        documents: {
+          where: { name: { in: ADVISOR_PERSONAL_DOCUMENTS.map((doc) => doc.key) } },
           orderBy: { createdAt: "desc" },
           select: {
             id: true,
@@ -1077,7 +1398,10 @@ export async function createAdvisor(formData: FormData) {
       userId: user.id,
       ...mapAdvisorDirectoryItem(user),
     };
-  } catch {
+  } catch (error) {
+    if (typeof error === "object" && error && "code" in error && (error as { code?: string }).code === "P2002") {
+      return { success: false, error: "Ya existe un asesor con ese correo" };
+    }
     return { success: false, error: "Error al crear asesor" };
   }
 }

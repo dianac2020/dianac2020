@@ -2,8 +2,9 @@ import { cn } from "@/lib/utils";
 import { getRoleLabel } from "@/lib/ui-copy";
 import { getCurrentUser } from "@/app/auth-actions";
 import { getAdvisorModuleRoles } from "@/app/actions";
-import { LogoutButton } from "@/components/auth/logout-button";
+import { SidebarAccountActions } from "@/components/dashboard/sidebar-account-actions";
 import { SidebarNavLink, type SidebarIconName } from "@/components/dashboard/sidebar-nav-link";
+import { isAdvisorRole } from "@/lib/role-access";
 import Image from "next/image";
 
 interface SidebarProps {
@@ -22,22 +23,34 @@ export async function Sidebar({ isMobile }: SidebarProps = {}) {
     roles: string[];
   }> = [
     {
-      title: "Dashboard",
-      href: "/overview",
+      title: user?.role === "ALIADO_AVANTI" ? "Validación en Campo" : "Dashboard",
+      href: user?.role === "ALIADO_AVANTI" ? "/avanti/dashboard" : "/overview",
       iconName: "LayoutDashboard",
-      roles: ['ADMIN', 'OPERADOR', 'OFICIAL_CUMPLIMIENTO', 'GESTOR_VANTI', 'COMERCIO']
+      roles: ['ADMIN', 'OPERADOR', 'OFICIAL_CUMPLIMIENTO', 'ALIADO_AVANTI', 'COMERCIO', 'ASESOR', 'ASESOR_COMERCIAL']
     },
     {
       title: "Comercios",
       href: "/commerces",
       iconName: "Store",
-      roles: ['ADMIN', 'OPERADOR', 'OFICIAL_CUMPLIMIENTO', 'GESTOR_VANTI', 'COMERCIO']
+      roles: ['ADMIN', 'OPERADOR', 'ASESOR', 'ASESOR_COMERCIAL', 'COMERCIO']
     },
     {
-      title: user?.role === "GESTOR_VANTI" ? "Seguimiento" : "Aprobaciones",
+      title: "Aprobaciones",
       href: "/approvals",
       iconName: "BadgeCheck",
-      roles: ['ADMIN', 'OFICIAL_CUMPLIMIENTO', 'GESTOR_VANTI']
+      roles: ['ADMIN', 'OFICIAL_CUMPLIMIENTO']
+    },
+    {
+      title: "Control Avanti",
+      href: "/admin/avanti",
+      iconName: "ClipboardList",
+      roles: ['ADMIN']
+    },
+    {
+      title: "Contratos y Activación",
+      href: "/contracts",
+      iconName: "CreditCard",
+      roles: ['GESTOR_FINANCIERO']
     },
     {
       title: "Ventas",
@@ -73,7 +86,13 @@ export async function Sidebar({ isMobile }: SidebarProps = {}) {
       title: "Ayuda y Soporte",
       href: "/help",
       iconName: "HelpCircle",
-      roles: ['ADMIN', 'OPERADOR', 'OFICIAL_CUMPLIMIENTO', 'GESTOR_VANTI', 'COMERCIO', 'CLIENTE']
+      roles: ['ADMIN', 'OPERADOR', 'ASESOR', 'ASESOR_COMERCIAL', 'ALIADO_AVANTI', 'OFICIAL_CUMPLIMIENTO', 'GESTOR_FINANCIERO', 'COMERCIO', 'CLIENTE']
+    },
+    {
+      title: "Control de Tickets",
+      href: "/admin/tickets",
+      iconName: "ClipboardList",
+      roles: ['ADMIN']
     },
   ];
 
@@ -106,7 +125,9 @@ export async function Sidebar({ isMobile }: SidebarProps = {}) {
       </div>
       <nav className="min-h-0 flex-1 overflow-y-auto overscroll-contain space-y-1 p-4">
         {sidebarItems.map((item) => {
-          if (user && !item.roles.includes(user.role)) return null;
+          if (user && !item.roles.includes(user.role) && !(isAdvisorRole(user.role) && item.roles.some(isAdvisorRole))) {
+            return null;
+          }
           
           return (
             <SidebarNavLink
@@ -117,9 +138,7 @@ export async function Sidebar({ isMobile }: SidebarProps = {}) {
             />
           );
         })}
-        <div className="pt-4 mt-4 border-t border-sidebar-border">
-           <LogoutButton />
-        </div>
+        <SidebarAccountActions />
       </nav>
       <div className="shrink-0 border-t border-sidebar-border p-4 pb-[calc(env(safe-area-inset-bottom)+16px)]">
         <div className="flex items-center">

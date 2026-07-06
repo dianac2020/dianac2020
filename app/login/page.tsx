@@ -180,6 +180,12 @@ export default function LoginPage() {
                 </span>
               </div>
               <div className="flex flex-col gap-1 md:grid md:grid-cols-[160px_minmax(0,1fr)] md:items-center md:gap-3">
+                <span className="shrink-0">Aliado externo Avanti:</span>
+                <span className="break-all text-xs font-mono rounded border border-border bg-muted px-2 py-0.5 sm:text-sm md:w-auto md:max-w-sm md:justify-self-end md:break-normal md:whitespace-nowrap md:text-[13px] lg:text-sm">
+                  visitas.avanti@appmototool.com
+                </span>
+              </div>
+              <div className="flex flex-col gap-1 md:grid md:grid-cols-[160px_minmax(0,1fr)] md:items-center md:gap-3">
                 <span className="shrink-0">Oficial de cumplimiento:</span>
                 <span className="break-all text-xs font-mono rounded border border-border bg-muted px-2 py-0.5 sm:text-sm md:w-auto md:max-w-sm md:justify-self-end md:break-normal md:whitespace-nowrap md:text-[13px] lg:text-sm">
                   andrea.legal@appmototool.com

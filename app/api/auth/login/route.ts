@@ -2,6 +2,7 @@ import prisma from "@/lib/prisma";
 import { compare } from "bcryptjs";
 import crypto from "node:crypto";
 import { NextResponse } from "next/server";
+import { isAdvisorRole } from "@/lib/role-access";
 
 type JwtPayload = {
   sub: string;
@@ -30,6 +31,30 @@ function signJwt(payload: JwtPayload) {
     .update(data)
     .digest("base64url");
   return `${data}.${signature}`;
+}
+
+function getPostLoginRedirect(role: string) {
+  if (role === "CLIENTE") {
+    return "/b2c";
+  }
+
+  if (role === "OFICIAL_CUMPLIMIENTO") {
+    return "/overview";
+  }
+
+  if (role === "ALIADO_AVANTI") {
+    return "/avanti/dashboard";
+  }
+
+  if (role === "GESTOR_FINANCIERO") {
+    return "/contracts";
+  }
+
+  if (isAdvisorRole(role)) {
+    return "/overview";
+  }
+
+  return "/overview";
 }
 
 export async function POST(request: Request): Promise<NextResponse> {
@@ -73,7 +98,7 @@ export async function POST(request: Request): Promise<NextResponse> {
 
     const exp = Math.floor(Date.now() / 1000) + 60 * 60 * 24 * 7;
     const token = signJwt({ sub: user.id, exp });
-    const redirectTo = user.role === "CLIENTE" ? "/b2c" : "/overview";
+    const redirectTo = getPostLoginRedirect(user.role);
 
     if (wantsJson) {
       const res = NextResponse.json({ success: true, redirectTo });
@@ -94,7 +119,7 @@ export async function POST(request: Request): Promise<NextResponse> {
       path: "/",
     });
     return res;
-  } catch (error) {
+  } catch {
     const wantsJson = request.headers.get("x-mt-json") === "1";
     if (wantsJson) {
       return NextResponse.json(

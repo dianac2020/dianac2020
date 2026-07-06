@@ -17,9 +17,17 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import {
   ADVISOR_RADICATION_DOCUMENTS,
   ADVISOR_OPTIONAL_RADICATION_DOCUMENTS,
   buildAdvisorCommerceUploadFolder,
+  COMMERCE_REDESCUENTO_OPTIONS,
 } from "@/lib/commerce-flow";
 import { uploadFileToS3 } from "@/lib/upload-to-s3";
 
@@ -29,6 +37,7 @@ type FormState = {
   nit: string;
   businessLine: string;
   productToSell: string;
+  redescuentoPct: string;
 };
 
 const EMPTY_FORM: FormState = {
@@ -37,16 +46,22 @@ const EMPTY_FORM: FormState = {
   nit: "",
   businessLine: "",
   productToSell: "",
+  redescuentoPct: COMMERCE_REDESCUENTO_OPTIONS[0]?.value ?? "0.01",
 };
 
 export function AdvisorCommerceOnboardingDialog({
   currentUserId,
+  currentAdvisorCode,
 }: {
   currentUserId: string;
+  currentAdvisorCode?: string | null;
 }) {
   const [open, setOpen] = useState(false);
   const [loading, setLoading] = useState(false);
-  const [form, setForm] = useState<FormState>(EMPTY_FORM);
+  const [form, setForm] = useState<FormState>(() => ({
+    ...EMPTY_FORM,
+    advisorCode: currentAdvisorCode?.trim() ?? "",
+  }));
   const [files, setFiles] = useState<Record<string, File | null>>({});
 
   const missingFields = useMemo(() => {
@@ -67,7 +82,10 @@ export function AdvisorCommerceOnboardingDialog({
   const canSubmit = missingFields.length === 0 && missingDocuments.length === 0 && !loading;
 
   function resetState() {
-    setForm(EMPTY_FORM);
+    setForm({
+      ...EMPTY_FORM,
+      advisorCode: currentAdvisorCode?.trim() ?? "",
+    });
     setFiles({});
     setLoading(false);
   }
@@ -128,7 +146,7 @@ export function AdvisorCommerceOnboardingDialog({
       submission.set("businessName", form.businessName.trim());
       submission.set("legalRep", form.businessName.trim());
       submission.set("businessLine", form.businessLine.trim());
-      submission.set("redescuentoPct", "0.06");
+      submission.set("redescuentoPct", form.redescuentoPct);
       submission.set("productToSell", form.productToSell.trim());
 
       for (const upload of uploads) {
@@ -188,8 +206,18 @@ export function AdvisorCommerceOnboardingDialog({
                 value={form.advisorCode}
                 onChange={(event) => setForm((current) => ({ ...current, advisorCode: event.target.value }))}
                 placeholder="Ej. PAOLA-001"
+                readOnly={Boolean(currentAdvisorCode)}
                 required
               />
+              {currentAdvisorCode ? (
+                <p className="text-xs text-muted-foreground">
+                  Código validado para tu sesión. La radicación quedará asociada a este asesor.
+                </p>
+              ) : (
+                <p className="text-xs text-muted-foreground">
+                  Debe coincidir con un código de asesor activo registrado en el directorio comercial.
+                </p>
+              )}
             </div>
             <div className="grid gap-2">
               <Label htmlFor="nit">NIT / Cedula</Label>
@@ -230,6 +258,24 @@ export function AdvisorCommerceOnboardingDialog({
                 placeholder="Televisores, motocicletas, etc."
                 required
               />
+            </div>
+            <div className="grid gap-2 md:col-span-2">
+              <Label htmlFor="redescuentoPct">Redescuento</Label>
+              <Select
+                value={form.redescuentoPct}
+                onValueChange={(value) => setForm((current) => ({ ...current, redescuentoPct: value }))}
+              >
+                <SelectTrigger id="redescuentoPct" className="w-full">
+                  <SelectValue placeholder="Seleccione el redescuento" />
+                </SelectTrigger>
+                <SelectContent>
+                  {COMMERCE_REDESCUENTO_OPTIONS.map((option) => (
+                    <SelectItem key={option.value} value={option.value}>
+                      {option.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </div>
           </div>
 

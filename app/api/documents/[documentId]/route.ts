@@ -1,6 +1,10 @@
 import { getCurrentUser } from "@/app/auth-actions";
 import prisma from "@/lib/prisma";
 import { downloadS3ObjectFromUrl } from "@/lib/s3";
+import {
+  ADVISOR_DIRECTORY_ACTION_KEY,
+  ADVISOR_GENERAL_DOCUMENTS_ACTION_KEY,
+} from "@/lib/advisor-module";
 
 export const runtime = "nodejs";
 
@@ -9,7 +13,7 @@ function buildContentDisposition(fileName: string) {
 }
 
 export async function GET(
-  _request: Request,
+  request: Request,
   { params }: { params: Promise<{ documentId: string }> },
 ) {
   const user = await getCurrentUser();
@@ -22,6 +26,7 @@ export async function GET(
     where: { id: documentId },
     select: {
       id: true,
+      userId: true,
       url: true,
       fileName: true,
       contentType: true,
@@ -31,6 +36,21 @@ export async function GET(
 
   if (!document) {
     return new Response("Documento no encontrado", { status: 404 });
+  }
+
+  if (document.userId !== user.id && user.role !== "ADMIN") {
+    const canViewByDelegation = await prisma.moduleRoleAccess.findFirst({
+      where: {
+        role: user.role,
+        enabled: true,
+        moduleKey: { in: [ADVISOR_DIRECTORY_ACTION_KEY, ADVISOR_GENERAL_DOCUMENTS_ACTION_KEY] },
+      },
+      select: { id: true },
+    });
+
+    if (!canViewByDelegation) {
+      return new Response("No autorizado", { status: 403 });
+    }
   }
 
   if (document.content) {
@@ -46,6 +66,11 @@ export async function GET(
   }
 
   if (document.url) {
+    const url = document.url.trim();
+    if (url.startsWith("/")) {
+      return Response.redirect(new URL(url, request.url).toString(), 302);
+    }
+
     const s3Object = await downloadS3ObjectFromUrl(document.url);
     if (s3Object) {
       const fileName = document.fileName ?? "documento";
@@ -59,7 +84,11 @@ export async function GET(
       });
     }
 
-    return Response.redirect(document.url, 302);
+    try {
+      return Response.redirect(new URL(url).toString(), 302);
+    } catch {
+      return Response.redirect(new URL(url, request.url).toString(), 302);
+    }
   }
 
   return new Response("Documento no disponible", { status: 404 });

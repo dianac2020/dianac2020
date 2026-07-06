@@ -10,14 +10,24 @@ const internalUsers = [
     email: "diego.direccion@appmototool.com",
   },
   {
-    role: "GESTOR_VANTI",
+    role: "ASESOR_COMERCIAL",
     name: "Paola",
     email: "paola.comercial@appmototool.com",
+  },
+  {
+    role: "ALIADO_AVANTI",
+    name: "Visitas Avanti",
+    email: "visitas.avanti@appmototool.com",
   },
   {
     role: "OFICIAL_CUMPLIMIENTO",
     name: "Andrea",
     email: "andrea.legal@appmototool.com",
+  },
+  {
+    role: "GESTOR_FINANCIERO",
+    name: "Operaciones MF",
+    email: "operaciones.mf@appmototool.com",
   },
 ];
 
@@ -88,7 +98,7 @@ async function main() {
   let cleanup = null;
   if (enforceExclusiveInternalUsers) {
     const allowedEmails = internalUsers.map((user) => user.email);
-    const internalRoles = internalUsers.map((user) => user.role);
+    const internalRoles = [...new Set([...internalUsers.map((user) => user.role), "GESTOR_VANTI"])];
     const deleted = await prisma.user.deleteMany({
       where: {
         role: { in: internalRoles },

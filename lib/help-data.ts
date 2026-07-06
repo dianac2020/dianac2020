@@ -1,3 +1,5 @@
+import { ADVISOR_COMPATIBLE_ROLES } from "@/lib/role-access";
+
 export type HelpArticle = {
   slug: string;
   title: string;
@@ -18,7 +20,7 @@ export const helpArticles: HelpArticle[] = [
     title: "Introducción a Appmototool",
     description: "Conceptos básicos y navegación del panel principal del demo.",
     category: "General",
-    roles: ["ADMIN", "OPERADOR", "OFICIAL_CUMPLIMIENTO", "GESTOR_VANTI", "COMERCIO"],
+    roles: ["ADMIN", "OPERADOR", ...ADVISOR_COMPATIBLE_ROLES, "ALIADO_AVANTI", "OFICIAL_CUMPLIMIENTO", "GESTOR_FINANCIERO", "COMERCIO"],
     icon: "dashboard",
     modalSubtitle: "Reglas básicas de navegación y propósito comercial de la plataforma para el equipo en calle.",
     modalBlocks: [
@@ -82,7 +84,7 @@ Como admin, usted define quién puede registrar comercios, aprobar y registrar v
     title: "Onboarding de comercios",
     description: "Registro, carga de documentos y avance por etapas.",
     category: "Gestión",
-    roles: ["ADMIN", "OPERADOR", "OFICIAL_CUMPLIMIENTO", "GESTOR_VANTI"],
+    roles: ["ADMIN", "OPERADOR", ...ADVISOR_COMPATIBLE_ROLES, "ALIADO_AVANTI", "OFICIAL_CUMPLIMIENTO", "GESTOR_FINANCIERO"],
     icon: "store",
     modalSubtitle: "Proceso obligatorio de registro, captura de datos y carga de expedientes digitales en AWS S3.",
     modalBlocks: [
@@ -121,7 +123,7 @@ Registro -> Carga de 6 documentos obligatorios -> Validacion Juridica -> Visita 
     title: "Seguimiento del trámite y cumplimiento",
     description: "Qué valida Cumplimiento y cómo consulta el asesor el avance del expediente.",
     category: "Gestión",
-    roles: ["ADMIN", "OFICIAL_CUMPLIMIENTO", "GESTOR_VANTI"],
+    roles: ["ADMIN", ...ADVISOR_COMPATIBLE_ROLES, "ALIADO_AVANTI", "OFICIAL_CUMPLIMIENTO", "GESTOR_FINANCIERO"],
     icon: "badge-check",
     modalSubtitle: "Ciclo de aprobación por etapas y reglas del modelo de corresponsabilidad financiera.",
     modalBlocks: [
@@ -144,8 +146,9 @@ Registro -> Carga de 6 documentos obligatorios -> Validacion Juridica -> Visita 
     content: `
 ## Seguimiento del trámite
 
-- Oficial Cumplimiento: valida la documentacion y aprueba para pasar a asesor comercial.
+- Oficial Cumplimiento: valida la documentacion y aprueba para pasar a visita de Avanti.
 - Asesor comercial: solo radica el expediente y consulta el estado del trámite.
+- Aliado externo Avanti: realiza la validacion en campo y decide si el caso avanza a MF.
 - Si el expediente es rechazado, debe revisar observaciones y volver a subsanar documentos.
 `,
   },
@@ -154,7 +157,7 @@ Registro -> Carga de 6 documentos obligatorios -> Validacion Juridica -> Visita 
     title: "Registro de ventas con evidencia y GPS",
     description: "Cómo registrar ventas y cumplir la validación de evidencia GPS.",
     category: "General",
-    roles: ["ADMIN", "COMERCIO", "OPERADOR", "OFICIAL_CUMPLIMIENTO", "GESTOR_VANTI"],
+    roles: ["ADMIN", "COMERCIO", "OPERADOR", ...ADVISOR_COMPATIBLE_ROLES, "OFICIAL_CUMPLIMIENTO", "ALIADO_AVANTI"],
     icon: "receipt-text",
     modalSubtitle: "Reglas obligatorias para activar el proceso de alertas y proteger el flujo comercial.",
     modalBlocks: [

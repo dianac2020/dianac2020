@@ -1,7 +1,9 @@
 export const INTERNAL_USER_ROLES = [
   "ADMIN",
-  "GESTOR_VANTI",
+  "ASESOR_COMERCIAL",
+  "ALIADO_AVANTI",
   "OFICIAL_CUMPLIMIENTO",
+  "GESTOR_FINANCIERO",
 ] as const;
 
 export const OFFICIAL_INTERNAL_USERS = [
@@ -11,14 +13,24 @@ export const OFFICIAL_INTERNAL_USERS = [
     email: "diego.direccion@appmototool.com",
   },
   {
-    role: "GESTOR_VANTI",
+    role: "ASESOR_COMERCIAL",
     name: "Paola",
     email: "paola.comercial@appmototool.com",
+  },
+  {
+    role: "ALIADO_AVANTI",
+    name: "Visitas Avanti",
+    email: "visitas.avanti@appmototool.com",
   },
   {
     role: "OFICIAL_CUMPLIMIENTO",
     name: "Andrea",
     email: "andrea.legal@appmototool.com",
+  },
+  {
+    role: "GESTOR_FINANCIERO",
+    name: "Operaciones MF",
+    email: "operaciones.mf@appmototool.com",
   },
 ] as const;
 
@@ -28,8 +40,10 @@ export type InternalUserRole = (typeof INTERNAL_USER_ROLES)[number];
 
 export const INTERNAL_USER_ROLE_OPTIONS: Array<{ value: InternalUserRole; label: string }> = [
   { value: "ADMIN", label: "Admin" },
-  { value: "GESTOR_VANTI", label: "Asesor comercial" },
+  { value: "ASESOR_COMERCIAL", label: "Asesor comercial" },
+  { value: "ALIADO_AVANTI", label: "Aliado externo Avanti" },
   { value: "OFICIAL_CUMPLIMIENTO", label: "Oficial de cumplimiento" },
+  { value: "GESTOR_FINANCIERO", label: "Gestor financiero" },
 ];
 
 export type InternalUserDirectoryItem = {

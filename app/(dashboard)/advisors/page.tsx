@@ -1,5 +1,6 @@
 import { getCurrentUser } from "@/app/auth-actions";
 import { getAdvisorDirectory, getAdvisorModuleRoles, getAdvisorPermissionSelections } from "@/app/actions";
+import { includesAllowedRole } from "@/lib/role-access";
 import { redirect } from "next/navigation";
 import { AdvisorsAdminPanel } from "@/components/advisors/advisors-admin-panel";
 
@@ -7,7 +8,7 @@ export default async function AdvisorsPage() {
   const user = await getCurrentUser();
   if (!user) redirect("/login");
   const advisorModuleRoles = await getAdvisorModuleRoles();
-  if (!advisorModuleRoles.includes(user.role)) {
+  if (!includesAllowedRole(user.role, advisorModuleRoles)) {
     redirect("/overview");
   }
 
@@ -19,7 +20,7 @@ export default async function AdvisorsPage() {
       <div className="flex flex-col gap-1">
         <h2 className="text-3xl font-bold tracking-tight text-foreground">Asesor Comercial</h2>
         <p className="text-muted-foreground">
-          Registro, administracion operativa y consulta del expediente comercial del asesor.
+          Registro y administración operativa de asesores comerciales.
         </p>
       </div>
       <AdvisorsAdminPanel

@@ -1,3 +1,5 @@
+import { isAdvisorRole } from "@/lib/role-access";
+
 export const PAGE_TITLES: Record<string, string> = {
   "/overview": "Dashboard",
   "/commerces": "Comercios",
@@ -9,6 +11,9 @@ export const PAGE_TITLES: Record<string, string> = {
   "/settings": "Configuración",
   "/users": "Usuarios",
   "/advisors": "Asesor Comercial",
+  "/contracts": "Contratos y Activación",
+  "/avanti/dashboard": "Validación en Campo",
+  "/admin/avanti": "Control Avanti",
   "/help": "Ayuda y Soporte",
 };
 
@@ -30,8 +35,12 @@ export function getRoleLabel(role?: string | null) {
       return "Operador";
     case "OFICIAL_CUMPLIMIENTO":
       return "Oficial de cumplimiento";
-    case "GESTOR_VANTI":
+    case "ASESOR_COMERCIAL":
       return "Asesor comercial";
+    case "ALIADO_AVANTI":
+      return "Aliado externo Avanti";
+    case "GESTOR_FINANCIERO":
+      return "Gestor financiero";
     case "COMERCIO":
       return "Comercio";
     case "CLIENTE":
@@ -51,11 +60,12 @@ export function getDisplayUserName(name?: string | null, role?: string | null) {
     return "Admin";
   }
 
-  if (
-    role === "GESTOR_VANTI" &&
-    /^(?:gestor(?:\s+(?:vanti|comercial))?|asesor(?:\s+comercial)?)$/i.test(trimmedName)
-  ) {
+  if (isAdvisorRole(role) && /^(?:asesor(?:\s+comercial)?|paola)$/i.test(trimmedName)) {
     return "Asesor comercial";
+  }
+
+  if (role === "ALIADO_AVANTI" && /^(?:avanti|visitas?\s+avanti|gestor\s+avanti)$/i.test(trimmedName)) {
+    return "Aliado externo Avanti";
   }
 
   return trimmedName;

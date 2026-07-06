@@ -7,10 +7,12 @@ import {
   LayoutDashboard, 
   Store,
   BadgeCheck,
+  CreditCard,
   ReceiptText,
   Landmark,
   Menu
 } from "lucide-react";
+import { includesAllowedRole } from "@/lib/role-access";
 import { cn } from "@/lib/utils";
 import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet";
 import { useCallback, useState } from "react";
@@ -27,22 +29,28 @@ export function BottomNav({ userRole, sidebarComponent }: BottomNavProps) {
   
   const navItems = [
     {
-      title: "Resumen",
-      href: "/overview",
+      title: userRole === "ALIADO_AVANTI" ? "Campo" : "Resumen",
+      href: userRole === "ALIADO_AVANTI" ? "/avanti/dashboard" : "/overview",
       icon: LayoutDashboard,
-      roles: ['ADMIN', 'OPERADOR', 'OFICIAL_CUMPLIMIENTO', 'GESTOR_VANTI', 'COMERCIO']
+      roles: ['ADMIN', 'OPERADOR', 'OFICIAL_CUMPLIMIENTO', 'ALIADO_AVANTI', 'COMERCIO', 'ASESOR_COMERCIAL']
     },
     {
       title: "Comercios",
       href: "/commerces",
       icon: Store,
-      roles: ['ADMIN', 'OPERADOR', 'OFICIAL_CUMPLIMIENTO', 'GESTOR_VANTI', 'COMERCIO']
+      roles: ['ADMIN', 'OPERADOR', 'ASESOR_COMERCIAL', 'COMERCIO']
     },
     {
-      title: userRole === "GESTOR_VANTI" ? "Seguimiento" : "Aprobaciones",
+      title: "Aprobaciones",
       href: "/approvals",
       icon: BadgeCheck,
-      roles: ['ADMIN', 'OFICIAL_CUMPLIMIENTO', 'GESTOR_VANTI']
+      roles: ['ADMIN', 'OFICIAL_CUMPLIMIENTO']
+    },
+    {
+      title: "Contratos",
+      href: "/contracts",
+      icon: CreditCard,
+      roles: ['GESTOR_FINANCIERO']
     },
     {
       title: "Ventas",
@@ -59,7 +67,7 @@ export function BottomNav({ userRole, sidebarComponent }: BottomNavProps) {
   ];
 
   // Filter items based on user role
-  const visibleItems = navItems.filter(item => !userRole || item.roles.includes(userRole));
+  const visibleItems = navItems.filter((item) => !userRole || includesAllowedRole(userRole, item.roles));
   // Only show max 4 items on bottom nav to prevent crowding
   const displayItems = visibleItems.slice(0, 4);
 

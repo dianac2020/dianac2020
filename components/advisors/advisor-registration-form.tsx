@@ -3,12 +3,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import type { AdvisorDirectoryItem } from "@/lib/advisors";
-import { ADVISOR_DOCUMENT_DEFINITIONS, type AdvisorDocumentKey } from "@/lib/advisor-module";
-import {
-  advisorRegistrationSchema,
-  buildAdvisorDocumentAvailability,
-  getMissingRequiredAdvisorDocuments,
-} from "@/lib/advisor-validation";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -20,18 +14,12 @@ type Result =
   | null
   | {
       codigoAsesor: string;
-      rutUrl: string | null;
-      documents: Partial<Record<AdvisorDocumentKey, string | null>>;
     };
 
 interface AdvisorRegistrationFormProps {
   selectedAdvisor?: AdvisorDirectoryItem | null;
   onSaved?: () => void;
   onCancelEdit?: () => void;
-}
-
-function normalizeAdvisorFolderSegment(value: string) {
-  return value.trim().replace(/[^\dA-Za-z-]+/g, "_");
 }
 
 export function AdvisorRegistrationForm({
@@ -42,9 +30,10 @@ export function AdvisorRegistrationForm({
   const [loading, setLoading] = useState(false);
   const [cedula, setCedula] = useState("");
   const [nombre, setNombre] = useState("");
-  const [actividadEconomica, setActividadEconomica] = useState("");
-  const [productoVender, setProductoVender] = useState("");
-  const [documentFileNames, setDocumentFileNames] = useState<Partial<Record<AdvisorDocumentKey, string>>>({});
+  const [correo, setCorreo] = useState("");
+  const [direccionResidencia, setDireccionResidencia] = useState("");
+  const [cedulaDocumentoName, setCedulaDocumentoName] = useState("");
+  const [hojaVidaName, setHojaVidaName] = useState("");
   const [result, setResult] = useState<Result>(null);
   const [formKey, setFormKey] = useState(0);
   const [locked, setLocked] = useState(false);
@@ -52,39 +41,34 @@ export function AdvisorRegistrationForm({
   const [submitAttempted, setSubmitAttempted] = useState(false);
   const isEditing = Boolean(selectedAdvisor);
 
+  const hasExistingCedulaDocumento = Boolean(selectedAdvisor?.cedulaDocumentoUrl);
+
   const fieldValidation = useMemo(
     () =>
-      advisorRegistrationSchema.safeParse({
-        name: nombre,
-        cedula,
-        actividadEconomica,
-        productoVender,
-      }),
-    [actividadEconomica, cedula, nombre, productoVender],
+      ({
+        cedula: cedula.trim() ? null : "La cédula es obligatoria",
+        name: nombre.trim() ? null : "El nombre es obligatorio",
+        email: correo.trim() ? null : "El correo es obligatorio",
+        emailFormat:
+          correo.trim() && (!correo.includes("@") || !correo.includes("."))
+            ? "El correo no tiene un formato válido"
+            : null,
+        direccionResidencia: direccionResidencia.trim() ? null : "La dirección de residencia es obligatoria",
+      }) as const,
+    [cedula, correo, direccionResidencia, nombre],
   );
 
   const fieldErrors = useMemo(() => {
-    if (fieldValidation.success) return {};
-
-    const flattened = fieldValidation.error.flatten().fieldErrors;
     return {
-      name: flattened.name?.[0],
-      cedula: flattened.cedula?.[0],
-      actividadEconomica: flattened.actividadEconomica?.[0],
-      productoVender: flattened.productoVender?.[0],
+      name: fieldValidation.name,
+      cedula: fieldValidation.cedula,
+      email: fieldValidation.email || fieldValidation.emailFormat,
+      direccionResidencia: fieldValidation.direccionResidencia,
     };
   }, [fieldValidation]);
 
-  const documentAvailability = useMemo(
-    () => buildAdvisorDocumentAvailability(documentFileNames, selectedAdvisor?.documents),
-    [documentFileNames, selectedAdvisor?.documents],
-  );
-  const missingRequiredDocuments = useMemo(
-    () => getMissingRequiredAdvisorDocuments(documentAvailability),
-    [documentAvailability],
-  );
-
-  const canSubmit = fieldValidation.success && missingRequiredDocuments.length === 0;
+  const missingCedulaDocumento = !hasExistingCedulaDocumento && !cedulaDocumentoName;
+  const canSubmit = Object.values(fieldErrors).every((value) => !value) && !missingCedulaDocumento;
 
   const submitDisabled = loading || locked || !canSubmit;
 
@@ -93,13 +77,12 @@ export function AdvisorRegistrationForm({
 
     setCedula(selectedAdvisor.cedula ?? "");
     setNombre(selectedAdvisor.name);
-    setActividadEconomica(selectedAdvisor.actividadEconomica ?? "");
-    setProductoVender(selectedAdvisor.productoVender ?? "");
-    setDocumentFileNames({});
+    setCorreo(selectedAdvisor.email ?? "");
+    setDireccionResidencia(selectedAdvisor.direccionResidencia ?? "");
+    setCedulaDocumentoName("");
+    setHojaVidaName("");
     setResult({
       codigoAsesor: selectedAdvisor.codigoAsesor ?? "—",
-      rutUrl: selectedAdvisor.rutUrl ?? null,
-      documents: selectedAdvisor.documents ?? {},
     });
     setSubmitAttempted(false);
     setLocked(false);
@@ -113,10 +96,10 @@ export function AdvisorRegistrationForm({
     if (!canSubmit) {
       const missingMessages = [
         ...Object.values(fieldErrors).filter(Boolean),
-        ...missingRequiredDocuments.map((document) => `Falta cargar ${document.label}`),
+        missingCedulaDocumento ? "Debe adjuntar la cédula del asesor" : null,
       ];
       toast.error(
-        missingMessages[0] || "Completa todos los campos obligatorios y carga los documentos requeridos",
+        missingMessages.filter(Boolean)[0] || "Completa todos los campos obligatorios",
       );
       return;
     }
@@ -124,20 +107,25 @@ export function AdvisorRegistrationForm({
     setLoading(true);
     try {
       const formData = new FormData(e.currentTarget);
-      const folderBase = selectedAdvisor?.codigoAsesor || normalizeAdvisorFolderSegment(cedula);
+      const folderBase = selectedAdvisor?.codigoAsesor || cedula.trim();
 
-      for (const document of ADVISOR_DOCUMENT_DEFINITIONS) {
-        const file = formData.get(`document_${document.key}`) as File | null;
-        if (!file?.name) {
-          continue;
-        }
-
-        const upload = await uploadFileToS3(file, `advisors/${folderBase}/${document.key}`);
-        formData.set(`document_${document.key}_URL`, upload.url);
-        formData.set(`document_${document.key}_FILE_NAME`, upload.fileName);
-        formData.set(`document_${document.key}_CONTENT_TYPE`, upload.contentType);
-        formData.delete(`document_${document.key}`);
+      const cedulaFile = formData.get("advisorDoc_ASESOR_CEDULA") as File | null;
+      if (cedulaFile?.name) {
+        const upload = await uploadFileToS3(cedulaFile, `advisors/${folderBase}/personal/cedula`);
+        formData.set("advisorDoc_ASESOR_CEDULA_URL", upload.url);
+        formData.set("advisorDoc_ASESOR_CEDULA_FILE_NAME", upload.fileName);
+        formData.set("advisorDoc_ASESOR_CEDULA_CONTENT_TYPE", upload.contentType);
       }
+      formData.delete("advisorDoc_ASESOR_CEDULA");
+
+      const hojaVidaFile = formData.get("advisorDoc_ASESOR_HOJA_VIDA") as File | null;
+      if (hojaVidaFile?.name) {
+        const upload = await uploadFileToS3(hojaVidaFile, `advisors/${folderBase}/personal/hoja_vida`);
+        formData.set("advisorDoc_ASESOR_HOJA_VIDA_URL", upload.url);
+        formData.set("advisorDoc_ASESOR_HOJA_VIDA_FILE_NAME", upload.fileName);
+        formData.set("advisorDoc_ASESOR_HOJA_VIDA_CONTENT_TYPE", upload.contentType);
+      }
+      formData.delete("advisorDoc_ASESOR_HOJA_VIDA");
 
       const response = await createAdvisor(formData);
       if (!response.success) {
@@ -146,22 +134,15 @@ export function AdvisorRegistrationForm({
       }
       const advisorResponse = response as typeof response & {
         codigoAsesor: string | null;
-        rutUrl: string | null;
-        documents: Partial<Record<AdvisorDocumentKey, string | null>>;
         mode: "updated" | "created";
       };
 
       setResult({
         codigoAsesor: advisorResponse.codigoAsesor || "—",
-        rutUrl: advisorResponse.rutUrl ?? null,
-        documents: advisorResponse.documents ?? {},
       });
       setLocked(true);
       setLastSubmittedMode(advisorResponse.mode === "updated" ? "edit" : "create");
       toast.success(advisorResponse.mode === "updated" ? "Asesor actualizado correctamente" : "Asesor registrado correctamente");
-      if ("warning" in advisorResponse && typeof advisorResponse.warning === "string" && advisorResponse.warning) {
-        toast.warning(advisorResponse.warning);
-      }
       onSaved?.();
     } catch {
       toast.error("No se pudo registrar el asesor");
@@ -173,9 +154,10 @@ export function AdvisorRegistrationForm({
   function handleReset() {
     setCedula("");
     setNombre("");
-    setActividadEconomica("");
-    setProductoVender("");
-    setDocumentFileNames({});
+    setCorreo("");
+    setDireccionResidencia("");
+    setCedulaDocumentoName("");
+    setHojaVidaName("");
     setSubmitAttempted(false);
     setResult(null);
     setLocked(false);
@@ -214,7 +196,7 @@ export function AdvisorRegistrationForm({
                 ) : null}
               </div>
               <div className="space-y-2">
-                <Label htmlFor="nombre">Nombre</Label>
+                <Label htmlFor="nombre">Nombre Completo</Label>
                 <Input
                   id="nombre"
                   name="name"
@@ -233,87 +215,92 @@ export function AdvisorRegistrationForm({
             </div>
 
             <div className="space-y-2">
-              <Label htmlFor="actividad">Actividad Económica</Label>
+              <Label htmlFor="correo">Correo Electrónico</Label>
               <Input
-                id="actividad"
-                name="actividadEconomica"
-                value={actividadEconomica}
-                onChange={(e) => setActividadEconomica(e.target.value)}
-                placeholder="Ej. Comercio al por menor"
-                className={`h-11 ${submitAttempted && fieldErrors.actividadEconomica ? "border-destructive focus-visible:ring-destructive/20" : ""}`}
+                id="correo"
+                name="email"
+                value={correo}
+                onChange={(e) => setCorreo(e.target.value)}
+                placeholder="correo@empresa.com"
+                className={`h-11 ${submitAttempted && fieldErrors.email ? "border-destructive focus-visible:ring-destructive/20" : ""}`}
                 disabled={loading || locked}
                 required
-                aria-invalid={submitAttempted && Boolean(fieldErrors.actividadEconomica)}
+                aria-invalid={submitAttempted && Boolean(fieldErrors.email)}
               />
-              {submitAttempted && fieldErrors.actividadEconomica ? (
-                <p className="text-xs text-destructive">{fieldErrors.actividadEconomica}</p>
+              {submitAttempted && fieldErrors.email ? (
+                <p className="text-xs text-destructive">{fieldErrors.email}</p>
               ) : null}
             </div>
 
             <div className="space-y-2">
-              <Label htmlFor="producto">Producto a Vender</Label>
+              <Label htmlFor="direccionResidencia">Dirección de Residencia</Label>
               <Input
-                id="producto"
-                name="productoVender"
-                value={productoVender}
-                onChange={(e) => setProductoVender(e.target.value)}
-                placeholder="Ej. Línea blanca / Televisores"
-                className={`h-11 ${submitAttempted && fieldErrors.productoVender ? "border-destructive focus-visible:ring-destructive/20" : ""}`}
+                id="direccionResidencia"
+                name="direccionResidencia"
+                value={direccionResidencia}
+                onChange={(e) => setDireccionResidencia(e.target.value)}
+                placeholder="Dirección completa"
+                className={`h-11 ${
+                  submitAttempted && fieldErrors.direccionResidencia
+                    ? "border-destructive focus-visible:ring-destructive/20"
+                    : ""
+                }`}
                 disabled={loading || locked}
                 required
-                aria-invalid={submitAttempted && Boolean(fieldErrors.productoVender)}
+                aria-invalid={submitAttempted && Boolean(fieldErrors.direccionResidencia)}
               />
-              {submitAttempted && fieldErrors.productoVender ? (
-                <p className="text-xs text-destructive">{fieldErrors.productoVender}</p>
+              {submitAttempted && fieldErrors.direccionResidencia ? (
+                <p className="text-xs text-destructive">{fieldErrors.direccionResidencia}</p>
               ) : null}
             </div>
 
             <div className="space-y-2">
-              <Label className="text-base">Documentación Comercio</Label>
+              <Label className="text-base">Documentación del Asesor</Label>
               <div className="grid gap-4 md:grid-cols-2">
-                {ADVISOR_DOCUMENT_DEFINITIONS.map((document) => {
-                  const isOptional = "optional" in document && document.optional;
-                  const isMissingRequired = !isOptional && !documentAvailability[document.key];
-
-                  return (
-                  <div
-                    key={document.key}
-                    className={`space-y-2 rounded-lg border bg-muted/20 p-3 ${
-                      submitAttempted && isMissingRequired ? "border-destructive/60" : "border-border"
-                    }`}
-                  >
-                    <Label htmlFor={`document_${document.key}`}>
-                      {document.label}
-                      {isOptional ? " (Opcional)" : " *"}
-                    </Label>
-                    <Input
-                      id={`document_${document.key}`}
-                      name={`document_${document.key}`}
-                      type="file"
-                      accept="application/pdf,image/*"
-                      className={`h-11 ${submitAttempted && isMissingRequired ? "border-destructive focus-visible:ring-destructive/20" : ""}`}
-                      disabled={loading || locked}
-                      required={!isEditing && !isOptional}
-                      aria-invalid={submitAttempted && isMissingRequired}
-                      onChange={(e) =>
-                        setDocumentFileNames((current) => ({
-                          ...current,
-                          [document.key]: e.target.files?.[0]?.name ?? "",
-                        }))
-                      }
-                    />
-                    <div className="text-xs text-muted-foreground">
-                      {documentFileNames[document.key]
-                        ? `Archivo seleccionado: ${documentFileNames[document.key]}`
-                        : selectedAdvisor?.documents?.[document.key]
-                          ? "Ya existe un archivo cargado para este documento"
-                          : "Carga PDF o imagen del expediente comercial"}
-                    </div>
-                    {submitAttempted && isMissingRequired ? (
-                      <p className="text-xs text-destructive">Este documento es obligatorio para guardar el asesor.</p>
-                    ) : null}
+                <div
+                  className={`space-y-2 rounded-lg border bg-muted/20 p-3 ${
+                    submitAttempted && missingCedulaDocumento ? "border-destructive/60" : "border-border"
+                  }`}
+                >
+                  <Label htmlFor="advisorDoc_ASESOR_CEDULA">Adjuntar Cédula del Asesor *</Label>
+                  <Input
+                    id="advisorDoc_ASESOR_CEDULA"
+                    name="advisorDoc_ASESOR_CEDULA"
+                    type="file"
+                    accept="application/pdf,image/png,image/jpeg"
+                    className={`h-11 ${submitAttempted && missingCedulaDocumento ? "border-destructive focus-visible:ring-destructive/20" : ""}`}
+                    disabled={loading || locked}
+                    required={!hasExistingCedulaDocumento}
+                    aria-invalid={submitAttempted && missingCedulaDocumento}
+                    onChange={(e) => setCedulaDocumentoName(e.target.files?.[0]?.name ?? "")}
+                  />
+                  <div className="text-xs text-muted-foreground">
+                    {cedulaDocumentoName
+                      ? `Archivo seleccionado: ${cedulaDocumentoName}`
+                      : hasExistingCedulaDocumento
+                        ? "Ya existe una cédula cargada para este asesor"
+                        : "Carga PDF, PNG o JPG"}
                   </div>
-                )})}
+                  {submitAttempted && missingCedulaDocumento ? (
+                    <p className="text-xs text-destructive">Debe adjuntar la cédula del asesor para guardar.</p>
+                  ) : null}
+                </div>
+
+                <div className="space-y-2 rounded-lg border border-border bg-muted/20 p-3">
+                  <Label htmlFor="advisorDoc_ASESOR_HOJA_VIDA">Adjuntar Hoja de Vida / CV (Opcional)</Label>
+                  <Input
+                    id="advisorDoc_ASESOR_HOJA_VIDA"
+                    name="advisorDoc_ASESOR_HOJA_VIDA"
+                    type="file"
+                    accept="application/pdf"
+                    className="h-11"
+                    disabled={loading || locked}
+                    onChange={(e) => setHojaVidaName(e.target.files?.[0]?.name ?? "")}
+                  />
+                  <div className="text-xs text-muted-foreground">
+                    {hojaVidaName ? `Archivo seleccionado: ${hojaVidaName}` : "Carga PDF si aplica"}
+                  </div>
+                </div>
               </div>
             </div>
 
@@ -327,9 +314,7 @@ export function AdvisorRegistrationForm({
                       .map((error) => (
                         <li key={error}>{error}</li>
                       ))}
-                    {missingRequiredDocuments.map((document) => (
-                      <li key={document.key}>Falta cargar {document.label}</li>
-                    ))}
+                    {missingCedulaDocumento ? <li>Debe adjuntar la cédula del asesor</li> : null}
                   </ul>
                 </div>
               ) : null}
@@ -382,22 +367,6 @@ export function AdvisorRegistrationForm({
               <div className="rounded-lg border border-border bg-muted/20 p-4">
                 <div className="text-sm text-muted-foreground">Código de Asesor Comercial</div>
                 <div className="mt-1 font-mono text-lg text-foreground">{result.codigoAsesor}</div>
-              </div>
-              <div className="rounded-lg border border-border bg-muted/20 p-4">
-                <div className="text-sm text-muted-foreground">Documentación Comercio</div>
-                <div className="mt-3 space-y-2">
-                  {ADVISOR_DOCUMENT_DEFINITIONS.map((document) => (
-                    <div key={document.key} className="flex items-center justify-between gap-3 text-sm">
-                      <span className="text-foreground">
-                        {document.label}
-                        {"optional" in document && document.optional ? " (Opcional)" : ""}
-                      </span>
-                      <span className="text-muted-foreground">
-                        {result.documents[document.key] ? "Disponible" : "Pendiente"}
-                      </span>
-                    </div>
-                  ))}
-                </div>
               </div>
               <div className="text-sm text-muted-foreground">
                 {locked

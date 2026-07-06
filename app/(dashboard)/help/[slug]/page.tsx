@@ -5,6 +5,7 @@ import Link from "next/link";
 import { ArrowLeft, PlayCircle, FileText } from "lucide-react";
 import { notFound } from "next/navigation";
 import ReactMarkdown from "react-markdown";
+import { includesAllowedRole } from "@/lib/role-access";
 
 export default async function HelpArticlePage({ params }: { params: { slug: string } }) {
   const user = await getCurrentUser();
@@ -12,7 +13,7 @@ export default async function HelpArticlePage({ params }: { params: { slug: stri
 
   if (!article) return notFound();
 
-  if (user && !article.roles.includes(user.role)) {
+  if (user && !includesAllowedRole(user.role, article.roles)) {
     return (
       <div className="flex flex-col items-center justify-center h-[50vh] text-center p-8">
         <h1 className="text-2xl font-bold text-foreground mb-4">Acceso Restringido</h1>

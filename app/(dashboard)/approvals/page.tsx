@@ -5,67 +5,24 @@ import { Badge } from "@/components/ui/badge";
 import { getCurrentUser } from "@/app/auth-actions";
 import { redirect } from "next/navigation";
 import { ApprovalActions } from "@/components/approvals/approval-actions";
-import { AdvisorTrackingTable } from "@/components/approvals/advisor-tracking-table";
 import {
-  buildAdvisorCommerceScopePrefix,
+  COMMERCE_INITIAL_STATUS,
+  COMMERCE_STAGE_LEGAL_VALIDATION,
+  formatRedescuentoPercent,
   getCommerceStageLabel,
-  getCommerceStatusLabel,
-  getCommerceTrackingObservation,
 } from "@/lib/commerce-flow";
 
 export default async function ApprovalsPage() {
   const user = await getCurrentUser();
   if (!user) redirect("/login");
-  if (!["ADMIN", "OFICIAL_CUMPLIMIENTO", "GESTOR_VANTI"].includes(user.role)) {
+  if (!["ADMIN", "OFICIAL_CUMPLIMIENTO"].includes(user.role)) {
     redirect("/overview");
-  }
-
-  if (user.role === "GESTOR_VANTI") {
-    const advisorScopePrefix = buildAdvisorCommerceScopePrefix(user.id);
-    const commerces = await prisma.commerce.findMany({
-      where: {
-        attachments: {
-          some: {
-            url: {
-              contains: advisorScopePrefix,
-            },
-          },
-        },
-      },
-      orderBy: { updatedAt: "desc" },
-      include: {
-        attachments: true,
-      },
-    });
-
-    const trackingItems = commerces.map((commerce) => ({
-      id: commerce.id,
-      nit: commerce.nit,
-      businessName: commerce.businessName,
-      statusLabel: getCommerceStatusLabel(commerce.status),
-      stageLabel: getCommerceStageLabel(commerce.onboardingStep, commerce.status),
-      observation: getCommerceTrackingObservation(commerce.status, commerce.onboardingStep),
-    }));
-
-    return (
-      <div className="space-y-6">
-        <h2 className="text-3xl font-bold tracking-tight text-foreground">Seguimiento de Trámites</h2>
-        <Card>
-          <CardHeader>
-            <CardTitle>Mis Radicaciones en Seguimiento</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <AdvisorTrackingTable items={trackingItems} />
-          </CardContent>
-        </Card>
-      </div>
-    );
   }
 
   const commerces = await prisma.commerce.findMany({
     where: {
-      status: "PENDING",
-      onboardingStep: { in: ["DOCS_UPLOADED", "COMPLIANCE_APPROVED"] },
+      status: COMMERCE_INITIAL_STATUS,
+      onboardingStep: COMMERCE_STAGE_LEGAL_VALIDATION,
     },
     include: {
       attachments: true,
@@ -73,16 +30,40 @@ export default async function ApprovalsPage() {
     orderBy: { updatedAt: "desc" },
   });
 
+  const commercesWithAccessUrls = await Promise.all(
+    commerces.map(async (commerce) => ({
+      ...commerce,
+      attachments: await Promise.all(
+        commerce.attachments.map(async (attachment) => ({
+          ...attachment,
+          url: `/api/commerce-attachments/${attachment.id}`,
+        })),
+      ),
+    })),
+  );
+
   return (
     <div className="space-y-6">
-      <h2 className="text-3xl font-bold tracking-tight text-foreground">Aprobaciones</h2>
+      <h2 className="text-3xl font-bold tracking-tight text-foreground">
+        {user.role === "OFICIAL_CUMPLIMIENTO" ? "Validación Jurídica" : "Aprobaciones"}
+      </h2>
       <Card>
         <CardHeader>
-          <CardTitle>Pendientes</CardTitle>
+          <CardTitle>
+            {user.role === "OFICIAL_CUMPLIMIENTO"
+              ? "Comercios pendientes por concepto jurídico"
+              : "Comercios pendientes en validación jurídica"}
+          </CardTitle>
         </CardHeader>
         <CardContent>
+          {commerces.length === 0 ? (
+            <div className="rounded-xl border border-dashed border-border bg-muted/20 p-6 text-sm text-muted-foreground">
+              No hay comercios pendientes en Validación Jurídica en este momento.
+            </div>
+          ) : (
+            <>
           <div className="sm:hidden space-y-3">
-            {commerces.map((c) => (
+            {commercesWithAccessUrls.map((c) => (
               <div key={c.id} className="rounded-xl border border-border bg-background p-4 shadow-sm">
                 <div className="flex items-start justify-between gap-3">
                   <div className="min-w-0">
@@ -94,12 +75,27 @@ export default async function ApprovalsPage() {
                   </Badge>
                 </div>
                 <div className="mt-3 flex flex-wrap items-center gap-2">
-                  <Badge variant="secondary">
-                    {c.onboardingStep === "DOCS_UPLOADED" ? "Validación Cumplimiento" : "Aprobación Asesor Comercial"}
+                  <Badge variant="secondary">{getCommerceStageLabel(c.onboardingStep, c.status)}</Badge>
+                  <Badge variant="outline" className="text-muted-foreground">
+                    Redescuento: {formatRedescuentoPercent(Number(c.redescuentoPct))}
                   </Badge>
                 </div>
                 <div className="mt-3">
-                  <ApprovalActions commerceId={c.id} onboardingStep={c.onboardingStep} role={user.role} />
+                  <ApprovalActions
+                    commerceId={c.id}
+                    businessName={c.businessName}
+                    nit={c.nit}
+                    legalRep={c.legalRep}
+                    businessLine={c.businessLine}
+                    redescuentoLabel={formatRedescuentoPercent(Number(c.redescuentoPct))}
+                    attachments={c.attachments.map((attachment) => ({
+                      type: attachment.type,
+                      url: attachment.url,
+                    }))}
+                    rejectionReason={c.rejectionReason}
+                    onboardingStep={c.onboardingStep}
+                    role={user.role}
+                  />
                 </div>
               </div>
             ))}
@@ -117,24 +113,38 @@ export default async function ApprovalsPage() {
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {commerces.map((c) => (
+                {commercesWithAccessUrls.map((c) => (
                   <TableRow key={c.id}>
                     <TableCell className="font-medium">{c.businessName}</TableCell>
                     <TableCell className="font-mono text-sm">{c.nit}</TableCell>
                     <TableCell>
-                      <Badge variant="secondary">
-                        {c.onboardingStep === "DOCS_UPLOADED" ? "Validación Cumplimiento" : "Aprobación Asesor Comercial"}
-                      </Badge>
+                      <Badge variant="secondary">{getCommerceStageLabel(c.onboardingStep, c.status)}</Badge>
                     </TableCell>
                     <TableCell>{c.attachments.length}</TableCell>
                     <TableCell>
-                      <ApprovalActions commerceId={c.id} onboardingStep={c.onboardingStep} role={user.role} />
+                      <ApprovalActions
+                        commerceId={c.id}
+                        businessName={c.businessName}
+                        nit={c.nit}
+                        legalRep={c.legalRep}
+                        businessLine={c.businessLine}
+                        redescuentoLabel={formatRedescuentoPercent(Number(c.redescuentoPct))}
+                        attachments={c.attachments.map((attachment) => ({
+                          type: attachment.type,
+                          url: attachment.url,
+                        }))}
+                        rejectionReason={c.rejectionReason}
+                        onboardingStep={c.onboardingStep}
+                        role={user.role}
+                      />
                     </TableCell>
                   </TableRow>
                 ))}
               </TableBody>
             </Table>
           </div>
+            </>
+          )}
         </CardContent>
       </Card>
     </div>

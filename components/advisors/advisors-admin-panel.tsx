@@ -5,7 +5,6 @@ import { useEffect, useMemo, useState, useTransition } from "react";
 import { toast } from "sonner";
 import {
   Search,
-  Eye,
   PencilLine,
   Power,
   PowerOff,
@@ -23,7 +22,6 @@ import {
   updateAdvisorPermissionSelection,
 } from "@/app/actions";
 import {
-  ADVISOR_DOCUMENT_DEFINITIONS,
   ADVISOR_DIRECTORY_ACTION_KEY,
   ADVISOR_GENERAL_DOCUMENTS_ACTION_KEY,
   ADVISOR_PERMISSION_ACTION_DEFINITIONS,
@@ -56,7 +54,7 @@ export function AdvisorsAdminPanel({
   const router = useRouter();
   const [query, setQuery] = useState("");
   const [selectedAdvisor, setSelectedAdvisor] = useState<AdvisorDirectoryItem | null>(null);
-  const [documentAdvisor, setDocumentAdvisor] = useState<AdvisorDirectoryItem | null>(null);
+  const [documentationAdvisor, setDocumentationAdvisor] = useState<AdvisorDirectoryItem | null>(null);
   const [togglingAdvisorId, setTogglingAdvisorId] = useState<string | null>(null);
   const [deletingAdvisorId, setDeletingAdvisorId] = useState<string | null>(null);
   const [cleaningTests, setCleaningTests] = useState(false);
@@ -100,7 +98,8 @@ export function AdvisorsAdminPanel({
 
   const canManageAdvisors =
     currentUserRole === "ADMIN" || currentUserPermissionKeys.includes(ADVISOR_DIRECTORY_ACTION_KEY);
-  const canViewDocuments =
+
+  const canViewDocumentation =
     currentUserRole === "ADMIN" ||
     currentUserPermissionKeys.includes(ADVISOR_DIRECTORY_ACTION_KEY) ||
     currentUserPermissionKeys.includes(ADVISOR_GENERAL_DOCUMENTS_ACTION_KEY);
@@ -127,6 +126,7 @@ export function AdvisorsAdminPanel({
         advisor.name,
         advisor.cedula ?? "",
         advisor.codigoAsesor ?? "",
+        advisor.email ?? "",
       ]
         .join(" ")
         .toLowerCase();
@@ -149,8 +149,9 @@ export function AdvisorsAdminPanel({
     setSelectedAdvisor(null);
   }
 
-  function handleOpenDocuments(advisor: AdvisorDirectoryItem) {
-    setDocumentAdvisor(advisor);
+  function handleOpenDocumentation(advisor: AdvisorDirectoryItem) {
+    if (!canViewDocumentation) return;
+    setDocumentationAdvisor(advisor);
   }
 
   function handlePermissionChange(
@@ -288,7 +289,7 @@ export function AdvisorsAdminPanel({
         <CardHeader className="border-b border-border bg-[radial-gradient(circle_at_top_right,_var(--tw-gradient-stops))] from-primary/15 via-background to-background">
           <CardTitle className="text-foreground">Directorio de Asesor Comercial</CardTitle>
           <CardDescription>
-            Consulte, edite y administre el estado operativo y documental de los asesores registrados.
+            Consulte, edite y administre el estado operativo de los asesores registrados.
           </CardDescription>
         </CardHeader>
         <CardContent className="p-6">
@@ -308,7 +309,7 @@ export function AdvisorsAdminPanel({
                   <Input
                     value={query}
                     onChange={(e) => setQuery(e.target.value)}
-                    placeholder="Buscar por nombre, cédula o código"
+                    placeholder="Buscar por código, cédula, nombre o correo"
                     className="h-11 border-border bg-background pl-9"
                   />
                 </div>
@@ -373,47 +374,62 @@ export function AdvisorsAdminPanel({
               </Dialog>
 
               <Dialog
-                open={canViewDocuments && Boolean(documentAdvisor)}
-                onOpenChange={(open) => !open && setDocumentAdvisor(null)}
+                open={canViewDocumentation && Boolean(documentationAdvisor)}
+                onOpenChange={(open) => {
+                  if (!open) setDocumentationAdvisor(null);
+                }}
               >
                 <DialogContent className="sm:max-w-2xl">
                   <DialogHeader>
-                    <DialogTitle>Documentación Comercio</DialogTitle>
+                    <DialogTitle>Documentación del asesor</DialogTitle>
                     <DialogDescription>
-                      Expediente documental del asesor comercial {documentAdvisor?.name ?? ""}.
+                      Archivos de soporte del asesor comercial {documentationAdvisor?.name ?? ""}.
                     </DialogDescription>
                   </DialogHeader>
                   <div className="space-y-3">
-                    {ADVISOR_DOCUMENT_DEFINITIONS.map((document) => {
-                      const documentUrl = documentAdvisor?.documents?.[document.key] ?? null;
-                      return (
-                        <div
-                          key={document.key}
-                          className="flex items-center justify-between gap-3 rounded-lg border border-border bg-muted/20 px-4 py-3"
-                        >
-                          <div>
-                            <div className="font-medium text-foreground">{document.label}</div>
-                            <div className="text-sm text-muted-foreground">
-                              {documentUrl
-                                ? "Documento cargado y disponible para consulta."
-                                : "optional" in document && document.optional
-                                  ? "Documento opcional pendiente por cargar."
-                                  : "Documento pendiente por cargar."}
-                            </div>
-                          </div>
-                          {documentUrl ? (
-                            <Button asChild variant="outline" size="sm">
-                              <a href={documentUrl} target="_blank" rel="noreferrer">
-                                <Eye className="h-4 w-4" />
-                                Ver documento
-                              </a>
-                            </Button>
-                          ) : (
-                            <Badge variant="outline">Pendiente</Badge>
-                          )}
+                    <div className="flex items-center justify-between gap-3 rounded-lg border border-border bg-muted/20 px-4 py-3">
+                      <div>
+                        <div className="font-medium text-foreground">Cédula del asesor</div>
+                        <div className="text-sm text-muted-foreground">
+                          {documentationAdvisor?.cedulaDocumentoUrl
+                            ? "Documento cargado y disponible para consulta."
+                            : "Documento pendiente por cargar."}
                         </div>
-                      );
-                    })}
+                      </div>
+                      {documentationAdvisor?.cedulaDocumentoUrl ? (
+                        <Button asChild variant="outline" size="sm">
+                          <a
+                            href={documentationAdvisor.cedulaDocumentoUrl}
+                            target="_blank"
+                            rel="noreferrer"
+                          >
+                            Ver documento
+                          </a>
+                        </Button>
+                      ) : (
+                        <Badge variant="outline">Pendiente</Badge>
+                      )}
+                    </div>
+
+                    <div className="flex items-center justify-between gap-3 rounded-lg border border-border bg-muted/20 px-4 py-3">
+                      <div>
+                        <div className="font-medium text-foreground">Hoja de vida / CV</div>
+                        <div className="text-sm text-muted-foreground">
+                          {documentationAdvisor?.hojaVidaUrl
+                            ? "Documento cargado y disponible para consulta."
+                            : "Documento opcional pendiente por cargar."}
+                        </div>
+                      </div>
+                      {documentationAdvisor?.hojaVidaUrl ? (
+                        <Button asChild variant="outline" size="sm">
+                          <a href={documentationAdvisor.hojaVidaUrl} target="_blank" rel="noreferrer">
+                            Ver documento
+                          </a>
+                        </Button>
+                      ) : (
+                        <Badge variant="outline">Pendiente</Badge>
+                      )}
+                    </div>
                   </div>
                 </DialogContent>
               </Dialog>
@@ -447,21 +463,26 @@ export function AdvisorsAdminPanel({
                             Cedula: {advisor.cedula ?? "No registrada"}
                           </div>
                           <div className="text-sm text-muted-foreground">
-                            Producto: {advisor.productoVender ?? "No definido"}
+                            Correo: {advisor.email ?? "No registrado"}
                           </div>
                         </div>
                         <StatusBadge active={advisor.active} />
                       </div>
 
                       <div className="mt-4 flex flex-wrap gap-2">
-                        {canViewDocuments ? (
-                          <Button variant="outline" size="sm" onClick={() => handleOpenDocuments(advisor)}>
-                            <FolderOpen className="h-4 w-4" />
-                            Ver expediente
-                          </Button>
-                        ) : null}
                         {canManageAdvisors ? (
                           <>
+                            {canViewDocumentation ? (
+                              <Button
+                                variant="outline"
+                                size="sm"
+                                className="w-[150px] justify-center"
+                                onClick={() => handleOpenDocumentation(advisor)}
+                              >
+                                <FolderOpen className="h-4 w-4" />
+                                Ver documentación
+                              </Button>
+                            ) : null}
                             <Button
                               variant="outline"
                               size="sm"
@@ -507,14 +528,13 @@ export function AdvisorsAdminPanel({
 
               <div className="hidden lg:block">
                 <div className="w-full overflow-x-auto">
-                  <Table className="min-w-[1080px]">
+                  <Table className="min-w-[980px]">
                     <TableHeader>
                       <TableRow>
-                        <TableHead>Codigo</TableHead>
-                        <TableHead>Nombre completo</TableHead>
-                        <TableHead>Cedula</TableHead>
-                        <TableHead>Producto a vender</TableHead>
-                            <TableHead>Documentación Comercio</TableHead>
+                        <TableHead>Código</TableHead>
+                        <TableHead>Cédula</TableHead>
+                        <TableHead>Nombre</TableHead>
+                        <TableHead>Correo</TableHead>
                         <TableHead>Estado</TableHead>
                         <TableHead className="text-right">Acciones</TableHead>
                       </TableRow>
@@ -533,19 +553,9 @@ export function AdvisorsAdminPanel({
                             <TableCell className="font-mono text-xs text-muted-foreground">
                               {advisor.codigoAsesor ?? "Sin codigo"}
                             </TableCell>
-                            <TableCell className="font-medium text-foreground">{advisor.name}</TableCell>
                             <TableCell>{advisor.cedula ?? "No registrada"}</TableCell>
-                            <TableCell>{advisor.productoVender ?? "No definido"}</TableCell>
-                            <TableCell>
-                              {canViewDocuments ? (
-                                <Button variant="outline" size="sm" onClick={() => handleOpenDocuments(advisor)}>
-                                  <FolderOpen className="h-4 w-4" />
-                                  Ver expediente
-                                </Button>
-                              ) : (
-                                <Badge variant="outline">Sin visualizacion</Badge>
-                              )}
-                            </TableCell>
+                            <TableCell className="font-medium text-foreground">{advisor.name}</TableCell>
+                            <TableCell>{advisor.email ?? "No registrado"}</TableCell>
                             <TableCell>
                               <StatusBadge active={advisor.active} />
                             </TableCell>
@@ -553,6 +563,17 @@ export function AdvisorsAdminPanel({
                               <div className="flex flex-col items-end gap-2 lg:flex-row lg:justify-end">
                                 {canManageAdvisors ? (
                                   <>
+                                    {canViewDocumentation ? (
+                                      <Button
+                                        variant="outline"
+                                        size="sm"
+                                        className="w-[160px] justify-center"
+                                        onClick={() => handleOpenDocumentation(advisor)}
+                                      >
+                                        <FolderOpen className="h-4 w-4" />
+                                        Ver documentación
+                                      </Button>
+                                    ) : null}
                                     <Button variant="outline" size="sm" className="w-[110px] justify-center" onClick={() => handleEdit(advisor)}>
                                       <PencilLine className="h-4 w-4" />
                                       Editar

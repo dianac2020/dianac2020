@@ -9,9 +9,11 @@ import { getCurrentUser } from "@/app/auth-actions";
 import { redirect } from "next/navigation";
 import {
   buildAdvisorCommerceScopePrefix,
+  formatRedescuentoPercent,
   getCommerceStageLabel,
   getCommerceStatusLabel,
 } from "@/lib/commerce-flow";
+import { isAdvisorRole } from "@/lib/role-access";
 
 export default async function CommercesPage({
   searchParams,
@@ -20,15 +22,17 @@ export default async function CommercesPage({
 }) {
   const user = await getCurrentUser();
   if (!user) redirect("/login");
+  if (user.role === "OFICIAL_CUMPLIMIENTO") redirect("/overview");
+  if (user.role === "GESTOR_FINANCIERO") redirect("/contracts");
+  if (user.role === "ALIADO_AVANTI") redirect("/avanti/dashboard");
 
   const rawStatus = searchParams?.status?.toUpperCase();
   const statusFilter =
-    rawStatus === "APPROVED" || rawStatus === "PENDING" || rawStatus === "REJECTED"
-      ? (rawStatus as "APPROVED" | "PENDING" | "REJECTED")
+    rawStatus === "APPROVED" || rawStatus === "PENDING" || rawStatus === "REJECTED" || rawStatus === "ACTIVE"
+      ? (rawStatus as "APPROVED" | "PENDING" | "REJECTED" | "ACTIVE")
       : null;
 
-  const advisorScopePrefix =
-    user.role === "GESTOR_VANTI" ? buildAdvisorCommerceScopePrefix(user.id) : null;
+  const advisorScopePrefix = isAdvisorRole(user.role) ? buildAdvisorCommerceScopePrefix(user.id) : null;
   const commerceScopeFilter = advisorScopePrefix
     ? {
         attachments: {
@@ -58,11 +62,17 @@ export default async function CommercesPage({
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex items-center gap-2">
           <h2 className="text-3xl font-bold tracking-tight text-foreground">
-            {user.role === "GESTOR_VANTI" ? "Mis Comercios Radicados" : "Comercios"}
+            {isAdvisorRole(user.role) ? "Mis Comercios Radicados" : "Comercios"}
           </h2>
           {statusFilter && (
             <Badge variant="secondary">
-              {statusFilter === "APPROVED" ? "Aprobados" : statusFilter === "REJECTED" ? "Rechazados" : "Pendientes"}
+              {statusFilter === "APPROVED"
+                ? "Aprobados"
+                : statusFilter === "REJECTED"
+                  ? "Rechazados"
+                  : statusFilter === "ACTIVE"
+                    ? "Activos"
+                    : "Pendientes"}
             </Badge>
           )}
         </div>
@@ -72,7 +82,12 @@ export default async function CommercesPage({
               Ver todos
             </Link>
           )}
-          {user.role === "GESTOR_VANTI" && <AdvisorCommerceOnboardingDialog currentUserId={user.id} />}
+          {isAdvisorRole(user.role) && (
+            <AdvisorCommerceOnboardingDialog
+              currentUserId={user.id}
+              currentAdvisorCode={user.codigoAsesor ?? null}
+            />
+          )}
           {(user.role === "ADMIN" || user.role === "OPERADOR") && <CommerceOnboardingDialog />}
         </div>
       </div>
@@ -80,7 +95,7 @@ export default async function CommercesPage({
       <Card>
         <CardHeader>
           <CardTitle>
-            {user.role === "GESTOR_VANTI"
+            {isAdvisorRole(user.role)
               ? "Historial de Mis Comercios Radicados"
               : "Listado"}
           </CardTitle>
@@ -98,28 +113,28 @@ export default async function CommercesPage({
                     <Badge
                       variant="outline"
                       className={
-                        c.status === "APPROVED"
+                        c.status === "APPROVED" || c.status === "ACTIVE"
                           ? "bg-emerald-50 text-emerald-800 border-emerald-200"
                           : c.status === "REJECTED"
                             ? "bg-rose-50 text-rose-800 border-rose-200"
                             : "bg-amber-50 text-amber-900 border-amber-200"
                       }
                     >
-                      {c.status === "APPROVED" ? "Aprobado" : c.status === "REJECTED" ? "Rechazado" : "Pendiente"}
+                      {getCommerceStatusLabel(c.status)}
                     </Badge>
                   </div>
                 </div>
 
                 <div className="mt-3 flex flex-wrap gap-2">
                   <Badge variant="secondary">{getCommerceStageLabel(c.onboardingStep, c.status)}</Badge>
-                  {user.role === "GESTOR_VANTI" ? (
+                  {isAdvisorRole(user.role) ? (
                     <Badge variant="outline" className="text-muted-foreground">
                       Etapa actual del flujo
                     </Badge>
                   ) : (
                     <>
                       <Badge variant="outline" className="text-muted-foreground">
-                        Redescuento: {Number(c.redescuentoPct) * 100}%
+                        Redescuento: {formatRedescuentoPercent(Number(c.redescuentoPct))}
                       </Badge>
                       <Badge variant="outline" className="text-muted-foreground">
                         Docs: {c.attachments.length}
@@ -139,8 +154,8 @@ export default async function CommercesPage({
                   <TableHead>Comercio</TableHead>
                   <TableHead>Estado</TableHead>
                   <TableHead>Etapa</TableHead>
-                  {user.role !== "GESTOR_VANTI" && <TableHead>Redescuento</TableHead>}
-                  {user.role !== "GESTOR_VANTI" && <TableHead>Docs</TableHead>}
+                  {!isAdvisorRole(user.role) && <TableHead>Redescuento</TableHead>}
+                  {!isAdvisorRole(user.role) && <TableHead>Docs</TableHead>}
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -152,7 +167,7 @@ export default async function CommercesPage({
                       <Badge
                         variant="outline"
                         className={
-                          c.status === "APPROVED"
+                          c.status === "APPROVED" || c.status === "ACTIVE"
                             ? "bg-emerald-50 text-emerald-800 border-emerald-200"
                             : c.status === "REJECTED"
                               ? "bg-rose-50 text-rose-800 border-rose-200"
@@ -165,8 +180,10 @@ export default async function CommercesPage({
                     <TableCell>
                       <Badge variant="secondary">{getCommerceStageLabel(c.onboardingStep, c.status)}</Badge>
                     </TableCell>
-                    {user.role !== "GESTOR_VANTI" && <TableCell>{Number(c.redescuentoPct) * 100}%</TableCell>}
-                    {user.role !== "GESTOR_VANTI" && <TableCell>{c.attachments.length}</TableCell>}
+                    {!isAdvisorRole(user.role) && (
+                      <TableCell>{formatRedescuentoPercent(Number(c.redescuentoPct))}</TableCell>
+                    )}
+                    {!isAdvisorRole(user.role) && <TableCell>{c.attachments.length}</TableCell>}
                   </TableRow>
                 ))}
               </TableBody>

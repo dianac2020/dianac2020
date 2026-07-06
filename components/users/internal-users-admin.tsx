@@ -21,10 +21,14 @@ function getRoleBadgeClass(role: string) {
   switch (role) {
     case "ADMIN":
       return "bg-purple-50 text-purple-700 border-purple-200";
-    case "GESTOR_VANTI":
+    case "ASESOR_COMERCIAL":
       return "bg-emerald-50 text-emerald-800 border-emerald-200";
+    case "ALIADO_AVANTI":
+      return "bg-cyan-50 text-cyan-800 border-cyan-200";
     case "OFICIAL_CUMPLIMIENTO":
       return "bg-amber-50 text-amber-800 border-amber-200";
+    case "GESTOR_FINANCIERO":
+      return "bg-sky-50 text-sky-800 border-sky-200";
     default:
       return "bg-slate-50 text-slate-700 border-slate-200";
   }

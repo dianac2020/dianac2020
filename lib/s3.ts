@@ -117,12 +117,35 @@ export async function createS3PresignedUpload({
 export function getS3ObjectKeyFromUrl(url: string) {
   try {
     const parsed = new URL(url);
-    const { publicBaseUrl } = getS3Config();
-    if (!parsed.href.startsWith(`${publicBaseUrl}/`)) {
-      return null;
+    const { publicBaseUrl, bucket, region } = getS3Config();
+    const normalizedPath = decodeURIComponent(parsed.pathname.replace(/^\/+/, ""));
+
+    if (parsed.href.startsWith(`${publicBaseUrl}/`)) {
+      return normalizedPath;
     }
 
-    return decodeURIComponent(parsed.pathname.replace(/^\/+/, ""));
+    const virtualHostedStyleHosts = new Set([
+      `${bucket}.s3.${region}.amazonaws.com`,
+      `${bucket}.s3.amazonaws.com`,
+    ]);
+
+    if (virtualHostedStyleHosts.has(parsed.hostname)) {
+      return normalizedPath;
+    }
+
+    const pathStyleHosts = new Set([
+      `s3.${region}.amazonaws.com`,
+      "s3.amazonaws.com",
+    ]);
+
+    if (pathStyleHosts.has(parsed.hostname)) {
+      const [bucketName, ...keySegments] = normalizedPath.split("/");
+      if (bucketName === bucket && keySegments.length > 0) {
+        return keySegments.join("/");
+      }
+    }
+
+    return null;
   } catch {
     return null;
   }
@@ -153,5 +176,24 @@ export async function downloadS3ObjectFromUrl(url: string) {
     bytes,
     contentType: response.ContentType ?? "application/octet-stream",
   };
+}
+
+export async function createS3PresignedDownloadFromUrl(url: string, expiresIn = 900) {
+  const key = getS3ObjectKeyFromUrl(url);
+  if (!key) {
+    return null;
+  }
+
+  const client = getS3Client();
+  const { bucket } = getS3Config();
+
+  return getSignedUrl(
+    client,
+    new GetObjectCommand({
+      Bucket: bucket,
+      Key: key,
+    }),
+    { expiresIn },
+  );
 }
 

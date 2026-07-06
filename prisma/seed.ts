@@ -26,11 +26,21 @@ async function main() {
     },
   });
 
-  const gestor = await prisma.user.create({
+  const asesorComercial = await prisma.user.create({
     data: {
       email: 'paola.comercial@appmototool.com',
       name: 'Paola',
-      role: 'GESTOR_VANTI',
+      role: 'ASESOR_COMERCIAL',
+      password: defaultInternalPassword,
+      active: true,
+    },
+  });
+
+  const avanti = await prisma.user.create({
+    data: {
+      email: 'visitas.avanti@appmototool.com',
+      name: 'Visitas Avanti',
+      role: 'ALIADO_AVANTI',
       password: defaultInternalPassword,
       active: true,
     },
@@ -46,6 +56,137 @@ async function main() {
     },
   });
 
+  const gestorFinanciero = await prisma.user.create({
+    data: {
+      email: 'operaciones.mf@appmototool.com',
+      name: 'Operaciones MF',
+      role: 'GESTOR_FINANCIERO',
+      password: defaultInternalPassword,
+      active: true,
+    },
+  });
+
+  const managerApprovedCommerce = await prisma.commerce.create({
+    data: {
+      nit: '900444555-6',
+      businessName: 'Comercio Visita Aprobada Avanti S.A.S',
+      legalRep: 'Diana Torres',
+      businessLine: 'Electrodomésticos',
+      redescuentoPct: 0.05,
+      status: 'PENDING',
+      onboardingStep: 'MANAGER_APPROVED',
+      complianceDecision: 'APPROVED',
+      complianceReviewedById: cumplimiento.id,
+      complianceReviewedAt: new Date(),
+      avantiVerifiedLocal: true,
+      avantiVerifiedRep: true,
+      avantiVerifiedExperience: true,
+      avantiNotes: 'La visita en sitio fue satisfactoria y el comercio está listo para formalización con MF.',
+      avantiStatus: 'APPROVED',
+      attachments: {
+        create: [
+          { type: 'CAMARA_COMERCIO', url: '/mock-files/camara_avanti_aprobado.pdf' },
+          { type: 'RUT', url: '/mock-files/rut_avanti_aprobado.pdf' },
+          { type: 'DECLARACION_JURAMENTADA', url: '/mock-files/declaracion_avanti_aprobado.pdf' },
+          { type: 'AUTORIZACION_CONSULTA', url: '/mock-files/autorizacion_avanti_aprobado.pdf' },
+          { type: 'CEDULA_REPRESENTANTE', url: '/mock-files/cedula_avanti_aprobado.pdf' },
+          { type: 'ESTADOS_FINANCIEROS', url: '/mock-files/estados_avanti_aprobado.pdf' },
+          { type: 'FOTO_FACHADA', url: '/mock-files/fachada_avanti_aprobado.jpg' },
+        ],
+      },
+    },
+  });
+
+  const avantiRejectedCommerce = await prisma.commerce.create({
+    data: {
+      nit: '900666777-8',
+      businessName: 'Comercio Rechazado en Campo S.A.S',
+      legalRep: 'Nicolás Duarte',
+      businessLine: 'Ferretería',
+      redescuentoPct: 0.07,
+      status: 'REJECTED',
+      onboardingStep: 'FIELD_VALIDATION',
+      complianceDecision: 'APPROVED',
+      complianceReviewedById: cumplimiento.id,
+      complianceReviewedAt: new Date(),
+      avantiVerifiedLocal: true,
+      avantiVerifiedRep: false,
+      avantiVerifiedExperience: false,
+      avantiNotes: 'Durante la visita no se evidenció presencia del representante legal ni experiencia operativa suficiente.',
+      avantiStatus: 'REJECTED',
+      rejectedAt: new Date(),
+      attachments: {
+        create: [
+          { type: 'CAMARA_COMERCIO', url: '/mock-files/camara_avanti_rechazado.pdf' },
+          { type: 'RUT', url: '/mock-files/rut_avanti_rechazado.pdf' },
+          { type: 'DECLARACION_JURAMENTADA', url: '/mock-files/declaracion_avanti_rechazado.pdf' },
+          { type: 'AUTORIZACION_CONSULTA', url: '/mock-files/autorizacion_avanti_rechazado.pdf' },
+          { type: 'CEDULA_REPRESENTANTE', url: '/mock-files/cedula_avanti_rechazado.pdf' },
+          { type: 'ESTADOS_FINANCIEROS', url: '/mock-files/estados_avanti_rechazado.pdf' },
+          { type: 'FOTO_FACHADA', url: '/mock-files/fachada_avanti_rechazado.jpg' },
+        ],
+      },
+    },
+  });
+
+  const activatedCommerce = await prisma.commerce.create({
+    data: {
+      nit: '900888999-0',
+      businessName: 'Comercio Activado Histórico S.A.S',
+      legalRep: 'María Camila Soto',
+      businessLine: 'Tecnología',
+      redescuentoPct: 0.05,
+      status: 'ACTIVE',
+      onboardingStep: 'COMPLETED',
+      commerceCode: 'COM-010',
+      complianceDecision: 'APPROVED',
+      complianceReviewedById: cumplimiento.id,
+      complianceReviewedAt: new Date(),
+      avantiVerifiedLocal: true,
+      avantiVerifiedRep: true,
+      avantiVerifiedExperience: true,
+      avantiNotes: 'Visita aprobada sin novedades.',
+      avantiStatus: 'APPROVED',
+      contractUrl: '/mock-files/contrato_demo.pdf',
+      activatedById: gestorFinanciero.id,
+      activatedAt: new Date(),
+      attachments: {
+        create: [
+          { type: 'CAMARA_COMERCIO', url: '/mock-files/camara_activado.pdf' },
+          { type: 'RUT', url: '/mock-files/rut_activado.pdf' },
+          { type: 'DECLARACION_JURAMENTADA', url: '/mock-files/declaracion_activado.pdf' },
+          { type: 'AUTORIZACION_CONSULTA', url: '/mock-files/autorizacion_activado.pdf' },
+          { type: 'CEDULA_REPRESENTANTE', url: '/mock-files/cedula_activado.pdf' },
+          { type: 'ESTADOS_FINANCIEROS', url: '/mock-files/estados_activado.pdf' },
+          { type: 'FOTO_FACHADA', url: '/mock-files/fachada_activado.jpg' },
+          { type: 'CONTRATO_CORRESPONSABILIDAD_FIRMADO', url: '/mock-files/contrato_demo.pdf' },
+        ],
+      },
+    },
+  });
+
+  const pendingCommerceTwo = await prisma.commerce.create({
+    data: {
+      nit: '900777888-9',
+      businessName: 'Comercio Pendiente Dos S.A.S',
+      legalRep: 'Jorge Ramírez',
+      businessLine: 'Ferretería',
+      redescuentoPct: 0.05,
+      status: 'PENDING',
+      onboardingStep: 'LEGAL_VALIDATION',
+      attachments: {
+        create: [
+          { type: 'CAMARA_COMERCIO', url: '/mock-files/camara_pendiente_2.pdf' },
+          { type: 'RUT', url: '/mock-files/rut_pendiente_2.pdf' },
+          { type: 'DECLARACION_JURAMENTADA', url: '/mock-files/declaracion_pendiente_2.pdf' },
+          { type: 'AUTORIZACION_CONSULTA', url: '/mock-files/autorizacion_pendiente_2.pdf' },
+          { type: 'CEDULA_REPRESENTANTE', url: '/mock-files/cedula_pendiente_2.pdf' },
+          { type: 'ESTADOS_FINANCIEROS', url: '/mock-files/estados_pendiente_2.pdf' },
+        ],
+      },
+    },
+  });
+
   const pendingCommerce = await prisma.commerce.create({
     data: {
       nit: '900111222-3',
@@ -54,31 +195,42 @@ async function main() {
       businessLine: 'Retail',
       redescuentoPct: 0.06,
       status: 'PENDING',
-      onboardingStep: 'DOCS_UPLOADED',
+      onboardingStep: 'LEGAL_VALIDATION',
       attachments: {
         create: [
-          { type: 'RUT', url: '/mock-files/RUT_pendiente.pdf' },
-          { type: 'CCB', url: '/mock-files/CCB_pendiente.pdf' },
+          { type: 'CAMARA_COMERCIO', url: '/mock-files/camara_pendiente.pdf' },
+          { type: 'RUT', url: '/mock-files/rut_pendiente.pdf' },
+          { type: 'DECLARACION_JURAMENTADA', url: '/mock-files/declaracion_pendiente.pdf' },
+          { type: 'AUTORIZACION_CONSULTA', url: '/mock-files/autorizacion_pendiente.pdf' },
+          { type: 'CEDULA_REPRESENTANTE', url: '/mock-files/cedula_pendiente.pdf' },
+          { type: 'ESTADOS_FINANCIEROS', url: '/mock-files/estados_pendiente.pdf' },
         ],
       },
     },
   });
 
-  const approvedCommerce = await prisma.commerce.create({
+  const fieldValidationCommerce = await prisma.commerce.create({
     data: {
       nit: '900333444-5',
-      businessName: 'Comercio Aprobado S.A.S',
+      businessName: 'Comercio Pendiente Visita Avanti S.A.S',
       legalRep: 'Carlos Pérez',
       businessLine: 'Gas & Services',
       redescuentoPct: 0.04,
-      status: 'APPROVED',
-      onboardingStep: 'MANAGER_APPROVED',
+      status: 'PENDING',
+      onboardingStep: 'FIELD_VALIDATION',
+      complianceDecision: 'APPROVED',
+      complianceReviewedById: cumplimiento.id,
+      complianceReviewedAt: new Date(),
+      avantiStatus: 'PENDING',
       attachments: {
         create: [
-          { type: 'RUT', url: '/mock-files/RUT_aprobado.pdf' },
-          { type: 'CCB', url: '/mock-files/CCB_aprobado.pdf' },
-          { type: 'FINANCIAL_STATES', url: '/mock-files/EEFF_aprobado.pdf' },
-          { type: 'FACADE_PHOTO', url: '/mock-files/Fachada_aprobado.jpg' },
+          { type: 'CAMARA_COMERCIO', url: '/mock-files/camara_aprobado.pdf' },
+          { type: 'RUT', url: '/mock-files/rut_aprobado.pdf' },
+          { type: 'DECLARACION_JURAMENTADA', url: '/mock-files/declaracion_aprobado.pdf' },
+          { type: 'AUTORIZACION_CONSULTA', url: '/mock-files/autorizacion_aprobado.pdf' },
+          { type: 'CEDULA_REPRESENTANTE', url: '/mock-files/cedula_aprobado.pdf' },
+          { type: 'ESTADOS_FINANCIEROS', url: '/mock-files/estados_aprobado.pdf' },
+          { type: 'FOTO_FACHADA', url: '/mock-files/fachada_aprobado.jpg' },
         ],
       },
     },
@@ -92,11 +244,20 @@ async function main() {
       businessLine: 'Services',
       redescuentoPct: 0.08,
       status: 'REJECTED',
-      onboardingStep: 'DOCS_UPLOADED',
+      onboardingStep: 'LEGAL_VALIDATION',
+      complianceDecision: 'REJECTED',
+      complianceReviewedById: cumplimiento.id,
+      complianceReviewedAt: new Date(),
+      rejectionReason: 'La documentación jurídica presenta inconsistencias en cámara de comercio y autorización firmada.',
+      rejectedAt: new Date(),
       attachments: {
         create: [
-          { type: 'RUT', url: '/mock-files/RUT_rechazado.pdf' },
-          { type: 'CCB', url: '/mock-files/CCB_rechazado.pdf' },
+          { type: 'CAMARA_COMERCIO', url: '/mock-files/camara_rechazado.pdf' },
+          { type: 'RUT', url: '/mock-files/rut_rechazado.pdf' },
+          { type: 'DECLARACION_JURAMENTADA', url: '/mock-files/declaracion_rechazado.pdf' },
+          { type: 'AUTORIZACION_CONSULTA', url: '/mock-files/autorizacion_rechazado.pdf' },
+          { type: 'CEDULA_REPRESENTANTE', url: '/mock-files/cedula_rechazado.pdf' },
+          { type: 'ESTADOS_FINANCIEROS', url: '/mock-files/estados_rechazado.pdf' },
         ],
       },
     },
@@ -122,7 +283,7 @@ async function main() {
 
   await prisma.sale.create({
     data: {
-      commerceId: approvedCommerce.id,
+      commerceId: fieldValidationCommerce.id,
       clientId: client.id,
       productId: product.id,
       saleValue: 1200000,
@@ -146,8 +307,16 @@ async function main() {
   });
 
   console.log('Seeding finished.', {
-    users: { admin, cumplimiento, gestor },
-    commerces: { pendingCommerce, approvedCommerce, rejectedCommerce },
+    users: { admin, asesorComercial, avanti, cumplimiento, gestorFinanciero },
+    commerces: {
+      pendingCommerce,
+      pendingCommerceTwo,
+      fieldValidationCommerce,
+      managerApprovedCommerce,
+      avantiRejectedCommerce,
+      activatedCommerce,
+      rejectedCommerce,
+    },
     credentials: {
       defaultPassword: 'Appmototool2026!',
     },

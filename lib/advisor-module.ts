@@ -10,7 +10,7 @@ export const ADVISOR_PERMISSION_ROLE_DEFINITIONS = [
     roleDescription: "Paola o liderazgo comercial con delegaciones administrativas transversales.",
   },
   {
-    role: "GESTOR_VANTI",
+    role: "ASESOR_COMERCIAL",
     roleLabel: "Asesor Comercial",
     roleDescription: "Equipo de calle con funciones nativas del alta comercial y el expediente inicial.",
   },

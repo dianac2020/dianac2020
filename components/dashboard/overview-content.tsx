@@ -12,6 +12,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
+import { isAdvisorRole } from "@/lib/role-access";
 
 type ChartDatum = {
   name: string;
@@ -134,7 +135,7 @@ export function OverviewContent({
         <Card className="lg:col-span-4 order-2 lg:order-1 min-w-0 overflow-hidden">
           <CardHeader>
             <CardTitle>
-              {role === "GESTOR_VANTI" ? "Ventas de Mis Comercios" : "Ventas Recientes"}
+              {isAdvisorRole(role) ? "Ventas de Mis Comercios" : "Ventas Recientes"}
             </CardTitle>
           </CardHeader>
           <CardContent className="px-0 sm:px-6 min-w-0 overflow-hidden">
@@ -231,7 +232,7 @@ export function OverviewContent({
         <Card className="lg:col-span-3 order-1 lg:order-2 min-w-0 overflow-hidden">
           <CardHeader>
             <CardTitle>
-              {role === "GESTOR_VANTI" ? "Estados de Mis Radicaciones" : "Estados de Comercios"}
+              {isAdvisorRole(role) ? "Estados de Mis Radicaciones" : "Estados de Comercios"}
             </CardTitle>
           </CardHeader>
           <CardContent className="p-0 sm:p-6 w-full min-w-0 flex items-center justify-center">

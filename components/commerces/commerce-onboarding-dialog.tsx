@@ -1,5 +1,6 @@
 'use client'
 
+import type { FormEvent } from "react";
 import { useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
 import {
@@ -13,9 +14,21 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { toast } from "sonner";
 import { createCommerce } from "@/app/actions";
 import { uploadFileToS3 } from "@/lib/upload-to-s3";
+import {
+  ADVISOR_OPTIONAL_RADICATION_DOCUMENTS,
+  ADVISOR_RADICATION_DOCUMENTS,
+  COMMERCE_REDESCUENTO_OPTIONS,
+} from "@/lib/commerce-flow";
 
 type Step = 1 | 2;
 
@@ -27,8 +40,6 @@ type CommerceDraft = {
   redescuentoPct: string;
 };
 
-const REQUIRED_DOCUMENT_KEYS = ["RUT", "CCB", "FINANCIAL_STATES"] as const;
-
 function normalizeNitForFolder(nit: string) {
   return nit.trim().replace(/[^\dA-Za-z-]+/g, "_");
 }
@@ -38,19 +49,22 @@ export function CommerceOnboardingDialog() {
   const [step, setStep] = useState<Step>(1);
   const [loading, setLoading] = useState(false);
   const [draft, setDraft] = useState<CommerceDraft | null>(null);
+  const [redescuentoPct, setRedescuentoPct] = useState(COMMERCE_REDESCUENTO_OPTIONS[0]?.value ?? "0.01");
 
   const title = useMemo(() => {
     if (step === 1) return "Registro de Comercio";
     return "Carga de Documentos";
   }, [step]);
 
-  function handleCreate(formData: FormData) {
+  function handleCreate(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const formData = new FormData(event.currentTarget);
     setDraft({
       nit: ((formData.get("nit") as string | null) ?? "").trim(),
       businessName: ((formData.get("businessName") as string | null) ?? "").trim(),
       legalRep: ((formData.get("legalRep") as string | null) ?? "").trim(),
       businessLine: ((formData.get("businessLine") as string | null) ?? "").trim(),
-      redescuentoPct: ((formData.get("redescuentoPct") as string | null) ?? "").trim(),
+      redescuentoPct,
     });
     setStep(2);
   }
@@ -64,15 +78,19 @@ export function CommerceOnboardingDialog() {
     setLoading(true);
     try {
       const files: Array<{ key: string; file: File }> = [];
-      const rut = formData.get("RUT") as File | null;
-      const ccb = formData.get("CCB") as File | null;
-      const financialStates = formData.get("FINANCIAL_STATES") as File | null;
-      const facadePhoto = formData.get("FACADE_PHOTO") as File | null;
+      for (const document of ADVISOR_RADICATION_DOCUMENTS) {
+        const file = formData.get(document.key) as File | null;
+        if (file?.name) {
+          files.push({ key: document.key, file });
+        }
+      }
 
-      if (rut?.name) files.push({ key: "RUT", file: rut });
-      if (ccb?.name) files.push({ key: "CCB", file: ccb });
-      if (financialStates?.name) files.push({ key: "FINANCIAL_STATES", file: financialStates });
-      if (facadePhoto?.name) files.push({ key: "FACADE_PHOTO", file: facadePhoto });
+      for (const document of ADVISOR_OPTIONAL_RADICATION_DOCUMENTS) {
+        const file = formData.get(document.key) as File | null;
+        if (file?.name) {
+          files.push({ key: document.key, file });
+        }
+      }
 
       const maxBytes = 10 * 1024 * 1024;
       for (const { file } of files) {
@@ -83,10 +101,12 @@ export function CommerceOnboardingDialog() {
         }
       }
 
-      const missingRequiredDocs = REQUIRED_DOCUMENT_KEYS.filter((key) => !files.some((file) => file.key === key));
+      const missingRequiredDocs = ADVISOR_RADICATION_DOCUMENTS.filter(
+        (document) => !files.some((file) => file.key === document.key),
+      );
       if (missingRequiredDocs.length > 0) {
         setLoading(false);
-        toast.error("Debe cargar RUT, Cámara de Comercio y Estados Financieros");
+        toast.error("Debe cargar los 6 documentos obligatorios del expediente jurídico");
         return;
       }
 
@@ -117,6 +137,7 @@ export function CommerceOnboardingDialog() {
         setOpen(false);
         setStep(1);
         setDraft(null);
+        setRedescuentoPct(COMMERCE_REDESCUENTO_OPTIONS[0]?.value ?? "0.01");
         return;
       }
 
@@ -136,6 +157,7 @@ export function CommerceOnboardingDialog() {
           setStep(1);
           setDraft(null);
           setLoading(false);
+          setRedescuentoPct(COMMERCE_REDESCUENTO_OPTIONS[0]?.value ?? "0.01");
         }
       }}
     >
@@ -148,12 +170,12 @@ export function CommerceOnboardingDialog() {
           <DialogDescription>
             {step === 1
               ? "Complete la información básica del comercio."
-              : "Cargue RUT, Cámara de Comercio y Estados Financieros. Los archivos se cargan de forma segura a AWS S3."}
+              : "Cargue el expediente jurídico obligatorio del comercio. Los archivos se cargan de forma segura a AWS S3."}
           </DialogDescription>
         </DialogHeader>
 
         {step === 1 ? (
-          <form action={handleCreate}>
+          <form onSubmit={handleCreate}>
             <div className="grid gap-4 py-4">
               <div className="grid grid-cols-4 items-center gap-4">
                 <Label htmlFor="nit" className="text-right">
@@ -183,14 +205,20 @@ export function CommerceOnboardingDialog() {
                 <Label htmlFor="redescuentoPct" className="text-right">
                   Redesc.
                 </Label>
-                <Input
-                  id="redescuentoPct"
-                  name="redescuentoPct"
-                  className="col-span-3"
-                  placeholder="0.06"
-                  inputMode="decimal"
-                  required
-                />
+                <div className="col-span-3">
+                  <Select value={redescuentoPct} onValueChange={setRedescuentoPct}>
+                    <SelectTrigger id="redescuentoPct" className="w-full">
+                      <SelectValue placeholder="Seleccione el redescuento" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {COMMERCE_REDESCUENTO_OPTIONS.map((option) => (
+                        <SelectItem key={option.value} value={option.value}>
+                          {option.label}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
               </div>
             </div>
             <DialogFooter>
@@ -202,22 +230,23 @@ export function CommerceOnboardingDialog() {
         ) : (
           <form action={handleDocs}>
             <div className="grid gap-4 py-4">
-              <div className="grid gap-2">
-                <Label htmlFor="RUT">RUT</Label>
-                <Input id="RUT" name="RUT" type="file" accept=".pdf,image/*" required />
-              </div>
-              <div className="grid gap-2">
-                <Label htmlFor="CCB">CCB</Label>
-                <Input id="CCB" name="CCB" type="file" accept=".pdf,image/*" required />
-              </div>
-              <div className="grid gap-2">
-                <Label htmlFor="FINANCIAL_STATES">Estados Financieros</Label>
-                <Input id="FINANCIAL_STATES" name="FINANCIAL_STATES" type="file" accept=".pdf,image/*" required />
-              </div>
-              <div className="grid gap-2">
-                <Label htmlFor="FACADE_PHOTO">Foto Fachada</Label>
-                <Input id="FACADE_PHOTO" name="FACADE_PHOTO" type="file" accept="image/*" />
-              </div>
+              {ADVISOR_RADICATION_DOCUMENTS.map((document) => (
+                <div key={document.key} className="grid gap-2">
+                  <Label htmlFor={document.key}>{document.label}</Label>
+                  <Input id={document.key} name={document.key} type="file" accept=".pdf,image/*" required />
+                </div>
+              ))}
+              {ADVISOR_OPTIONAL_RADICATION_DOCUMENTS.map((document) => (
+                <div key={document.key} className="grid gap-2">
+                  <Label htmlFor={document.key}>{document.label} (Opcional)</Label>
+                  <Input
+                    id={document.key}
+                    name={document.key}
+                    type="file"
+                    accept={document.key === "FOTO_FACHADA" ? "image/*" : ".pdf,image/*"}
+                  />
+                </div>
+              ))}
             </div>
             <DialogFooter className="gap-2 sm:gap-0">
               <Button

@@ -109,7 +109,7 @@ export function UserDialog({ user, onSaved, triggerClassName }: UserDialogProps)
                 Rol
               </Label>
               <div className="col-span-3">
-                <Select name="role" required defaultValue={user?.role ?? "GESTOR_VANTI"}>
+                <Select name="role" required defaultValue={user?.role ?? "ASESOR_COMERCIAL"}>
                   <SelectTrigger>
                     <SelectValue placeholder="Seleccione un rol" />
                   </SelectTrigger>

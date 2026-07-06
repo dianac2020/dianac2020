@@ -6,6 +6,7 @@ import { redirect } from "next/navigation";
 import { compare } from "bcryptjs";
 import { hash } from "bcryptjs";
 import crypto from "node:crypto";
+import { isAdvisorRole } from "@/lib/role-access";
 
 type JwtPayload = {
   sub: string;
@@ -60,6 +61,30 @@ function verifyJwt(token: string): JwtPayload | null {
   return payload;
 }
 
+function getPostLoginRedirect(role: string) {
+  if (role === "CLIENTE") {
+    return "/b2c";
+  }
+
+  if (role === "OFICIAL_CUMPLIMIENTO") {
+    return "/overview";
+  }
+
+  if (role === "ALIADO_AVANTI") {
+    return "/avanti/dashboard";
+  }
+
+  if (role === "GESTOR_FINANCIERO") {
+    return "/contracts";
+  }
+
+  if (isAdvisorRole(role)) {
+    return "/overview";
+  }
+
+  return "/overview";
+}
+
 export async function login(formData: FormData) {
   const email = (formData.get('email') as string | null)?.trim().toLowerCase();
   const password = (formData.get('password') as string | null)?.trim();
@@ -93,7 +118,7 @@ export async function login(formData: FormData) {
       path: '/',
     });
 
-    const redirectTo = user.role === "CLIENTE" ? "/b2c" : "/overview";
+    const redirectTo = getPostLoginRedirect(user.role);
     return { success: true as const, redirectTo };
   } catch (error) {
     console.error("Error en login", error);
@@ -171,6 +196,56 @@ export async function logout() {
   const cookieStore = await cookies();
   cookieStore.delete('auth_token');
   redirect('/login');
+}
+
+export async function changeCurrentPassword(formData: FormData) {
+  const user = await getCurrentUser();
+  if (!user) {
+    return { success: false as const, error: "Debe iniciar sesión nuevamente" };
+  }
+
+  const currentPassword = (formData.get("currentPassword") as string | null)?.trim();
+  const newPassword = (formData.get("newPassword") as string | null)?.trim();
+  const confirmPassword = (formData.get("confirmPassword") as string | null)?.trim();
+
+  if (!currentPassword || !newPassword || !confirmPassword) {
+    return { success: false as const, error: "Complete todos los campos" };
+  }
+
+  if (newPassword.length < 8) {
+    return {
+      success: false as const,
+      error: "La nueva contraseña debe tener al menos 8 caracteres",
+    };
+  }
+
+  if (newPassword !== confirmPassword) {
+    return { success: false as const, error: "La confirmación no coincide con la nueva contraseña" };
+  }
+
+  const currentPasswordMatches = await compare(currentPassword, user.password);
+
+  if (!currentPasswordMatches) {
+    return { success: false as const, error: "La contraseña actual no es correcta" };
+  }
+
+  if (currentPassword === newPassword) {
+    return { success: false as const, error: "La nueva contraseña debe ser diferente a la actual" };
+  }
+
+  const passwordHash = await hash(newPassword, 10);
+
+  try {
+    await prisma.user.update({
+      where: { id: user.id },
+      data: { password: passwordHash },
+    });
+
+    return { success: true as const };
+  } catch (error) {
+    console.error("Error actualizando contraseña", error);
+    return { success: false as const, error: "No se pudo actualizar la contraseña" };
+  }
 }
 
 export async function getCurrentUser() {

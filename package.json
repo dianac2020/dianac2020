@@ -3,10 +3,11 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
-    "dev": "next dev",
-    "build": "prisma generate && next build",
+    "dev": "prisma generate --schema=prisma/schema.local.prisma && next dev",
+    "build": "prisma generate --schema=prisma/schema.local.prisma && next build",
     "bootstrap-internal-users": "node scripts/bootstrap-internal-users.mjs",
-    "vercel-build": "node scripts/prod-db-guard.mjs && prisma generate --schema=prisma/schema.prod.prisma && prisma db push --schema=prisma/schema.prod.prisma && npm run bootstrap-internal-users && next build",
+    "prepare-commerce-codes": "node scripts/prepare-commerce-codes.mjs",
+    "vercel-build": "node scripts/prod-db-guard.mjs && npm run prepare-commerce-codes && prisma generate --schema=prisma/schema.prod.prisma && prisma db push --schema=prisma/schema.prod.prisma && npm run bootstrap-internal-users && next build",
     "start": "next start",
     "lint": "eslint"
   },

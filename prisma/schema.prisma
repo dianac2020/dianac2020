@@ -8,26 +8,30 @@ datasource db {
 }
 
 model User {
-  id                 String    @id @default(uuid())
-  email              String    @unique
-  name               String
-  role               String    @default("ASESOR")
-  password           String
-  codigoAsesor       String?   @unique
-  cedula             String?
-  actividadEconomica String?
-  productoVender     String?
-  active             Boolean   @default(true)
-  createdAt          DateTime  @default(now())
-  updatedAt          DateTime  @default(now()) @updatedAt
+  id                  String   @id @default(uuid())
+  email               String   @unique
+  name                String
+  role                String   @default("ASESOR")
+  password            String
+  codigoAsesor        String?  @unique
+  cedula              String?
+  direccionResidencia String?
+  actividadEconomica  String?
+  productoVender      String?
+  active              Boolean  @default(true)
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @default(now()) @updatedAt
 
-  commerce Commerce? @relation("CommerceUser", fields: [commerceId], references: [id])
-  commerceId String? @unique
+  commerce   Commerce? @relation("CommerceUser", fields: [commerceId], references: [id])
+  commerceId String?   @unique
 
-  client Client? @relation("ClientUser", fields: [clientId], references: [id])
+  client   Client? @relation("ClientUser", fields: [clientId], references: [id])
   clientId String? @unique
 
-  documents Document[]
+  documents          Document[]
+  tickets            Ticket[]
+  reviewedCommerces  Commerce[] @relation("CommerceComplianceReviewer")
+  activatedCommerces Commerce[] @relation("CommerceActivator")
 }
 
 model Document {
@@ -43,6 +47,21 @@ model Document {
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 }
 
+model Ticket {
+  id          String   @id @default(cuid())
+  userId      String
+  type        String
+  subject     String
+  description String
+  status      String   @default("PENDING")
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("tickets")
+}
+
 model ModuleRoleAccess {
   id        String   @id @default(cuid())
   moduleKey String
@@ -55,21 +74,39 @@ model ModuleRoleAccess {
 }
 
 model Commerce {
-  id            String         @id @default(uuid())
-  nit           String         @unique
-  businessName  String
-  legalRep      String
-  businessLine  String
-  redescuentoPct Decimal
-  status        String         @default("PENDING")
-  onboardingStep String        @default("REGISTERED")
-  createdAt     DateTime       @default(now())
-  updatedAt     DateTime       @updatedAt
+  id                       String    @id @default(uuid())
+  nit                      String    @unique
+  commerceCode             String?
+  businessName             String
+  legalRep                 String
+  businessLine             String
+  redescuentoPct           Decimal
+  status                   String    @default("PENDING")
+  onboardingStep           String    @default("LEGAL_VALIDATION")
+  complianceDecision       String?
+  complianceReviewedById   String?
+  complianceReviewedAt     DateTime?
+  rejectionReason          String?
+  rejectedAt               DateTime?
+  contractUrl              String?
+  activatedById            String?
+  activatedAt              DateTime?
+  avantiVerifiedLocal      Boolean   @default(false)
+  avantiVerifiedRep        Boolean   @default(false)
+  avantiVerifiedExperience Boolean   @default(false)
+  avantiNotes              String?
+  avantiStatus             String    @default("PENDING")
+  createdAt                DateTime  @default(now())
+  updatedAt                DateTime  @updatedAt
 
-  attachments   CommerceAttachment[]
-  sales         Sale[]
-  loans         Loan[]
-  user          User?          @relation("CommerceUser")
+  attachments          CommerceAttachment[]
+  sales                Sale[]
+  loans                Loan[]
+  user                 User?                @relation("CommerceUser")
+  complianceReviewedBy User?                @relation("CommerceComplianceReviewer", fields: [complianceReviewedById], references: [id], onDelete: SetNull)
+  activatedBy          User?                @relation("CommerceActivator", fields: [activatedById], references: [id], onDelete: SetNull)
+
+  @@index([commerceCode])
 }
 
 model CommerceAttachment {
@@ -82,8 +119,8 @@ model CommerceAttachment {
 }
 
 model Client {
-  id          String   @id @default(uuid())
-  cc          String   @unique
+  id          String    @id @default(uuid())
+  cc          String    @unique
   fullName    String
   birthDate   DateTime?
   address     String?
@@ -96,7 +133,7 @@ model Client {
   loans        Loan[]
   otpTokens    OtpToken[]
 
-  user         User?    @relation("ClientUser")
+  user User? @relation("ClientUser")
 }
 
 model Product {
@@ -104,35 +141,35 @@ model Product {
   name           String
   requiresSerial Boolean @default(false)
 
-  sales          Sale[]
+  sales Sale[]
 }
 
 model Sale {
-  id           String    @id @default(uuid())
+  id           String   @id @default(uuid())
   commerceId   String
-  commerce     Commerce  @relation(fields: [commerceId], references: [id], onDelete: Cascade)
+  commerce     Commerce @relation(fields: [commerceId], references: [id], onDelete: Cascade)
   clientId     String
-  client       Client    @relation(fields: [clientId], references: [id])
+  client       Client   @relation(fields: [clientId], references: [id])
   productId    String
-  product      Product   @relation(fields: [productId], references: [id])
+  product      Product  @relation(fields: [productId], references: [id])
   saleValue    Decimal
   installments Int
   serial       String?
-  createdAt    DateTime  @default(now())
+  createdAt    DateTime @default(now())
 
-  evidences    SaleEvidence[]
+  evidences SaleEvidence[]
 }
 
 model SaleEvidence {
-  id         String           @id @default(uuid())
-  saleId     String
-  sale       Sale             @relation(fields: [saleId], references: [id], onDelete: Cascade)
-  type       String
-  url        String
-  gpsLat     Decimal?
-  gpsLong    Decimal?
+  id          String   @id @default(uuid())
+  saleId      String
+  sale        Sale     @relation(fields: [saleId], references: [id], onDelete: Cascade)
+  type        String
+  url         String
+  gpsLat      Decimal?
+  gpsLong     Decimal?
   gpsAccuracy Decimal?
-  capturedAt DateTime         @default(now())
+  capturedAt  DateTime @default(now())
 }
 
 model CreditBureauCheck {
@@ -163,20 +200,20 @@ model Loan {
   createdAt     DateTime  @default(now())
   updatedAt     DateTime  @updatedAt
 
-  installments  Installment[]
-  transactions  Transaction[]
+  installments Installment[]
+  transactions Transaction[]
 }
 
 model Installment {
-  id        String   @id @default(uuid())
+  id        String    @id @default(uuid())
   loanId    String
-  loan      Loan     @relation(fields: [loanId], references: [id], onDelete: Cascade)
+  loan      Loan      @relation(fields: [loanId], references: [id], onDelete: Cascade)
   number    Int
   dueDate   DateTime
   principal Decimal
   interest  Decimal
   total     Decimal
-  status    String   @default("PENDING")
+  status    String    @default("PENDING")
   paidAt    DateTime?
 
   transactions Transaction[]
@@ -184,25 +221,25 @@ model Installment {
 
 model Transaction {
   id            String       @id @default(uuid())
-  loanId         String?
-  loan           Loan?        @relation(fields: [loanId], references: [id], onDelete: SetNull)
-  installmentId  String?
-  installment    Installment? @relation(fields: [installmentId], references: [id], onDelete: SetNull)
-  type           String
-  provider       String
-  amount         Decimal
-  status         String       @default("PENDING")
-  externalRef    String?
-  createdAt      DateTime     @default(now())
+  loanId        String?
+  loan          Loan?        @relation(fields: [loanId], references: [id], onDelete: SetNull)
+  installmentId String?
+  installment   Installment? @relation(fields: [installmentId], references: [id], onDelete: SetNull)
+  type          String
+  provider      String
+  amount        Decimal
+  status        String       @default("PENDING")
+  externalRef   String?
+  createdAt     DateTime     @default(now())
 }
 
 model OtpToken {
-  id        String   @id @default(uuid())
+  id        String    @id @default(uuid())
   clientId  String
-  client    Client   @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  client    Client    @relation(fields: [clientId], references: [id], onDelete: Cascade)
   code      String
   purpose   String
   expiresAt DateTime
   usedAt    DateTime?
-  createdAt DateTime @default(now())
+  createdAt DateTime  @default(now())
 }
