@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -111,7 +111,7 @@ export function ContractsActivationBoard({
                   <div className="mt-1 text-sm text-muted-foreground">{commerce.nit}</div>
                   <div className="mt-3 flex flex-wrap gap-2">
                     <Badge variant="outline" className="border-sky-200 bg-sky-50 text-sky-700">
-                      Visita Avanti aprobada
+                      Visita Alcanos aprobada
                     </Badge>
                     <Badge variant="outline" className="text-muted-foreground">
                       {formatRedescuentoPercent(commerce.redescuentoPct)}
@@ -168,7 +168,7 @@ export function ContractsActivationBoard({
               <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-emerald-900">
                 <div className="flex flex-wrap items-center gap-2">
                   <Badge className="border-emerald-300 bg-emerald-600 text-white hover:bg-emerald-600">
-                    Aprobado por Avanti
+                    Aprobado por Alcanos
                   </Badge>
                   <span className="text-sm font-medium">
                     Validación en campo completada y lista para gestión contractual.
@@ -181,7 +181,7 @@ export function ContractsActivationBoard({
                   <p className="mt-2 text-sm leading-6 text-emerald-950">
                     {selectedCommerce.avantiNotes?.trim()
                       ? selectedCommerce.avantiNotes
-                      : "Avanti no registró observaciones adicionales en esta visita."}
+                      : "Alcanos no registró observaciones adicionales en esta visita."}
                   </p>
                 </div>
               </div>
@@ -229,3 +229,4 @@ export function ContractsActivationBoard({
     </div>
   );
 }
+

@@ -69,9 +69,9 @@ export default async function AdminAvantiPage() {
   return (
     <div className="space-y-6">
       <div>
-        <h2 className="text-3xl font-bold tracking-tight text-foreground">Control Avanti</h2>
+        <h2 className="text-3xl font-bold tracking-tight text-foreground">Control Alcanos</h2>
         <p className="mt-2 text-sm text-muted-foreground">
-          Audite el estado de las visitas realizadas por Avanti y revise sus hallazgos.
+          Audite el estado de las visitas realizadas por Alcanos y revise sus hallazgos.
         </p>
       </div>
 
@@ -104,7 +104,7 @@ export default async function AdminAvantiPage() {
 
       <Card>
         <CardHeader>
-          <CardTitle>Estado de revisiones Avanti</CardTitle>
+          <CardTitle>Estado de revisiones Alcanos</CardTitle>
         </CardHeader>
         <CardContent>
           {visits.length === 0 ? (
@@ -196,3 +196,4 @@ export default async function AdminAvantiPage() {
     </div>
   );
 }
+

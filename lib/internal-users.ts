@@ -1,4 +1,4 @@
-export const INTERNAL_USER_ROLES = [
+﻿export const INTERNAL_USER_ROLES = [
   "ADMIN",
   "OPERADOR",
   "ASESOR_COMERCIAL",
@@ -23,8 +23,8 @@ export const OFFICIAL_INTERNAL_USERS = [
   },
   {
     role: "ALIADO_AVANTI",
-    name: "Visitas Avanti",
-    email: "visitas.avanti@appmototool.com",
+    name: "Visitas Alcanos",
+    email: "visitas.alcanos@appmototool.com",
   },
   {
     role: "OFICIAL_CUMPLIMIENTO",
@@ -46,7 +46,7 @@ export const INTERNAL_USER_ROLE_OPTIONS: Array<{ value: InternalUserRole; label:
   { value: "ADMIN", label: "Admin" },
   { value: "OPERADOR", label: "Supervisor comercial" },
   { value: "ASESOR_COMERCIAL", label: "Asesor comercial" },
-  { value: "ALIADO_AVANTI", label: "Aliado externo Avanti" },
+  { value: "ALIADO_AVANTI", label: "Aliado externo Alcanos" },
   { value: "OFICIAL_CUMPLIMIENTO", label: "Oficial de cumplimiento" },
   { value: "GESTOR_FINANCIERO", label: "Gestor financiero" },
 ];
@@ -63,3 +63,4 @@ export type InternalUserDirectoryItem = {
 export function isInternalUserRole(role: string): role is InternalUserRole {
   return INTERNAL_USER_ROLES.includes(role as InternalUserRole);
 }
+

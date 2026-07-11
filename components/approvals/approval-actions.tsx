@@ -49,14 +49,16 @@ export function ApprovalActions({
 }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
-  const [showRejectForm, setShowRejectForm] = useState(false);
+  const [rejectDialogOpen, setRejectDialogOpen] = useState(false);
   const [rejectReason, setRejectReason] = useState("");
   const [loadingAction, setLoadingAction] = useState<"approve" | "reject" | null>(null);
 
-  const canComplianceApprove =
-    (role === "ADMIN" || role === "OFICIAL_CUMPLIMIENTO") &&
-    onboardingStep === COMMERCE_STAGE_LEGAL_VALIDATION;
-  const canReject = role === "ADMIN" || role === "OFICIAL_CUMPLIMIENTO";
+  const isAdmin = role === "ADMIN";
+  const isCompliance = role === "OFICIAL_CUMPLIMIENTO";
+  const canComplianceApprove = isCompliance && onboardingStep === COMMERCE_STAGE_LEGAL_VALIDATION;
+  const canAdminApprove = isAdmin;
+  const canApprove = canAdminApprove || canComplianceApprove;
+  const canReject = isAdmin || isCompliance;
 
   const requiredDocuments = useMemo(
     () =>
@@ -73,7 +75,12 @@ export function ApprovalActions({
   }
 
   async function handleApprove() {
-    if (!canComplianceApprove) {
+    if (!canApprove) {
+      return;
+    }
+
+    const confirmed = window.confirm("¿Está seguro de aprobar definitivamente este trámite?");
+    if (!confirmed) {
       return;
     }
 
@@ -84,7 +91,11 @@ export function ApprovalActions({
         throw new Error(result.error || "No se pudo aprobar el comercio");
       }
 
-      toast.success("Comercio aprobado y enviado a Validación en Campo");
+      toast.success(
+        isAdmin
+          ? "Trámite aprobado correctamente"
+          : "Comercio aprobado y enviado a Validación en Campo",
+      );
       setOpen(false);
       router.refresh();
     } catch (error) {
@@ -108,7 +119,7 @@ export function ApprovalActions({
 
       toast.success("Comercio rechazado de forma definitiva");
       setOpen(false);
-      setShowRejectForm(false);
+      setRejectDialogOpen(false);
       setRejectReason("");
       router.refresh();
     } catch (error) {
@@ -124,7 +135,7 @@ export function ApprovalActions({
       onOpenChange={(nextOpen) => {
         setOpen(nextOpen);
         if (!nextOpen) {
-          setShowRejectForm(false);
+          setRejectDialogOpen(false);
           setRejectReason("");
           setLoadingAction(null);
         }
@@ -211,22 +222,13 @@ export function ApprovalActions({
           </div>
         </div>
 
-        {(showRejectForm || rejectionReason) && (
+        {rejectionReason && (
           <div className="rounded-xl border border-border bg-background p-4">
             <div className="flex items-center gap-2 text-sm font-semibold text-foreground">
               <XCircle className="h-4 w-4 text-rose-600" />
               Motivo de rechazo
             </div>
-            <Textarea
-              value={rejectReason}
-              onChange={(event) => setRejectReason(event.target.value)}
-              placeholder="Explique con claridad el motivo del rechazo jurídico para dejar trazabilidad."
-              className="mt-3"
-              disabled={loadingAction === "reject"}
-            />
-            {rejectionReason && !showRejectForm && (
-              <p className="mt-3 whitespace-pre-wrap text-sm leading-6 text-muted-foreground">{rejectionReason}</p>
-            )}
+            <p className="mt-3 whitespace-pre-wrap text-sm leading-6 text-muted-foreground">{rejectionReason}</p>
           </div>
         )}
 
@@ -235,30 +237,20 @@ export function ApprovalActions({
             Si se rechaza el comercio, el proceso queda finalizado y no debe avanzar a credenciales.
           </div>
           <div className="flex flex-col gap-2 sm:flex-row">
-            {canReject && !showRejectForm && (
+            {canReject && (
               <Button
                 type="button"
                 variant="destructive"
-                onClick={() => setShowRejectForm(true)}
+                onClick={() => setRejectDialogOpen(true)}
                 disabled={loadingAction !== null}
               >
                 Solicitar rechazo
               </Button>
             )}
-            {canReject && showRejectForm && (
-              <Button
-                type="button"
-                variant="destructive"
-                onClick={handleReject}
-                disabled={loadingAction !== null || rejectReason.trim().length < 10}
-              >
-                {loadingAction === "reject" ? "Guardando rechazo..." : "Negar comercio"}
-              </Button>
-            )}
             <Button
               type="button"
               onClick={handleApprove}
-              disabled={!canComplianceApprove || !hasCompleteRequiredDocuments || loadingAction !== null}
+              disabled={loadingAction !== null || (!isAdmin && (!canComplianceApprove || !hasCompleteRequiredDocuments))}
               className="gap-2"
             >
               <CheckCircle2 className="h-4 w-4" />
@@ -267,6 +259,68 @@ export function ApprovalActions({
           </div>
         </DialogFooter>
       </DialogContent>
+
+      <Dialog
+        open={rejectDialogOpen}
+        onOpenChange={(nextOpen) => {
+          setRejectDialogOpen(nextOpen);
+          if (!nextOpen && loadingAction !== "reject") {
+            setRejectReason("");
+          }
+        }}
+      >
+        <DialogContent className="sm:max-w-xl">
+          <DialogHeader className="space-y-2">
+            <DialogTitle>Solicitar rechazo del trámite</DialogTitle>
+            <DialogDescription>
+              Registre el motivo del rechazo para devolver las observaciones al Comercio Aliado.
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="rounded-xl border border-border bg-muted/20 p-4">
+            <p className="text-sm font-semibold text-foreground">{businessName}</p>
+            <p className="mt-1 text-xs text-muted-foreground">
+              NIT {nit} · El motivo es obligatorio antes de continuar.
+            </p>
+          </div>
+
+          <div>
+            <div className="flex items-center gap-2 text-sm font-semibold text-foreground">
+              <XCircle className="h-4 w-4 text-rose-600" />
+              Motivo del rechazo
+            </div>
+            <Textarea
+              value={rejectReason}
+              onChange={(event) => setRejectReason(event.target.value)}
+              placeholder="Explique con claridad el motivo del rechazo jurídico para dejar trazabilidad."
+              className="mt-3 min-h-32"
+              disabled={loadingAction === "reject"}
+            />
+          </div>
+
+          <DialogFooter className="gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => {
+                setRejectDialogOpen(false);
+                setRejectReason("");
+              }}
+              disabled={loadingAction === "reject"}
+            >
+              Cancelar
+            </Button>
+            <Button
+              type="button"
+              variant="destructive"
+              onClick={handleReject}
+              disabled={loadingAction !== null || rejectReason.trim().length < 10}
+            >
+              {loadingAction === "reject" ? "Guardando rechazo..." : "Enviar solicitud de rechazo"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </Dialog>
   );
 }

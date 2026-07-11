@@ -1,4 +1,4 @@
-import { redirect } from "next/navigation";
+﻿import { redirect } from "next/navigation";
 import prisma from "@/lib/prisma";
 import { getCurrentUser } from "@/app/auth-actions";
 import { AVANTI_STATUS_PENDING, COMMERCE_INITIAL_STATUS, COMMERCE_STAGE_FIELD_VALIDATION } from "@/lib/commerce-flow";
@@ -44,7 +44,7 @@ export default async function AvantiDashboardPage() {
   return (
     <div className="space-y-6">
       <div>
-        <h2 className="text-3xl font-bold tracking-tight text-foreground">Validación en Campo Avanti</h2>
+        <h2 className="text-3xl font-bold tracking-tight text-foreground">Validación en Campo Alcanos</h2>
         <p className="mt-2 text-sm text-muted-foreground">
           Gestione la visita en sitio y defina si el comercio avanza al Gestor Financiero.
         </p>
@@ -67,3 +67,4 @@ export default async function AvantiDashboardPage() {
     </div>
   );
 }
+

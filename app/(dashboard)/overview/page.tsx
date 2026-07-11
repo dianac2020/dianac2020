@@ -32,6 +32,10 @@ export default async function OverviewPage() {
     redirect("/avanti/dashboard");
   }
 
+  if (user.role === "COMERCIO") {
+    redirect("/sales");
+  }
+
   if (user.role === "OFICIAL_CUMPLIMIENTO") {
     const [processedCount, approvedCount, rejectedCount, managedCommerces] = await Promise.all([
       prisma.commerce.count({

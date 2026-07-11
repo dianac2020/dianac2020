@@ -1,11 +1,11 @@
-import { isAdvisorRole } from "@/lib/role-access";
+﻿import { isAdvisorRole } from "@/lib/role-access";
 
 export const PAGE_TITLES: Record<string, string> = {
   "/overview": "Dashboard",
   "/commerces": "Comercios",
   "/tracking": "Seguimiento",
   "/approvals": "Aprobaciones",
-  "/sales": "Ventas",
+  "/sales": "Comercio Aliado",
   "/b2b": "Originación",
   "/b2c": "Portal Cliente",
   "/risk": "Riesgo",
@@ -13,8 +13,8 @@ export const PAGE_TITLES: Record<string, string> = {
   "/users": "Usuarios",
   "/advisors": "Asesor Comercial",
   "/contracts": "Contratos y Activación",
-  "/avanti/dashboard": "Validación en Campo",
-  "/admin/avanti": "Control Avanti",
+  "/avanti/dashboard": "Validación en Campo Alcanos",
+  "/admin/avanti": "Control Alcanos",
   "/help": "Ayuda y Soporte",
 };
 
@@ -39,7 +39,7 @@ export function getRoleLabel(role?: string | null) {
     case "ASESOR_COMERCIAL":
       return "Asesor comercial";
     case "ALIADO_AVANTI":
-      return "Aliado externo Avanti";
+      return "Aliado externo Alcanos";
     case "GESTOR_FINANCIERO":
       return "Gestor financiero";
     case "COMERCIO":
@@ -65,9 +65,13 @@ export function getDisplayUserName(name?: string | null, role?: string | null) {
     return "Asesor comercial";
   }
 
-  if (role === "ALIADO_AVANTI" && /^(?:avanti|visitas?\s+avanti|gestor\s+avanti)$/i.test(trimmedName)) {
-    return "Aliado externo Avanti";
+  if (
+    role === "ALIADO_AVANTI" &&
+    /^(?:alcanos|avanti|visitas?\s+(?:alcanos|avanti)|gestor\s+(?:alcanos|avanti))$/i.test(trimmedName)
+  ) {
+    return "Aliado externo Alcanos";
   }
 
   return trimmedName;
 }
+

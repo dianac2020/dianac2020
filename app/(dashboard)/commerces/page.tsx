@@ -5,6 +5,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Badge } from "@/components/ui/badge";
 import { CommerceOnboardingDialog } from "@/components/commerces/commerce-onboarding-dialog";
 import { AdvisorCommerceOnboardingDialog } from "@/components/commerces/advisor-commerce-onboarding-dialog";
+import { CommerceAdminActions } from "@/components/commerces/commerce-admin-actions";
 import { getCurrentUser } from "@/app/auth-actions";
 import { redirect } from "next/navigation";
 import {
@@ -145,13 +146,33 @@ export default async function CommercesPage({
                           </>
                         ) : null}
                       </div>
+                      {!isAdvisorRole(user.role) ? (
+                        <div className="border-t border-border pt-3">
+                          <div className="mb-2 text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                            Acciones
+                          </div>
+                          <CommerceAdminActions
+                            commerceId={c.id}
+                            nit={c.nit}
+                            businessName={c.businessName}
+                            legalRep={c.legalRep}
+                            businessLine={c.businessLine}
+                            initialRedescuentoPct={Number(c.redescuentoPct)}
+                            attachments={c.attachments.map((attachment) => ({
+                              id: attachment.id,
+                              type: attachment.type,
+                              url: attachment.url,
+                            }))}
+                          />
+                        </div>
+                      ) : null}
                     </div>
                   </div>
                 ))}
               </div>
 
               <div className="hidden sm:block overflow-x-auto w-full">
-                <Table className="min-w-[700px]">
+                <Table className="min-w-[860px]">
               <TableHeader>
                 <TableRow>
                   <TableHead>NIT</TableHead>
@@ -160,6 +181,7 @@ export default async function CommercesPage({
                   <TableHead>Etapa</TableHead>
                   {!isAdvisorRole(user.role) && <TableHead>Redescuento</TableHead>}
                   {!isAdvisorRole(user.role) && <TableHead>Docs</TableHead>}
+                  {!isAdvisorRole(user.role) && <TableHead className="text-center">Acciones</TableHead>}
                 </TableRow>
               </TableHeader>
                 <TableBody>
@@ -188,6 +210,25 @@ export default async function CommercesPage({
                         <TableCell>{formatRedescuentoPercent(Number(c.redescuentoPct))}</TableCell>
                       )}
                       {!isAdvisorRole(user.role) && <TableCell>{c.attachments.length}</TableCell>}
+                      {!isAdvisorRole(user.role) && (
+                        <TableCell>
+                          <div className="flex justify-center">
+                            <CommerceAdminActions
+                              commerceId={c.id}
+                              nit={c.nit}
+                              businessName={c.businessName}
+                              legalRep={c.legalRep}
+                              businessLine={c.businessLine}
+                              initialRedescuentoPct={Number(c.redescuentoPct)}
+                              attachments={c.attachments.map((attachment) => ({
+                                id: attachment.id,
+                                type: attachment.type,
+                                url: attachment.url,
+                              }))}
+                            />
+                          </div>
+                        </TableCell>
+                      )}
                     </TableRow>
                   ))}
                 </TableBody>

@@ -107,7 +107,7 @@ export function getCommerceTrackingObservation(status: string, onboardingStep: s
       onboardingStep === COMMERCE_STAGE_FIELD_VALIDATION ||
       onboardingStep === COMMERCE_STAGE_MANAGER_APPROVED
     ) {
-      return "El comercio fue rechazado durante la visita de validación en campo realizada por Avanti.";
+      return "El comercio fue rechazado durante la visita de validación en campo realizada por Alcanos.";
     }
 
     return "El expediente fue rechazado en validación jurídica. Revise el motivo indicado por cumplimiento antes de volver a radicar.";
@@ -123,7 +123,7 @@ export function getCommerceTrackingObservation(status: string, onboardingStep: s
   }
 
   if (onboardingStep === COMMERCE_STAGE_FIELD_VALIDATION) {
-    return "La validación jurídica fue aprobada. El expediente quedó pendiente para la validación en campo del flujo Avanti.";
+    return "La validación jurídica fue aprobada. El expediente quedó pendiente para la validación en campo del flujo Alcanos.";
   }
 
   return "La radicación está en revisión jurídica inicial. Espere el concepto de Cumplimiento para avanzar a la siguiente etapa.";

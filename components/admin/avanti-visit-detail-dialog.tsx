@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 import { Eye } from "lucide-react";
 import { getAvantiStatusLabel } from "@/lib/commerce-flow";
@@ -55,7 +55,7 @@ export function AvantiVisitDetailDialog({
       </DialogTrigger>
       <DialogContent className="sm:max-w-2xl">
         <DialogHeader className="space-y-2">
-          <DialogTitle>Detalle de Visita Avanti</DialogTitle>
+          <DialogTitle>Detalle de Visita Alcanos</DialogTitle>
           <DialogDescription>
             Revise la información registrada por el gestor durante la validación en campo.
           </DialogDescription>
@@ -115,3 +115,4 @@ export function AvantiVisitDetailDialog({
     </Dialog>
   );
 }
+

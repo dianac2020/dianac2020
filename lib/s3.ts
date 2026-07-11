@@ -17,6 +17,7 @@ export function getS3Config() {
   const secretAccessKey = getRequiredEnv("AWS_SECRET_ACCESS_KEY");
   const publicBaseUrl =
     process.env.AWS_S3_PUBLIC_BASE_URL?.trim() ||
+    process.env.NEXT_PUBLIC_S3_BUCKET_URL?.trim() ||
     `https://${bucket}.s3.${region}.amazonaws.com`;
 
   return {

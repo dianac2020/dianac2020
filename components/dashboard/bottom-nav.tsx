@@ -90,10 +90,25 @@ export function BottomNav({ userRole, sidebarComponent }: BottomNavProps) {
     }
   ];
 
+  const commerceNavItems = [
+    {
+      title: "Ventas",
+      href: "/sales",
+      icon: ReceiptText,
+    },
+    {
+      title: "Ayuda",
+      href: "/help",
+      icon: BadgeCheck,
+    },
+  ];
+
   // Filter items based on user role
-  const visibleItems = isAdvisorRole(userRole)
-    ? advisorNavItems
-    : defaultNavItems.filter((item) => !userRole || includesAllowedRole(userRole, item.roles));
+  const visibleItems = userRole === "COMERCIO"
+    ? commerceNavItems
+    : isAdvisorRole(userRole)
+      ? advisorNavItems
+      : defaultNavItems.filter((item) => !userRole || includesAllowedRole(userRole, item.roles));
   // Only show max 4 items on bottom nav to prevent crowding
   const displayItems = visibleItems.slice(0, 4);
 

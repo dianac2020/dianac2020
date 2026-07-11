@@ -1,8 +1,20 @@
 'use client'
 
 import Link from "next/link";
+import { FileImage, MapPin, Package, ShieldCheck } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { OverviewChart } from "@/components/dashboard/overview-chart";
+import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogClose,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from "@/components/ui/dialog";
 import {
   Table,
   TableBody,
@@ -11,7 +23,6 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { Badge } from "@/components/ui/badge";
 import { isAdvisorRole } from "@/lib/role-access";
 
 type ChartDatum = {
@@ -61,6 +72,140 @@ interface OverviewContentProps {
     href: string;
   };
   role?: string | null;
+}
+
+function getGpsCoordinates(evidences: RecentSale["evidences"]) {
+  const gpsEvidence = evidences.find(
+    (e) => e.type === "PRODUCT_DELIVERY_PHOTO" && e.gpsLat != null && e.gpsLong != null,
+  );
+
+  const latitude = Number(gpsEvidence?.gpsLat ?? 4.711);
+  const longitude = Number(gpsEvidence?.gpsLong ?? -74.0721);
+
+  return { latitude, longitude };
+}
+
+function EvidenceActionButton({
+  label,
+  className,
+  children,
+}: {
+  label: string;
+  className: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <Dialog>
+      <DialogTrigger asChild>
+        <button
+          type="button"
+          className={`inline-flex items-center font-semibold text-xs px-2.5 py-1 rounded-md transition-all ${className}`}
+        >
+          {label}
+        </button>
+      </DialogTrigger>
+      {children}
+    </Dialog>
+  );
+}
+
+function DeliveryEvidenceDialog({ sale }: { sale: RecentSale }) {
+  return (
+    <EvidenceActionButton
+      label="Entrega"
+      className="border border-sky-200 bg-sky-50 text-sky-700 hover:bg-sky-600 hover:text-white"
+    >
+      <DialogContent className="sm:max-w-4xl">
+        <DialogHeader>
+          <DialogTitle>Auditoría de Evidencias - Venta Directa</DialogTitle>
+          <DialogDescription>
+            Valide visualmente la identidad del cliente y la entrega física del producto registrada en la operación.
+          </DialogDescription>
+        </DialogHeader>
+        <div className="grid gap-4 md:grid-cols-2">
+          <div className="rounded-2xl border border-border bg-muted/20 p-4">
+            <div className="mb-3 flex items-center gap-2">
+              <ShieldCheck className="h-5 w-5 text-sky-600" />
+              <p className="text-sm font-semibold text-foreground">Soporte de Identidad</p>
+            </div>
+            <div className="flex h-72 items-center justify-center rounded-xl border border-dashed border-slate-300 bg-slate-100">
+              <div className="flex flex-col items-center gap-3 text-center">
+                <FileImage className="h-12 w-12 text-slate-400" />
+                <div>
+                  <p className="text-sm font-medium text-slate-700">Foto de la Cédula del Cliente</p>
+                  <p className="mt-1 text-xs text-slate-500">{sale.client?.fullName ?? "Cliente sin nombre"}</p>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div className="rounded-2xl border border-border bg-muted/20 p-4">
+            <div className="mb-3 flex items-center gap-2">
+              <Package className="h-5 w-5 text-emerald-600" />
+              <p className="text-sm font-semibold text-foreground">Soporte de Entrega</p>
+            </div>
+            <div className="flex h-72 items-center justify-center rounded-xl border border-dashed border-slate-300 bg-slate-100">
+              <div className="flex flex-col items-center gap-3 text-center">
+                <FileImage className="h-12 w-12 text-slate-400" />
+                <div>
+                  <p className="text-sm font-medium text-slate-700">Foto del Producto Entregado en el Punto de Venta</p>
+                  <p className="mt-1 text-xs text-slate-500">{sale.product?.name ?? "Producto no disponible"}</p>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <DialogFooter>
+          <DialogClose asChild>
+            <Button type="button">Entendido</Button>
+          </DialogClose>
+        </DialogFooter>
+      </DialogContent>
+    </EvidenceActionButton>
+  );
+}
+
+function GpsEvidenceDialog({ evidences }: { evidences: RecentSale["evidences"] }) {
+  const { latitude, longitude } = getGpsCoordinates(evidences);
+  const mapSrc = `https://maps.google.com/maps?q=${latitude},${longitude}&z=16&output=embed`;
+
+  return (
+    <EvidenceActionButton
+      label="GPS"
+      className="border border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-600 hover:text-white"
+    >
+      <DialogContent className="sm:max-w-3xl">
+        <DialogHeader>
+          <DialogTitle>Geolocalización de la Operación</DialogTitle>
+          <DialogDescription>
+            Revise el punto exacto reportado por el Comercio Aliado durante el registro de la solicitud.
+          </DialogDescription>
+        </DialogHeader>
+        <div className="overflow-hidden rounded-2xl border border-border bg-muted/20 p-4">
+          <div className="flex h-80 items-center justify-center overflow-hidden rounded-xl border border-slate-200 bg-slate-100">
+            <iframe
+              title="Mapa de geolocalización de la operación"
+              src={mapSrc}
+              className="h-full w-full border-0"
+              loading="lazy"
+              referrerPolicy="no-referrer-when-downgrade"
+            />
+          </div>
+          <div className="mt-4 flex items-start gap-2 rounded-xl bg-background/80 p-3 text-sm text-muted-foreground">
+            <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-sky-600" />
+            <p>
+              Coordenadas registradas automáticamente por el navegador del Comercio Aliado al momento de guardar la
+              solicitud de venta.
+            </p>
+          </div>
+        </div>
+        <DialogFooter>
+          <DialogClose asChild>
+            <Button type="button">Entendido</Button>
+          </DialogClose>
+        </DialogFooter>
+      </DialogContent>
+    </EvidenceActionButton>
+  );
 }
 
 export function OverviewContent({
@@ -141,10 +286,6 @@ export function OverviewContent({
           <CardContent className="px-0 sm:px-6 min-w-0 overflow-hidden">
             <div className="px-4 sm:hidden space-y-3">
               {recentSales.map((sale) => {
-                const hasDelivery = sale.evidences?.some((e) => e.type === "PRODUCT_DELIVERY_PHOTO");
-                const hasGps = sale.evidences?.some(
-                  (e) => e.type === "PRODUCT_DELIVERY_PHOTO" && e.gpsLat != null && e.gpsLong != null
-                );
                 const dateLabel = formatDateLabel(sale.createdAt);
                 const valueLabel = `$${Number(sale.saleValue).toLocaleString("es-CO")}`;
                 return (
@@ -167,15 +308,8 @@ export function OverviewContent({
                       </div>
                     </div>
                     <div className="mt-3 flex flex-wrap gap-2">
-                      <Badge variant={hasDelivery ? "default" : "outline"} className={hasDelivery ? "" : "text-muted-foreground"}>
-                        Entrega
-                      </Badge>
-                      <Badge
-                        variant={hasGps ? "default" : "outline"}
-                        className={hasGps ? "bg-emerald-600 hover:bg-emerald-700" : "text-muted-foreground"}
-                      >
-                        GPS
-                      </Badge>
+                      <DeliveryEvidenceDialog sale={sale} />
+                      <GpsEvidenceDialog evidences={sale.evidences} />
                     </div>
                   </div>
                 );
@@ -196,10 +330,6 @@ export function OverviewContent({
                 </TableHeader>
                 <TableBody>
                   {recentSales.map((sale) => {
-                    const hasDelivery = sale.evidences?.some((e) => e.type === "PRODUCT_DELIVERY_PHOTO");
-                    const hasGps = sale.evidences?.some(
-                      (e) => e.type === "PRODUCT_DELIVERY_PHOTO" && e.gpsLat != null && e.gpsLong != null
-                    );
                     return (
                       <TableRow key={sale.id}>
                         <TableCell className="pl-4 sm:pl-2 whitespace-nowrap">{formatDateLabel(sale.createdAt)}</TableCell>
@@ -209,15 +339,8 @@ export function OverviewContent({
                         <TableCell className="whitespace-nowrap">${Number(sale.saleValue).toLocaleString("es-CO")}</TableCell>
                         <TableCell className="pr-4 sm:pr-2 whitespace-nowrap">
                           <div className="flex gap-2">
-                            <Badge variant={hasDelivery ? "default" : "outline"} className={hasDelivery ? "" : "text-muted-foreground"}>
-                              Entrega
-                            </Badge>
-                            <Badge
-                              variant={hasGps ? "default" : "outline"}
-                              className={hasGps ? "bg-emerald-600 hover:bg-emerald-700" : "text-muted-foreground"}
-                            >
-                              GPS
-                            </Badge>
+                            <DeliveryEvidenceDialog sale={sale} />
+                            <GpsEvidenceDialog evidences={sale.evidences} />
                           </div>
                         </TableCell>
                       </TableRow>

@@ -5,7 +5,7 @@ export default async function Home() {
   const user = await getCurrentUser();
   
   if (user) {
-    redirect("/overview");
+    redirect(user.role === "COMERCIO" ? "/sales" : "/overview");
   } else {
     redirect("/login");
   }

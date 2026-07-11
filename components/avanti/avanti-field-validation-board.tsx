@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -90,7 +90,7 @@ export function AvantiFieldValidationBoard({
     <div className="grid gap-6 xl:grid-cols-[360px_minmax(0,1fr)]">
       <Card>
         <CardHeader>
-          <CardTitle>Bandeja de Entrada Avanti</CardTitle>
+          <CardTitle>Bandeja de Entrada Alcanos</CardTitle>
         </CardHeader>
         <CardContent className="space-y-3">
           {commerces.length === 0 ? (
@@ -172,7 +172,7 @@ export function AvantiFieldValidationBoard({
               <div className="rounded-xl border border-border bg-background p-4">
                 <div className="flex items-center gap-2 text-sm font-semibold text-foreground">
                   <MapPinned className="h-4 w-4 text-primary" />
-                  Validación de visita Avanti
+                  Validación de visita Alcanos
                 </div>
                 <p className="mt-2 text-sm text-muted-foreground">
                   Complete los criterios obligatorios y registre las observaciones de la visita.
@@ -277,3 +277,4 @@ export function AvantiFieldValidationBoard({
     </div>
   );
 }
+

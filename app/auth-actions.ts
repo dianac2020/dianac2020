@@ -66,6 +66,10 @@ function getPostLoginRedirect(role: string) {
     return "/b2c";
   }
 
+  if (role === "COMERCIO") {
+    return "/sales";
+  }
+
   if (role === "OFICIAL_CUMPLIMIENTO") {
     return "/overview";
   }

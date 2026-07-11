@@ -1,4 +1,5 @@
 import { getCurrentUser } from "@/app/auth-actions";
+import { resolveCommerceAttachmentAccess } from "@/lib/commerce-attachment-url";
 import prisma from "@/lib/prisma";
 import { downloadS3ObjectFromUrl } from "@/lib/s3";
 
@@ -44,26 +45,31 @@ export async function GET(
     return new Response("Contrato no encontrado", { status: 404 });
   }
 
-  if (commerce.contractUrl.startsWith("/")) {
-    return Response.redirect(new URL(commerce.contractUrl, request.url), 302);
+  const access = resolveCommerceAttachmentAccess(commerce.contractUrl, request.url);
+  if (access.kind === "blocked") {
+    return new Response(access.error, { status: 404 });
+  }
+
+  if (access.kind === "redirect") {
+    return Response.redirect(access.url, 302);
   }
 
   try {
-    const s3Object = await downloadS3ObjectFromUrl(commerce.contractUrl);
-    if (s3Object) {
-      const fileName = getFileNameFromUrl(commerce.contractUrl);
-      return new Response(new Uint8Array(s3Object.bytes), {
-        status: 200,
-        headers: {
-          "Content-Type": s3Object.contentType,
-          "Content-Disposition": buildContentDisposition(fileName),
-          "Cache-Control": "private, no-store",
-        },
-      });
+    const s3Object = await downloadS3ObjectFromUrl(access.url);
+    if (!s3Object) {
+      return new Response("No se pudo recuperar el contrato almacenado en AWS S3", { status: 502 });
     }
-  } catch {
-    return new Response("No se pudo recuperar el contrato almacenado", { status: 502 });
-  }
 
-  return new Response("No se pudo recuperar el contrato almacenado", { status: 502 });
+    const fileName = getFileNameFromUrl(access.url);
+    return new Response(new Uint8Array(s3Object.bytes), {
+      status: 200,
+      headers: {
+        "Content-Type": s3Object.contentType,
+        "Content-Disposition": buildContentDisposition(fileName),
+        "Cache-Control": "private, no-store",
+      },
+    });
+  } catch {
+    return new Response("No se pudo recuperar el contrato almacenado en AWS S3", { status: 502 });
+  }
 }

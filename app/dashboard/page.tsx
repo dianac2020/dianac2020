@@ -21,6 +21,10 @@ export default async function DashboardAliasPage() {
     redirect("/contracts");
   }
 
+  if (user.role === "COMERCIO") {
+    redirect("/sales");
+  }
+
   if (isAdvisorRole(user.role)) {
     redirect("/overview");
   }

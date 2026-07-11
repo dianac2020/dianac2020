@@ -1,6 +1,6 @@
 'use client'
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -39,6 +39,9 @@ export function SaleForm({
   commerces: CommerceOption[];
 }) {
   const [loading, setLoading] = useState(false);
+  const formRef = useRef<HTMLFormElement>(null);
+  const gpsCaptureInFlightRef = useRef(false);
+  const gpsLastAttemptAtRef = useRef(0);
   const [gpsLat, setGpsLat] = useState<string>("");
   const [gpsLong, setGpsLong] = useState<string>("");
   const [gpsAccuracy, setGpsAccuracy] = useState<string>("");
@@ -53,6 +56,39 @@ export function SaleForm({
     return uploadFileToS3(file, folder);
   }
 
+  function captureGpsInBackground() {
+    if (!("geolocation" in navigator) || gpsCaptureInFlightRef.current || (gpsLat && gpsLong)) {
+      return;
+    }
+
+    const now = Date.now();
+    if (now - gpsLastAttemptAtRef.current < 5000) {
+      return;
+    }
+
+    gpsCaptureInFlightRef.current = true;
+    gpsLastAttemptAtRef.current = now;
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        setGpsLat(String(pos.coords.latitude));
+        setGpsLong(String(pos.coords.longitude));
+        setGpsAccuracy(String(pos.coords.accuracy));
+        gpsCaptureInFlightRef.current = false;
+      },
+      () => {
+        setGpsLat("");
+        setGpsLong("");
+        setGpsAccuracy("");
+        gpsCaptureInFlightRef.current = false;
+      },
+      { enableHighAccuracy: true, timeout: 4000, maximumAge: 60000 }
+    );
+  }
+
+  useEffect(() => {
+    captureGpsInBackground();
+  }, []);
+
   async function handleSubmit(formData: FormData) {
     setLoading(true);
     formData.set("gpsLat", gpsLat);
@@ -66,19 +102,6 @@ export function SaleForm({
       if (!clientPhoto?.name || !deliveryPhoto?.name) {
         setLoading(false);
         toast.error("Debe cargar evidencia del cliente y de entrega");
-        return;
-      }
-
-      const accuracy = Number(gpsAccuracy);
-      if (!Number.isFinite(accuracy)) {
-        setLoading(false);
-        toast.error("Debe capturar GPS antes de enviar");
-        return;
-      }
-
-      if (accuracy > 50) {
-        setLoading(false);
-        toast.error("La precisión del GPS debe ser mejor o igual a 50m");
         return;
       }
 
@@ -103,10 +126,14 @@ export function SaleForm({
       setLoading(false);
 
       if (result.success) {
-        toast.success("Venta registrada");
+        formRef.current?.reset();
+        setSelectedProductId(products[0]?.id ?? "");
         setGpsLat("");
         setGpsLong("");
         setGpsAccuracy("");
+        gpsCaptureInFlightRef.current = false;
+        gpsLastAttemptAtRef.current = 0;
+        toast.success("Solicitud enviada y disponible para el flujo diario de cartera");
         return;
       }
 
@@ -117,33 +144,19 @@ export function SaleForm({
     }
   }
 
-  async function captureGps() {
-    if (!("geolocation" in navigator)) {
-      toast.error("Geolocalización no disponible en este navegador");
-      return;
-    }
-
-    navigator.geolocation.getCurrentPosition(
-      (pos) => {
-        setGpsLat(String(pos.coords.latitude));
-        setGpsLong(String(pos.coords.longitude));
-        setGpsAccuracy(String(pos.coords.accuracy));
-        toast.success("GPS capturado");
-      },
-      () => {
-        toast.error("No se pudo capturar el GPS. Verifique permisos.");
-      },
-      { enableHighAccuracy: true, timeout: 10000 }
-    );
-  }
-
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Registrar venta</CardTitle>
+        <CardTitle>Nueva solicitud de venta</CardTitle>
       </CardHeader>
       <CardContent>
-        <form action={handleSubmit} className="grid gap-4">
+        <form
+          ref={formRef}
+          action={handleSubmit}
+          className="grid gap-4"
+          onFocusCapture={captureGpsInBackground}
+          onPointerDownCapture={captureGpsInBackground}
+        >
           {role === "ADMIN" && (
             <div className="grid gap-2">
               <Label>Comercio</Label>
@@ -218,35 +231,24 @@ export function SaleForm({
 
           <div className="grid md:grid-cols-2 gap-4">
             <div className="grid gap-2">
-              <Label htmlFor="clientPhoto">Foto cliente</Label>
+              <Label htmlFor="clientPhoto">Foto de la cédula</Label>
               <Input id="clientPhoto" name="clientPhoto" type="file" accept="image/*" required />
             </div>
             <div className="grid gap-2">
-              <Label htmlFor="deliveryPhoto">Foto entrega</Label>
+              <Label htmlFor="deliveryPhoto">Foto del producto</Label>
               <Input
                 id="deliveryPhoto"
                 name="deliveryPhoto"
                 type="file"
                 accept="image/*"
                 required
-                onChange={() => captureGps()}
               />
-              <div className="flex flex-col gap-1 text-xs text-muted-foreground">
-                <div className="flex items-center gap-2">
-                  <span>GPS:</span>
-                  <span className="font-mono">{gpsLat && gpsLong ? `${gpsLat}, ${gpsLong}` : "pendiente"}</span>
-                </div>
-                <div className="flex items-center gap-2">
-                  <span>Precisión:</span>
-                  <span className="font-mono">{gpsAccuracy ? `${gpsAccuracy} m` : "pendiente"}</span>
-                </div>
-              </div>
             </div>
           </div>
 
           <div className="flex justify-end">
             <Button type="submit" disabled={loading}>
-              {loading ? "Guardando..." : "Registrar"}
+              {loading ? "Enviando..." : "Enviar solicitud"}
             </Button>
           </div>
         </form>

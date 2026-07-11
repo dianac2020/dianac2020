@@ -1,4 +1,4 @@
-import { cn } from "@/lib/utils";
+﻿import { cn } from "@/lib/utils";
 import { getRoleLabel } from "@/lib/ui-copy";
 import { getCurrentUser } from "@/app/auth-actions";
 import { SidebarAccountActions } from "@/components/dashboard/sidebar-account-actions";
@@ -56,6 +56,19 @@ export async function Sidebar({ isMobile }: SidebarProps = {}) {
     },
   ];
 
+  const commerceSidebarItems: SidebarItem[] = [
+    {
+      title: "Panel Ventas",
+      href: "/sales",
+      iconName: "ReceiptText",
+    },
+    {
+      title: "Ayuda y Soporte",
+      href: "/help",
+      iconName: "HelpCircle",
+    },
+  ];
+
   const defaultSidebarItems: RestrictedSidebarItem[] = [
     {
       title: user?.role === "ALIADO_AVANTI" ? "Validación en Campo" : "Dashboard",
@@ -76,7 +89,7 @@ export async function Sidebar({ isMobile }: SidebarProps = {}) {
       roles: ['ADMIN', 'OFICIAL_CUMPLIMIENTO']
     },
     {
-      title: "Control Avanti",
+      title: "Control Alcanos",
       href: "/admin/avanti",
       iconName: "ClipboardList",
       roles: ['ADMIN']
@@ -98,12 +111,6 @@ export async function Sidebar({ isMobile }: SidebarProps = {}) {
       href: "/b2c",
       iconName: "Landmark",
       roles: ['ADMIN', 'OPERADOR', 'COMERCIO', 'CLIENTE']
-    },
-    {
-      title: "Configuración",
-      href: "/settings",
-      iconName: "Settings",
-      roles: ['ADMIN']
     },
     {
       title: "Usuarios",
@@ -131,9 +138,12 @@ export async function Sidebar({ isMobile }: SidebarProps = {}) {
     },
   ];
 
-  const sidebarItems = isAdvisorRole(user?.role)
-    ? advisorSidebarItems.filter((item) => item.href !== "/advisors" || user?.canCreateAdvisors === true)
-    : defaultSidebarItems;
+  const sidebarItems =
+    user?.role === "COMERCIO"
+      ? commerceSidebarItems
+      : isAdvisorRole(user?.role)
+        ? advisorSidebarItems.filter((item) => item.href !== "/advisors" || user?.canCreateAdvisors === true)
+        : defaultSidebarItems;
 
   return (
     <div className={cn(
@@ -196,3 +206,4 @@ export async function Sidebar({ isMobile }: SidebarProps = {}) {
     </div>
   );
 }
+

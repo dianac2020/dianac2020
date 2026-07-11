@@ -46,6 +46,7 @@ import {
   includesAllowedRole,
   isAdvisorRole,
 } from "@/lib/role-access";
+import { validateCommerceStorageUrl } from "@/lib/commerce-attachment-url";
 import { resolveLocalSupportTicket, saveLocalSupportTicket } from "@/lib/support-ticket-storage";
 import { advisorRegistrationSchema } from "@/lib/advisor-validation";
 
@@ -185,6 +186,10 @@ type CommerceAttachmentInput = {
 };
 
 const DEFAULT_COMMERCE_REDESCUENTO = COMMERCE_REDESCUENTO_OPTIONS[0]?.value ?? "0.01";
+const COMMERCE_ATTACHMENT_LABELS = new Map<string, string>([
+  ...ADVISOR_RADICATION_DOCUMENTS.map((document) => [document.key, document.label] as const),
+  ...ADVISOR_OPTIONAL_RADICATION_DOCUMENTS.map((document) => [document.key, document.label] as const),
+]);
 
 function buildCommerceAttachments(formData: FormData) {
   const advisorRadicationAttachments = ADVISOR_RADICATION_DOCUMENTS.map((document) => ({
@@ -199,9 +204,25 @@ function buildCommerceAttachments(formData: FormData) {
       url: (formData.get(`${document.key}_URL`) as string | null)?.trim() ?? "",
     })).filter((attachment) => attachment.url);
 
+    const validatedAttachments: CommerceAttachmentInput[] = [];
+    for (const attachment of [...advisorRadicationAttachments, ...optionalAdvisorAttachments]) {
+      const validation = validateCommerceStorageUrl(
+        attachment.url,
+        COMMERCE_ATTACHMENT_LABELS.get(attachment.type)?.toLowerCase() || "el documento del comercio",
+      );
+      if (!validation.ok) {
+        return { success: false as const, error: validation.error };
+      }
+
+      validatedAttachments.push({
+        type: attachment.type,
+        url: validation.url,
+      });
+    }
+
     return {
       success: true as const,
-      attachments: [...advisorRadicationAttachments, ...optionalAdvisorAttachments],
+      attachments: validatedAttachments,
     };
   }
 
@@ -218,12 +239,28 @@ function buildCommerceAttachments(formData: FormData) {
       };
     }
 
-    attachments.push({ type, url });
+    const validation = validateCommerceStorageUrl(
+      url,
+      COMMERCE_ATTACHMENT_LABELS.get(type)?.toLowerCase() || "el documento del comercio",
+    );
+    if (!validation.ok) {
+      return { success: false as const, error: validation.error };
+    }
+
+    attachments.push({ type, url: validation.url });
   }
 
   const facadePhotoUrl = (formData.get("FACADE_PHOTO_URL") as string | null)?.trim();
   if (facadePhotoUrl) {
-    attachments.push({ type: "FACADE_PHOTO", url: facadePhotoUrl });
+    const validation = validateCommerceStorageUrl(
+      facadePhotoUrl,
+      COMMERCE_ATTACHMENT_LABELS.get("FACADE_PHOTO")?.toLowerCase() || "la foto de fachada",
+    );
+    if (!validation.ok) {
+      return { success: false as const, error: validation.error };
+    }
+
+    attachments.push({ type: "FACADE_PHOTO", url: validation.url });
   }
 
   return { success: true as const, attachments };
@@ -390,6 +427,34 @@ export async function uploadCommerceDocs(commerceId: string, formData: FormData)
   }
 }
 
+export async function updateCommerceRedescuento(commerceId: string, redescuentoPctRaw: string) {
+  const auth = await requireUser(["ADMIN", "OPERADOR"]);
+  if (!auth.ok) return { success: false as const, error: auth.error };
+
+  const redescuentoPct = Number(redescuentoPctRaw);
+  if (!Number.isFinite(redescuentoPct) || !isValidCommerceRedescuento(redescuentoPct)) {
+    return { success: false as const, error: "Seleccione un porcentaje de redescuento válido entre 1% y 10%" };
+  }
+
+  try {
+    await prisma.commerce.update({
+      where: { id: commerceId },
+      data: {
+        redescuentoPct,
+      },
+    });
+
+    revalidatePath("/commerces");
+    revalidatePath("/overview");
+    revalidatePath("/approvals");
+    revalidatePath("/contracts");
+    revalidatePath("/admin/avanti");
+    return { success: true as const };
+  } catch {
+    return { success: false as const, error: "No se pudo actualizar el redescuento del comercio" };
+  }
+}
+
 export async function complianceApproveCommerce(commerceId: string) {
   const auth = await requireUser(["ADMIN", "OFICIAL_CUMPLIMIENTO"]);
   if (!auth.ok) return { success: false, error: auth.error };
@@ -440,7 +505,7 @@ export async function managerApproveCommerce(commerceId: string) {
     revalidatePath("/overview");
     return { success: true };
   } catch {
-    return { success: false, error: "Error al aprobar la visita de Avanti" };
+    return { success: false, error: "Error al aprobar la visita de Alcanos" };
   }
 }
 
@@ -550,7 +615,7 @@ export async function submitAvantiVisit(input: {
   } catch (error) {
     return {
       success: false,
-      error: error instanceof Error ? error.message : "No se pudo registrar la visita de Avanti",
+      error: error instanceof Error ? error.message : "No se pudo registrar la visita de Alcanos",
     };
   }
 }
@@ -589,16 +654,13 @@ export async function createSale(formData: FormData) {
     return { success: false, error: "Debe cargar evidencia del cliente y de entrega" };
   }
 
-  const gpsLat = gpsLatRaw ? Number(gpsLatRaw) : NaN;
-  const gpsLong = gpsLongRaw ? Number(gpsLongRaw) : NaN;
-  const gpsAccuracy = gpsAccuracyRaw ? Number(gpsAccuracyRaw) : NaN;
-  if (!Number.isFinite(gpsLat) || !Number.isFinite(gpsLong) || !Number.isFinite(gpsAccuracy)) {
-    return { success: false, error: "La evidencia de entrega requiere coordenadas GPS y precisión" };
-  }
-
-  if (gpsAccuracy > 50) {
-    return { success: false, error: "La precisión del GPS debe ser mejor o igual a 50m" };
-  }
+  const gpsLatCandidate = gpsLatRaw ? Number(gpsLatRaw) : null;
+  const gpsLongCandidate = gpsLongRaw ? Number(gpsLongRaw) : null;
+  const gpsAccuracyCandidate = gpsAccuracyRaw ? Number(gpsAccuracyRaw) : null;
+  const gpsLat = gpsLatCandidate != null && Number.isFinite(gpsLatCandidate) ? gpsLatCandidate : null;
+  const gpsLong = gpsLongCandidate != null && Number.isFinite(gpsLongCandidate) ? gpsLongCandidate : null;
+  const gpsAccuracy =
+    gpsAccuracyCandidate != null && Number.isFinite(gpsAccuracyCandidate) ? gpsAccuracyCandidate : null;
 
   const saleValue = Number(saleValueRaw);
   const installments = Number(installmentsRaw);
@@ -644,6 +706,7 @@ export async function createSale(formData: FormData) {
 
     revalidatePath("/sales");
     revalidatePath("/overview");
+    revalidatePath("/dashboard");
     return { success: true };
   } catch {
     return { success: false, error: "Error al registrar venta" };
@@ -870,6 +933,11 @@ export async function activateCommerce(formData: FormData) {
     return { success: false, error: "Debe seleccionar el comercio y cargar el contrato firmado" };
   }
 
+  const validatedContractUrl = validateCommerceStorageUrl(contractUrl, "el contrato firmado");
+  if (!validatedContractUrl.ok) {
+    return { success: false, error: validatedContractUrl.error };
+  }
+
   try {
     const result = await prisma.$transaction(async (tx) => {
       const commerce = await tx.commerce.findUnique({
@@ -896,7 +964,7 @@ export async function activateCommerce(formData: FormData) {
       }
 
       if (commerce.avantiStatus !== AVANTI_STATUS_APPROVED) {
-        throw new Error("La visita de Avanti debe estar aprobada antes de activar el comercio");
+        throw new Error("La visita de Alcanos debe estar aprobada antes de activar el comercio");
       }
 
       let nextCommerceCode = commerce.commerceCode;
@@ -923,7 +991,7 @@ export async function activateCommerce(formData: FormData) {
         where: { id: commerceId },
         data: {
           commerceCode: nextCommerceCode,
-          contractUrl,
+          contractUrl: validatedContractUrl.url,
           status: COMMERCE_STATUS_ACTIVE,
           onboardingStep: COMMERCE_STAGE_COMPLETED,
           activatedById: auth.user.id,
@@ -935,7 +1003,7 @@ export async function activateCommerce(formData: FormData) {
         data: {
           commerceId,
           type: "CONTRATO_CORRESPONSABILIDAD_FIRMADO",
-          url: contractUrl,
+          url: validatedContractUrl.url,
         },
       });
 
@@ -1803,3 +1871,4 @@ export async function getMyPortfolio() {
     },
   };
 }
+

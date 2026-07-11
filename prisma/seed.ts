@@ -1,4 +1,4 @@
-import { PrismaClient } from '@prisma/client';
+﻿import { PrismaClient } from '@prisma/client';
 import { hash } from 'bcryptjs';
 
 const prisma = new PrismaClient();
@@ -41,8 +41,8 @@ async function main() {
 
   const avanti = await prisma.user.create({
     data: {
-      email: 'visitas.avanti@appmototool.com',
-      name: 'Visitas Avanti',
+      email: 'visitas.alcanos@appmototool.com',
+      name: 'Visitas Alcanos',
       role: 'ALIADO_AVANTI',
       password: defaultInternalPassword,
       active: true,
@@ -73,7 +73,7 @@ async function main() {
     data: {
       advisorOwnerId: asesorComercial.id,
       nit: '900444555-6',
-      businessName: 'Comercio Visita Aprobada Avanti S.A.S',
+      businessName: 'Comercio Visita Aprobada Alcanos S.A.S',
       legalRep: 'Diana Torres',
       businessLine: 'Electrodomésticos',
       redescuentoPct: 0.05,
@@ -230,7 +230,7 @@ async function main() {
     data: {
       advisorOwnerId: asesorComercial.id,
       nit: '900333444-5',
-      businessName: 'Comercio Pendiente Visita Avanti S.A.S',
+      businessName: 'Comercio Pendiente Visita Alcanos S.A.S',
       legalRep: 'Carlos Pérez',
       businessLine: 'Gas & Services',
       redescuentoPct: 0.04,
@@ -360,3 +360,4 @@ main()
   .finally(async () => {
     await prisma.$disconnect();
   });
+
