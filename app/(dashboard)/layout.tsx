@@ -22,7 +22,7 @@ export default async function DashboardLayout({
         <Sidebar />
       </div>
       <div className="flex h-screen min-w-0 flex-1 flex-col overflow-hidden">
-        <Topbar sidebarComponent={<Sidebar isMobile />} />
+        <Topbar sidebarComponent={<Sidebar isMobile />} userRole={user.role} />
         <main className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden p-4 pb-24 lg:p-6 lg:pb-6">
           <div className="mx-auto max-w-7xl w-full">
             {children}

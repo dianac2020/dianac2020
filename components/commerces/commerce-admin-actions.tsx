@@ -43,6 +43,7 @@ export function CommerceAdminActions({
   nit,
   businessName,
   legalRep,
+  legalRepEmail,
   businessLine,
   initialRedescuentoPct,
   attachments,
@@ -51,6 +52,7 @@ export function CommerceAdminActions({
   nit: string;
   businessName: string;
   legalRep: string;
+  legalRepEmail?: string | null;
   businessLine: string;
   initialRedescuentoPct: number;
   attachments: CommerceAttachmentItem[];
@@ -190,6 +192,7 @@ export function CommerceAdminActions({
             <div>
               <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Representante legal</p>
               <p className="mt-1 text-sm text-foreground">{legalRep || "Pendiente por validar"}</p>
+              <p className="text-xs text-muted-foreground">{legalRepEmail?.trim() || "Correo no registrado"}</p>
             </div>
             <div className="sm:col-span-2">
               <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Actividad económica</p>

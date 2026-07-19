@@ -27,6 +27,7 @@ export function BottomNav({ userRole, sidebarComponent }: BottomNavProps) {
   const pathname = usePathname();
   const router = useRouter();
   const [menuOpen, setMenuOpen] = useState(false);
+  const isProduction = process.env.NODE_ENV === "production";
 
   const advisorNavItems = [
     {
@@ -109,8 +110,9 @@ export function BottomNav({ userRole, sidebarComponent }: BottomNavProps) {
     : isAdvisorRole(userRole)
       ? advisorNavItems
       : defaultNavItems.filter((item) => !userRole || includesAllowedRole(userRole, item.roles));
+  const filteredVisibleItems = isProduction ? visibleItems.filter((item) => item.href !== "/b2c") : visibleItems;
   // Only show max 4 items on bottom nav to prevent crowding
-  const displayItems = visibleItems.slice(0, 4);
+  const displayItems = filteredVisibleItems.slice(0, 4);
 
   const handleSheetLinkClickCapture = useCallback(
     (e: MouseEvent) => {

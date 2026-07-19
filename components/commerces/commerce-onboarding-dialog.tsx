@@ -35,7 +35,8 @@ type Step = 1 | 2;
 type CommerceDraft = {
   nit: string;
   businessName: string;
-  legalRep: string;
+  legalRepresentative: string;
+  legalRepEmail: string;
   businessLine: string;
   redescuentoPct: string;
 };
@@ -62,7 +63,8 @@ export function CommerceOnboardingDialog() {
     setDraft({
       nit: ((formData.get("nit") as string | null) ?? "").trim(),
       businessName: ((formData.get("businessName") as string | null) ?? "").trim(),
-      legalRep: ((formData.get("legalRep") as string | null) ?? "").trim(),
+      legalRepresentative: ((formData.get("legalRepresentative") as string | null) ?? "").trim(),
+      legalRepEmail: ((formData.get("legalRepEmail") as string | null) ?? "").trim(),
       businessLine: ((formData.get("businessLine") as string | null) ?? "").trim(),
       redescuentoPct,
     });
@@ -122,7 +124,9 @@ export function CommerceOnboardingDialog() {
       const submission = new FormData();
       submission.set("nit", draft.nit);
       submission.set("businessName", draft.businessName);
-      submission.set("legalRep", draft.legalRep);
+      submission.set("legalRepresentative", draft.legalRepresentative);
+      submission.set("legalRep", draft.legalRepresentative);
+      submission.set("legalRepEmail", draft.legalRepEmail);
       submission.set("businessLine", draft.businessLine);
       submission.set("redescuentoPct", draft.redescuentoPct);
       for (const { key, url } of uploads) {
@@ -190,10 +194,23 @@ export function CommerceOnboardingDialog() {
                 <Input id="businessName" name="businessName" className="col-span-3" required />
               </div>
               <div className="grid grid-cols-4 items-center gap-4">
-                <Label htmlFor="legalRep" className="text-right">
-                  Rep. Legal
+                <Label htmlFor="legalRepresentative" className="text-right">
+                  Nombre del Representante Legal
                 </Label>
-                <Input id="legalRep" name="legalRep" className="col-span-3" required />
+                <Input id="legalRepresentative" name="legalRepresentative" className="col-span-3" required />
+              </div>
+              <div className="grid grid-cols-4 items-center gap-4">
+                <Label htmlFor="legalRepEmail" className="text-right">
+                  Correo Rep. Legal
+                </Label>
+                <Input
+                  id="legalRepEmail"
+                  name="legalRepEmail"
+                  type="email"
+                  className="col-span-3"
+                  placeholder="usuario@dominio.com"
+                  required
+                />
               </div>
               <div className="grid grid-cols-4 items-center gap-4">
                 <Label htmlFor="businessLine" className="text-right">

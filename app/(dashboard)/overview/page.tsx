@@ -1,4 +1,5 @@
 import prisma from "@/lib/prisma";
+import Link from "next/link";
 import { getCurrentUser } from "@/app/auth-actions";
 import { RejectionReasonDialog } from "@/components/dashboard/rejection-reason-dialog";
 import { OverviewContent } from "@/components/dashboard/overview-content";
@@ -13,6 +14,8 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import {
+  COMMERCE_INITIAL_STATUS,
+  COMMERCE_STAGE_LEGAL_VALIDATION,
   COMMERCE_STATUS_ACTIVE,
   getComplianceDecisionLabel,
 } from "@/lib/commerce-flow";
@@ -37,7 +40,7 @@ export default async function OverviewPage() {
   }
 
   if (user.role === "OFICIAL_CUMPLIMIENTO") {
-    const [processedCount, approvedCount, rejectedCount, managedCommerces] = await Promise.all([
+    const [processedCount, approvedCount, rejectedCount, pendingReviewCount, resentForReviewCount, recentResubmissions, managedCommerces] = await Promise.all([
       prisma.commerce.count({
         where: {
           complianceReviewedById: user.id,
@@ -55,6 +58,36 @@ export default async function OverviewPage() {
           complianceReviewedById: user.id,
           complianceDecision: "REJECTED",
         },
+      }),
+      prisma.commerce.count({
+        where: {
+          status: COMMERCE_INITIAL_STATUS,
+          onboardingStep: COMMERCE_STAGE_LEGAL_VALIDATION,
+        },
+      }),
+      prisma.commerce.count({
+        where: {
+          status: COMMERCE_INITIAL_STATUS,
+          onboardingStep: COMMERCE_STAGE_LEGAL_VALIDATION,
+          rejectedAt: { not: null },
+        },
+      }),
+      prisma.commerce.findMany({
+        where: {
+          status: COMMERCE_INITIAL_STATUS,
+          onboardingStep: COMMERCE_STAGE_LEGAL_VALIDATION,
+          rejectedAt: { not: null },
+        },
+        select: {
+          id: true,
+          businessName: true,
+          nit: true,
+          updatedAt: true,
+        },
+        orderBy: {
+          updatedAt: "desc",
+        },
+        take: 3,
       }),
       prisma.commerce.findMany({
         where: {
@@ -79,7 +112,6 @@ export default async function OverviewPage() {
       timeZone: "America/Bogota",
       dateStyle: "medium",
     });
-
     return (
       <div className="space-y-6">
         <div>
@@ -87,6 +119,66 @@ export default async function OverviewPage() {
           <p className="mt-2 text-sm text-muted-foreground">
             Consolide el avance de los expedientes revisados por cumplimiento.
           </p>
+        </div>
+
+        <div className="grid gap-4 lg:grid-cols-2">
+          <Link href="/approvals" className="block h-full">
+            <Card className="h-full cursor-pointer border-sky-200 bg-sky-50/70 transition-colors hover:bg-sky-100/80">
+              <CardHeader className="pb-2">
+                <CardTitle className="text-sm font-medium text-sky-900">
+                  Tienes {pendingReviewCount} aprobación{pendingReviewCount === 1 ? "" : "es"} pendiente{pendingReviewCount === 1 ? "" : "s"} por revisión
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-2">
+                <div className="text-3xl font-bold text-sky-700">{pendingReviewCount}</div>
+                <p className="text-sm text-sky-900/80">
+                  Ingresa a Aprobaciones para revisar los expedientes jurídicos que esperan concepto.
+                </p>
+              </CardContent>
+            </Card>
+          </Link>
+
+          <Link href="/approvals" className="block">
+            <Card
+              className={
+                resentForReviewCount > 0
+                  ? "h-full border-amber-200 bg-amber-50/70 transition-colors hover:bg-amber-100/80"
+                  : "h-full border-slate-200 bg-slate-50/70 transition-colors hover:bg-slate-100/80"
+              }
+            >
+              <CardHeader className="pb-2">
+                <CardTitle
+                  className={
+                    resentForReviewCount > 0
+                      ? "text-sm font-medium text-amber-900"
+                      : "text-sm font-medium text-slate-700"
+                  }
+                >
+                  Reenvíos subsanables pendientes de nueva revisión
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="flex h-full flex-col justify-between space-y-2">
+                <div
+                  className={
+                    resentForReviewCount > 0
+                      ? "text-3xl font-bold text-amber-700"
+                      : "text-3xl font-bold text-slate-600"
+                  }
+                >
+                  {resentForReviewCount}
+                </div>
+                <p
+                  className={
+                    resentForReviewCount > 0
+                      ? "text-sm text-amber-900/80"
+                      : "text-sm text-slate-600"
+                  }
+                >
+                  Revisa los expedientes que ya fueron corregidos por el asesor.
+                </p>
+              </CardContent>
+            </Card>
+          </Link>
         </div>
 
         <div className="grid gap-4 sm:grid-cols-3">

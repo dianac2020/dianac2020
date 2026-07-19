@@ -33,7 +33,7 @@ export const helpArticles: HelpArticle[] = [
       {
         title: "Roles en el Ecosistema",
         content:
-          "Como Asesor Comercial, tu rol principal es buscar y radicar comercios. La aplicación conecta tu gestión con el Gestor Jurídico (Cumplimiento de PMD), los verificadores externos (Alcanos) y el área de contratos (MF) para asegurar un proceso unificado.",
+          "Como Asesor Comercial, tu rol principal es buscar y radicar comercios. La aplicacion conecta tu gestion con el Gestor Juridico (Cumplimiento de PMD), el Supervisor de Contrato y el area de contratos y activacion (MF) para asegurar un proceso unificado.",
       },
       {
         title: "Gestión del Dashboard",
@@ -71,7 +71,7 @@ Este demo está enfocado en el flujo de vinculación de comercios y registro de 
       {
         title: "",
         content:
-          "- Administrador: Acceso total de lectura, escritura, edición y configuración global de comisiones del negocio.\n- Oficial de Cumplimiento (Abogada Andrea): Módulo legal exclusivo para auditar la documentación obligatoria de los comercios (RUT, Cámara de Comercio, Estados Financieros) y emitir las cartas de aprobación o rechazo.\n- Gestor Financiero (Operaciones MF): Encargado de la creación de los contratos de prestación de servicios, asignación de códigos y dispersión de fondos.\n- Aliado Externo (Personal de Avanti): Perfil técnico asignado para realizar las visitas de validación en campo de los locales comerciales aprobados.",
+          "- Administrador: Acceso total de lectura, escritura, edicion y configuracion global de comisiones del negocio.\n- Oficial de Cumplimiento (Abogada Andrea): Modulo legal exclusivo para auditar la documentacion obligatoria de los comercios (RUT, Camara de Comercio, Estados Financieros) y emitir las cartas de aprobacion o rechazo.\n- Gestor Financiero (Operaciones MF): Encargado de la creacion de los contratos de prestacion de servicios, asignacion de codigos y dispersion de fondos.\n- Supervisor de Contrato: Perfil tecnico asignado para realizar la validacion en sitio de los locales comerciales aprobados.",
       },
     ],
     content: `
@@ -118,7 +118,7 @@ Como admin, usted define quién puede registrar comercios, aprobar y registrar v
 
 Flujo del demo:
 
-Registro -> Carga de 6 documentos obligatorios -> Validacion Juridica -> Visita Tecnica Alcanos -> Creacion de Contrato MF
+Registro -> Carga de 6 documentos obligatorios -> Validacion Juridica -> Validacion Supervisor -> Creacion de Contrato MF
 
 ### Estados
 
@@ -142,29 +142,29 @@ Registro -> Carga de 6 documentos obligatorios -> Validacion Juridica -> Visita 
           "Una vez envías el formulario, el Gestor Jurídico (Abogada Andrea) recibe una alerta automática. Ella revisa la legalidad de los documentos y genera formalmente la carta de aprobación o negación. Si es negado por riesgos legales, el proceso del comercio finaliza de inmediato.",
       },
       {
-        title: "Etapas 2 y 3 - Visita de Alcanos y Contratación MF",
+        title: "Etapas 2 y 3 - Validacion Supervisor y Contratacion MF",
         content:
-          "Si cumplimiento aprueba, el caso pasa a Alcanos, cuyo gestor visitará el local físico para validar su existencia y experiencia mediante un formulario en sitio. Si Alcanos da el visto bueno, pasa a MF para la firma del contrato de prestación de servicios y la creación del usuario definitivo del comercio.",
+          "Si cumplimiento aprueba, el caso pasa al Supervisor de Contrato, quien visitara el local fisico para validar su existencia, el representante legal y la actividad autorizada mediante un formulario en sitio. Si el supervisor da el visto bueno, el comercio queda listo para contrato con MF.",
       },
       {
         title: "Esquema de Comisiones del Negocio",
         content:
-          "Recuerda las bases financieras pactadas en el convenio: MF cobra al comercio una comisión del 10% por financiar el valor de los productos (el comercio recibe el 900.000 de cada 1.000.000 financiado). De ese porcentaje, Alcanos cobra a MF un 5% por la operación en terreno y uso de plataforma, dejando un 5% neto de gestión para MF.",
+          "Recuerda las bases financieras pactadas en el convenio: MF cobra al comercio una comision del 10% por financiar el valor de los productos (el comercio recibe el 900.000 de cada 1.000.000 financiado). De ese porcentaje, el supervisor de contrato participa en la operacion en terreno y uso de plataforma, dejando el componente restante para la gestion de MF.",
       },
     ],
     content: `
 ## Seguimiento del trámite
 
-- Oficial Cumplimiento: valida la documentacion y aprueba para pasar a visita de Alcanos.
+- Oficial Cumplimiento: valida la documentacion y aprueba para pasar a la validacion del Supervisor de Contrato.
 - Asesor comercial: solo radica el expediente y consulta el estado del trámite.
-- Aliado externo Alcanos: realiza la validacion en campo y decide si el caso avanza a MF.
+- Supervisor de Contrato: realiza la validacion en sitio y decide si el caso queda listo para contrato con MF.
 - Si el expediente es rechazado, debe revisar observaciones y volver a subsanar documentos.
 `,
   },
   {
     slug: "registro-ventas",
-    title: "Registro de ventas con evidencia y GPS",
-    description: "Cómo registrar ventas y cumplir la validación de evidencia GPS.",
+    title: "Nueva Solicitud de Venta",
+    description: "Formulario dividido, tabla dinámica de productos y evidencia GPS obligatoria.",
     category: "General",
     roles: ["ADMIN", "COMERCIO", "OPERADOR", ...ADVISOR_COMPATIBLE_ROLES, "OFICIAL_CUMPLIMIENTO", "ALIADO_AVANTI"],
     icon: "receipt-text",
@@ -173,7 +173,7 @@ Registro -> Carga de 6 documentos obligatorios -> Validacion Juridica -> Visita 
       {
         title: "Soportes obligatorios por cada venta",
         content:
-          "Foto del cliente o comprador en el momento de la gestión.\nFoto del producto entregado, ya sea en tienda o a domicilio.\nEvidencia GPS capturada en tiempo real para la entrega del producto.",
+          "Documento o foto del cliente o comprador en el momento de la gestión.\nFoto del producto entregado, ya sea en tienda o a domicilio.\nEvidencia GPS capturada en tiempo real para la entrega del producto.",
       },
       {
         title: "Control antifraude",
@@ -187,16 +187,50 @@ Registro -> Carga de 6 documentos obligatorios -> Validacion Juridica -> Visita 
       },
     ],
     content: `
-## Ventas y evidencia
+## Nueva Solicitud de Venta
 
-Una venta requiere:
+La nueva pantalla del Comercio Aliado se compone de:
 
-- Datos del cliente y producto.
-- Foto del cliente o comprador.
-- Foto del producto entregado, ya sea en tienda o a domicilio.
-- Evidencia de entrega con GPS (lat/long capturados en tiempo real).
+- Seccion A: datos del cliente y cuenta contrato.
+- Seccion B: tabla dinamica de productos, cantidades, valores unitarios y total neto.
+- Seccion C: soportes obligatorios con evidencia GPS de entrega.
 
 Si falta la foto del cliente, la foto del producto o la geolocalización, la venta no debe registrarse como válida y se activa el proceso de alertas por correo para revisión antifraude.
+`,
+  },
+  {
+    slug: "pantallas-impactadas-backlog",
+    title: "Pantallas impactadas del backlog",
+    description: "Resumen de los módulos priorizados y su nombre operativo actual en la plataforma.",
+    category: "Gestión",
+    roles: ["ADMIN", "OPERADOR", ...ADVISOR_COMPATIBLE_ROLES, "ALIADO_AVANTI", "OFICIAL_CUMPLIMIENTO", "GESTOR_FINANCIERO", "COMERCIO"],
+    icon: "dashboard",
+    modalSubtitle: "Referencia rápida para validar los nombres funcionales y las pantallas que cambiaron en esta fase.",
+    modalBlocks: [
+      {
+        title: "Supervisor de Contrato",
+        content:
+          "La pantalla operativa se identifica como Validación Supervisor. Este módulo reemplaza la referencia anterior de Validación en Campo y concentra la revisión presencial del comercio antes de pasar a contrato.",
+      },
+      {
+        title: "Gestor Financiero / Admin",
+        content:
+          "Las vistas impactadas son Contratos y Activación y Control Financiero de Ventas. Este último incorpora una tabla horizontal tipo sábana para conciliación y seguimiento operativo.",
+      },
+      {
+        title: "Comercio Aliado",
+        content:
+          "La pantalla clave es Nueva Solicitud de Venta, compuesta por formulario dividido y tabla dinámica de productos para radicar ventas con soportes obligatorios.",
+      },
+    ],
+    content: `
+## Módulos priorizados
+
+- Supervisor de Contrato: Validacion Supervisor.
+- Gestor Financiero / Admin: Contratos y Activacion y Control Financiero de Ventas.
+- Comercio Aliado: Nueva Solicitud de Venta.
+
+Use esta referencia cuando reporte incidencias o solicite soporte funcional sobre las pantallas del backlog activo.
 `,
   },
   {
@@ -224,4 +258,3 @@ Para mantener su cuenta segura:
 `,
   },
 ];
-

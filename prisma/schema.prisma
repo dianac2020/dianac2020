@@ -82,6 +82,8 @@ model Commerce {
   advisorOwnerId           String?
   businessName             String
   legalRep                 String
+  legalRepresentative      String?
+  legalRepEmail            String?
   businessLine             String
   redescuentoPct           Decimal
   status                   String    @default("PENDING")
@@ -92,6 +94,15 @@ model Commerce {
   rejectionReason          String?
   rejectedAt               DateTime?
   contractUrl              String?
+  contractSignatureStatus  String    @default("NOT_SENT")
+  contractSignatureLinkToken String?
+  contractSignatureOtpHash String?
+  contractSignatureOtpExpiresAt DateTime?
+  contractSignatureEmailSentAt DateTime?
+  contractSignedAt         DateTime?
+  contractSignedIp         String?
+  contractTermsAcceptedAt  DateTime?
+  contractSignedFileName   String?
   activatedById            String?
   activatedAt              DateTime?
   avantiVerifiedLocal      Boolean   @default(false)
@@ -131,6 +142,7 @@ model Client {
   address     String?
   phone       String?
   email       String?
+  contractAccount String?
   creditLimit Decimal?
 
   sales        Sale[]
@@ -150,19 +162,23 @@ model Product {
 }
 
 model Sale {
-  id           String   @id @default(uuid())
-  commerceId   String
-  commerce     Commerce @relation(fields: [commerceId], references: [id], onDelete: Cascade)
-  clientId     String
-  client       Client   @relation(fields: [clientId], references: [id])
-  productId    String
-  product      Product  @relation(fields: [productId], references: [id])
-  saleValue    Decimal
-  installments Int
-  serial       String?
-  createdAt    DateTime @default(now())
+  id               String   @id @default(uuid())
+  commerceId       String
+  commerce         Commerce @relation(fields: [commerceId], references: [id], onDelete: Cascade)
+  clientId         String
+  client           Client   @relation(fields: [clientId], references: [id])
+  productId        String?
+  product          Product? @relation(fields: [productId], references: [id])
+  saleValue        Decimal
+  installments     Int
+  serial           String?
+  paymentStatus    String   @default("PENDIENTE_RADICACION")
+  paymentScheduledAt DateTime?
+  paymentPaidAt    DateTime?
+  createdAt        DateTime @default(now())
 
   evidences SaleEvidence[]
+  lineItems SaleLineItem[]
 }
 
 model SaleEvidence {
@@ -175,6 +191,18 @@ model SaleEvidence {
   gpsLong     Decimal?
   gpsAccuracy Decimal?
   capturedAt  DateTime @default(now())
+}
+
+model SaleLineItem {
+  id           String   @id @default(uuid())
+  saleId       String
+  sale         Sale     @relation(fields: [saleId], references: [id], onDelete: Cascade)
+  businessLine String
+  description  String
+  quantity     Int
+  unitValue    Decimal
+  totalValue   Decimal
+  createdAt    DateTime @default(now())
 }
 
 model CreditBureauCheck {

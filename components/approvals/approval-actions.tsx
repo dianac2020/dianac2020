@@ -5,6 +5,15 @@ import { useRouter } from "next/navigation";
 import { CheckCircle2, Eye, FileText, XCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import {
   Dialog,
@@ -19,16 +28,22 @@ import { toast } from "sonner";
 import { complianceApproveCommerce, rejectCommerce } from "@/app/actions";
 import {
   COMMERCE_STAGE_LEGAL_VALIDATION,
+  COMPLIANCE_REJECTION_SUBSANABLE,
+  COMPLIANCE_REJECTION_TERMINAL,
   getCommerceDocumentUrl,
   getCommerceRequiredDocuments,
 } from "@/lib/commerce-flow";
 import { isAdvisorRole } from "@/lib/role-access";
+import { uploadFileToS3 } from "@/lib/upload-to-s3";
+
+type DecisionMode = "approve" | "reject" | null;
 
 export function ApprovalActions({
   commerceId,
   businessName,
   nit,
   legalRep,
+  legalRepEmail,
   businessLine,
   redescuentoLabel,
   attachments,
@@ -40,38 +55,66 @@ export function ApprovalActions({
   businessName: string;
   nit: string;
   legalRep: string;
+  legalRepEmail?: string | null;
   businessLine: string;
   redescuentoLabel: string;
-  attachments: Array<{ type: string; url: string }>;
+  attachments: Array<{ type: string; accessUrl: string }>;
   rejectionReason?: string | null;
   onboardingStep: string;
   role: string;
 }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
-  const [rejectDialogOpen, setRejectDialogOpen] = useState(false);
-  const [rejectReason, setRejectReason] = useState("");
+  const [decisionMode, setDecisionMode] = useState<DecisionMode>(null);
+  const [decisionObservation, setDecisionObservation] = useState("");
+  const [rejectionType, setRejectionType] = useState(COMPLIANCE_REJECTION_SUBSANABLE);
+  const [signedDocumentFile, setSignedDocumentFile] = useState<File | null>(null);
   const [loadingAction, setLoadingAction] = useState<"approve" | "reject" | null>(null);
 
   const isAdmin = role === "ADMIN";
   const isCompliance = role === "OFICIAL_CUMPLIMIENTO";
   const canComplianceApprove = isCompliance && onboardingStep === COMMERCE_STAGE_LEGAL_VALIDATION;
-  const canAdminApprove = isAdmin;
-  const canApprove = canAdminApprove || canComplianceApprove;
-  const canReject = isAdmin || isCompliance;
+  const canApprove = canComplianceApprove;
+  const canReject = isCompliance;
 
   const requiredDocuments = useMemo(
     () =>
       getCommerceRequiredDocuments().map((document) => ({
         ...document,
-        url: getCommerceDocumentUrl(attachments, document.key),
+        accessUrl: getCommerceDocumentUrl(
+          attachments.map((attachment) => ({ type: attachment.type, url: attachment.accessUrl })),
+          document.key,
+        ),
       })),
     [attachments],
   );
-  const hasCompleteRequiredDocuments = requiredDocuments.every((document) => Boolean(document.url));
+  const hasCompleteRequiredDocuments = requiredDocuments.every((document) => Boolean(document.accessUrl));
+  const hasValidObservation = decisionObservation.trim().length >= 10;
+  const canSubmitDecision = Boolean(signedDocumentFile) && hasValidObservation;
 
   if (isAdvisorRole(role) || role === "ALIADO_AVANTI") {
     return null;
+  }
+
+  function resetDecisionState() {
+    setDecisionMode(null);
+    setDecisionObservation("");
+    setRejectionType(COMPLIANCE_REJECTION_SUBSANABLE);
+    setSignedDocumentFile(null);
+    setLoadingAction(null);
+  }
+
+  async function uploadSignedDocument(target: "approve" | "reject") {
+    if (!signedDocumentFile) {
+      throw new Error("Debe adjuntar el comunicado firmado antes de continuar");
+    }
+
+    const upload = await uploadFileToS3(
+      signedDocumentFile,
+      `commerces/${commerceId}/compliance/${target}`,
+    );
+
+    return upload.url;
   }
 
   async function handleApprove() {
@@ -79,24 +122,31 @@ export function ApprovalActions({
       return;
     }
 
-    const confirmed = window.confirm("¿Está seguro de aprobar definitivamente este trámite?");
-    if (!confirmed) {
+    if (!hasCompleteRequiredDocuments) {
+      toast.error("Debe validar todos los documentos obligatorios antes de aprobar");
+      return;
+    }
+
+    if (!canSubmitDecision) {
+      toast.error("Debe cargar el comunicado firmado y registrar una observación clara");
       return;
     }
 
     setLoadingAction("approve");
     try {
-      const result = await complianceApproveCommerce(commerceId);
+      const signedDocumentUrl = await uploadSignedDocument("approve");
+      const result = await complianceApproveCommerce({
+        commerceId,
+        signedDocumentUrl,
+        observation: decisionObservation,
+      });
       if (!result.success) {
         throw new Error(result.error || "No se pudo aprobar el comercio");
       }
 
-      toast.success(
-        isAdmin
-          ? "Trámite aprobado correctamente"
-          : "Comercio aprobado y enviado a Validación en Campo",
-      );
+      toast.success("Comercio aprobado y enviado a Validacion Supervisor del Contrato");
       setOpen(false);
+      resetDecisionState();
       router.refresh();
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "No se pudo aprobar el comercio");
@@ -110,17 +160,31 @@ export function ApprovalActions({
       return;
     }
 
+    if (!canSubmitDecision) {
+      toast.error("Debe cargar el comunicado firmado y registrar el motivo detallado");
+      return;
+    }
+
     setLoadingAction("reject");
     try {
-      const result = await rejectCommerce(commerceId, rejectReason);
+      const signedDocumentUrl = await uploadSignedDocument("reject");
+      const result = await rejectCommerce({
+        commerceId,
+        rejectionReason: decisionObservation,
+        rejectionType,
+        signedDocumentUrl,
+      });
       if (!result.success) {
         throw new Error(result.error || "No se pudo rechazar el comercio");
       }
 
-      toast.success("Comercio rechazado de forma definitiva");
+      toast.success(
+        rejectionType === COMPLIANCE_REJECTION_SUBSANABLE
+          ? "Comercio devuelto para subsanación documental"
+          : "Comercio rechazado de forma definitiva",
+      );
       setOpen(false);
-      setRejectDialogOpen(false);
-      setRejectReason("");
+      resetDecisionState();
       router.refresh();
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "No se pudo rechazar el comercio");
@@ -135,9 +199,7 @@ export function ApprovalActions({
       onOpenChange={(nextOpen) => {
         setOpen(nextOpen);
         if (!nextOpen) {
-          setRejectDialogOpen(false);
-          setRejectReason("");
-          setLoadingAction(null);
+          resetDecisionState();
         }
       }}
     >
@@ -151,7 +213,7 @@ export function ApprovalActions({
         <DialogHeader className="space-y-2">
           <DialogTitle>Expediente Jurídico del Comercio</DialogTitle>
           <DialogDescription>
-            Revise los documentos obligatorios y defina si el comercio avanza o se rechaza.
+            Revise los documentos obligatorios y emita el concepto jurídico según su rol actual.
           </DialogDescription>
         </DialogHeader>
 
@@ -164,6 +226,7 @@ export function ApprovalActions({
           <div>
             <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Representante legal</p>
             <p className="mt-1 text-sm text-foreground">{legalRep}</p>
+            <p className="text-xs text-muted-foreground">{legalRepEmail?.trim() || "Correo no registrado"}</p>
           </div>
           <div>
             <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Actividad económica</p>
@@ -184,7 +247,7 @@ export function ApprovalActions({
               </p>
             </div>
             <Badge variant="outline">
-              {requiredDocuments.filter((document) => document.url).length}/{requiredDocuments.length} listos
+              {requiredDocuments.filter((document) => document.accessUrl).length}/{requiredDocuments.length} listos
             </Badge>
           </div>
 
@@ -199,13 +262,13 @@ export function ApprovalActions({
                   <div>
                     <p className="text-sm font-medium text-foreground">{document.label}</p>
                     <p className="text-xs text-muted-foreground">
-                      {document.url ? "Documento cargado y listo para revisión." : "Documento no disponible en este expediente."}
+                      {document.accessUrl ? "Documento cargado y listo para revisión." : "Documento no disponible en este expediente."}
                     </p>
                   </div>
                 </div>
-                {document.url ? (
+                {document.accessUrl ? (
                   <a
-                    href={document.url}
+                    href={document.accessUrl}
                     target="_blank"
                     rel="noreferrer"
                     className="inline-flex h-8 items-center justify-center rounded-md border px-3 text-sm font-medium text-foreground transition-colors hover:bg-accent"
@@ -226,101 +289,169 @@ export function ApprovalActions({
           <div className="rounded-xl border border-border bg-background p-4">
             <div className="flex items-center gap-2 text-sm font-semibold text-foreground">
               <XCircle className="h-4 w-4 text-rose-600" />
-              Motivo de rechazo
+              Última observación registrada
             </div>
             <p className="mt-3 whitespace-pre-wrap text-sm leading-6 text-muted-foreground">{rejectionReason}</p>
           </div>
         )}
 
+        {isAdmin && (
+          <div className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-600">
+            Vista de solo lectura para Administrator
+          </div>
+        )}
+
+        {isCompliance && decisionMode && (
+          <div className="rounded-xl border border-border bg-background p-4">
+            <div className="space-y-1">
+              <h3 className="text-sm font-semibold text-foreground">
+                {decisionMode === "approve" ? "Confirmar aprobación jurídica" : "Registrar rechazo jurídico"}
+              </h3>
+              <p className="text-xs text-muted-foreground">
+                {decisionMode === "approve"
+                  ? "Adjunte el comunicado firmado y registre la observación final antes de enviar el expediente a la siguiente etapa."
+                  : "Adjunte el comunicado firmado, defina el tipo de rechazo y detalle las observaciones para el asesor comercial."}
+              </p>
+            </div>
+
+            <div className="mt-4 grid gap-4">
+              <div className="grid gap-2">
+                <Label htmlFor={`compliance-signed-document-${commerceId}`}>Comunicado firmado</Label>
+                <Input
+                  id={`compliance-signed-document-${commerceId}`}
+                  type="file"
+                  accept=".pdf,image/*"
+                  onChange={(event) => setSignedDocumentFile(event.target.files?.[0] ?? null)}
+                  disabled={loadingAction !== null}
+                />
+                <p className="text-xs text-muted-foreground">
+                  {signedDocumentFile
+                    ? `Archivo listo: ${signedDocumentFile.name}`
+                    : "Debe seleccionar un archivo antes de confirmar la decisión."}
+                </p>
+              </div>
+
+              {decisionMode === "reject" && (
+                <div className="grid gap-2">
+                  <Label htmlFor={`rejection-type-${commerceId}`}>Tipo de rechazo</Label>
+                  <Select
+                    value={rejectionType}
+                    onValueChange={setRejectionType}
+                    disabled={loadingAction !== null}
+                  >
+                    <SelectTrigger id={`rejection-type-${commerceId}`}>
+                      <SelectValue placeholder="Seleccione el tipo de rechazo" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value={COMPLIANCE_REJECTION_SUBSANABLE}>Subsanable</SelectItem>
+                      <SelectItem value={COMPLIANCE_REJECTION_TERMINAL}>No subsanable / terminal</SelectItem>
+                    </SelectContent>
+                  </Select>
+                  <p className="text-xs text-muted-foreground">
+                    {rejectionType === COMPLIANCE_REJECTION_SUBSANABLE
+                      ? "El asesor podrá corregir los soportes y devolver el expediente a la bandeja de cumplimiento."
+                      : "El expediente quedará cerrado y no podrá volver al flujo operativo desde esta decisión."}
+                  </p>
+                </div>
+              )}
+
+              <div className="grid gap-2">
+                <Label htmlFor={`compliance-observation-${commerceId}`}>
+                  {decisionMode === "approve" ? "Observación final" : "Observación / motivo"}
+                </Label>
+                <Textarea
+                  id={`compliance-observation-${commerceId}`}
+                  value={decisionObservation}
+                  onChange={(event) => setDecisionObservation(event.target.value)}
+                  placeholder={
+                    decisionMode === "approve"
+                      ? "Registre el concepto final emitido por cumplimiento para dejar trazabilidad del expediente."
+                      : "Explique con claridad el motivo del rechazo y las acciones esperadas por parte del asesor."
+                  }
+                  className="min-h-28"
+                  disabled={loadingAction !== null}
+                />
+                <p className="text-xs text-muted-foreground">
+                  La observación es obligatoria y debe tener al menos 10 caracteres.
+                </p>
+              </div>
+            </div>
+          </div>
+        )}
+
         <DialogFooter className="gap-2 sm:justify-between">
           <div className="text-xs text-muted-foreground">
-            Si se rechaza el comercio, el proceso queda finalizado y no debe avanzar a credenciales.
+            {isAdmin
+              ? "Puede revisar el expediente y la documentación, pero no emitir decisiones desde esta vista."
+              : decisionMode === "reject" && rejectionType === COMPLIANCE_REJECTION_SUBSANABLE
+                ? "El rechazo subsanable devuelve el caso al asesor para corregir documentos y reenviar el expediente."
+                : decisionMode === "reject"
+                  ? "El rechazo terminal detiene el proceso y no debe avanzar a las siguientes etapas."
+                  : !hasCompleteRequiredDocuments
+                    ? "Faltan documentos obligatorios. Complete la revisión documental antes de aprobar."
+                    : "La aprobación jurídica moverá el expediente a la siguiente etapa configurada del flujo."}
           </div>
           <div className="flex flex-col gap-2 sm:flex-row">
-            {canReject && (
+            {isCompliance && decisionMode === null && canReject && (
               <Button
                 type="button"
                 variant="destructive"
-                onClick={() => setRejectDialogOpen(true)}
+                onClick={() => setDecisionMode("reject")}
                 disabled={loadingAction !== null}
               >
-                Solicitar rechazo
+                Rechazar
               </Button>
             )}
-            <Button
-              type="button"
-              onClick={handleApprove}
-              disabled={loadingAction !== null || (!isAdmin && (!canComplianceApprove || !hasCompleteRequiredDocuments))}
-              className="gap-2"
-            >
-              <CheckCircle2 className="h-4 w-4" />
-              {loadingAction === "approve" ? "Aprobando..." : "Aprobar"}
-            </Button>
+            {isCompliance && decisionMode === null && (
+              <Button
+                type="button"
+                onClick={() => setDecisionMode("approve")}
+                disabled={loadingAction !== null || !canComplianceApprove || !hasCompleteRequiredDocuments}
+                className="gap-2"
+              >
+                <CheckCircle2 className="h-4 w-4" />
+                Aprobar
+              </Button>
+            )}
+            {isCompliance && decisionMode !== null && (
+              <>
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={resetDecisionState}
+                  disabled={loadingAction !== null}
+                >
+                  Cancelar
+                </Button>
+                <Button
+                  type="button"
+                  variant={decisionMode === "reject" ? "destructive" : "default"}
+                  onClick={decisionMode === "approve" ? handleApprove : handleReject}
+                  disabled={
+                    loadingAction !== null ||
+                    !canSubmitDecision ||
+                    (decisionMode === "approve" && (!canComplianceApprove || !hasCompleteRequiredDocuments))
+                  }
+                  className="gap-2"
+                >
+                  {decisionMode === "approve" ? (
+                    <CheckCircle2 className="h-4 w-4" />
+                  ) : (
+                    <XCircle className="h-4 w-4" />
+                  )}
+                  {loadingAction === "approve"
+                    ? "Aprobando..."
+                    : loadingAction === "reject"
+                      ? "Guardando rechazo..."
+                      : decisionMode === "approve"
+                        ? "Confirmar aprobación"
+                        : "Confirmar rechazo"}
+                </Button>
+              </>
+            )}
           </div>
         </DialogFooter>
       </DialogContent>
-
-      <Dialog
-        open={rejectDialogOpen}
-        onOpenChange={(nextOpen) => {
-          setRejectDialogOpen(nextOpen);
-          if (!nextOpen && loadingAction !== "reject") {
-            setRejectReason("");
-          }
-        }}
-      >
-        <DialogContent className="sm:max-w-xl">
-          <DialogHeader className="space-y-2">
-            <DialogTitle>Solicitar rechazo del trámite</DialogTitle>
-            <DialogDescription>
-              Registre el motivo del rechazo para devolver las observaciones al Comercio Aliado.
-            </DialogDescription>
-          </DialogHeader>
-
-          <div className="rounded-xl border border-border bg-muted/20 p-4">
-            <p className="text-sm font-semibold text-foreground">{businessName}</p>
-            <p className="mt-1 text-xs text-muted-foreground">
-              NIT {nit} · El motivo es obligatorio antes de continuar.
-            </p>
-          </div>
-
-          <div>
-            <div className="flex items-center gap-2 text-sm font-semibold text-foreground">
-              <XCircle className="h-4 w-4 text-rose-600" />
-              Motivo del rechazo
-            </div>
-            <Textarea
-              value={rejectReason}
-              onChange={(event) => setRejectReason(event.target.value)}
-              placeholder="Explique con claridad el motivo del rechazo jurídico para dejar trazabilidad."
-              className="mt-3 min-h-32"
-              disabled={loadingAction === "reject"}
-            />
-          </div>
-
-          <DialogFooter className="gap-2">
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => {
-                setRejectDialogOpen(false);
-                setRejectReason("");
-              }}
-              disabled={loadingAction === "reject"}
-            >
-              Cancelar
-            </Button>
-            <Button
-              type="button"
-              variant="destructive"
-              onClick={handleReject}
-              disabled={loadingAction !== null || rejectReason.trim().length < 10}
-            >
-              {loadingAction === "reject" ? "Guardando rechazo..." : "Enviar solicitud de rechazo"}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
     </Dialog>
   );
 }

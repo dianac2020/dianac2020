@@ -1,4 +1,4 @@
-﻿export const INTERNAL_USER_ROLES = [
+export const INTERNAL_USER_ROLES = [
   "ADMIN",
   "OPERADOR",
   "ASESOR_COMERCIAL",
@@ -23,8 +23,8 @@ export const OFFICIAL_INTERNAL_USERS = [
   },
   {
     role: "ALIADO_AVANTI",
-    name: "Visitas Alcanos",
-    email: "visitas.alcanos@appmototool.com",
+    name: "Supervisor de Contrato",
+    email: "supervisor.contrato@appmototool.com",
   },
   {
     role: "OFICIAL_CUMPLIMIENTO",
@@ -46,7 +46,7 @@ export const INTERNAL_USER_ROLE_OPTIONS: Array<{ value: InternalUserRole; label:
   { value: "ADMIN", label: "Admin" },
   { value: "OPERADOR", label: "Supervisor comercial" },
   { value: "ASESOR_COMERCIAL", label: "Asesor comercial" },
-  { value: "ALIADO_AVANTI", label: "Aliado externo Alcanos" },
+  { value: "ALIADO_AVANTI", label: "Supervisor de Contrato" },
   { value: "OFICIAL_CUMPLIMIENTO", label: "Oficial de cumplimiento" },
   { value: "GESTOR_FINANCIERO", label: "Gestor financiero" },
 ];

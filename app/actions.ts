@@ -2,6 +2,7 @@
 
 import prisma from "@/lib/prisma";
 import { revalidatePath } from "next/cache";
+import { headers } from "next/headers";
 import { hash } from "bcryptjs";
 import { getCurrentUser } from "@/app/auth-actions";
 import crypto from "node:crypto";
@@ -29,15 +30,20 @@ import {
   AVANTI_STATUS_REJECTED,
   buildCommerceCode,
   COMMERCE_INITIAL_STATUS,
+  COMMERCE_STAGE_LEGAL_CORRECTION_REQUIRED,
   COMMERCE_STAGE_COMPLETED,
   COMMERCE_STAGE_FIELD_VALIDATION,
   COMMERCE_STAGE_MANAGER_APPROVED,
   COMMERCE_STAGE_LEGAL_VALIDATION,
   COMMERCE_REDESCUENTO_OPTIONS,
+  COMMERCE_STATUS_APPROVED,
   COMMERCE_STATUS_ACTIVE,
+  COMMERCE_STATUS_CHANGES_REQUIRED,
   COMMERCE_STATUS_REJECTED,
   COMPLIANCE_DECISION_APPROVED,
   COMPLIANCE_DECISION_REJECTED,
+  COMPLIANCE_REJECTION_SUBSANABLE,
+  COMPLIANCE_REJECTION_TERMINAL,
   LEGACY_COMMERCE_DOCUMENT_TYPES,
   isValidCommerceRedescuento,
 } from "@/lib/commerce-flow";
@@ -47,6 +53,7 @@ import {
   isAdvisorRole,
 } from "@/lib/role-access";
 import { validateCommerceStorageUrl } from "@/lib/commerce-attachment-url";
+import { uploadBufferToS3 } from "@/lib/s3";
 import { resolveLocalSupportTicket, saveLocalSupportTicket } from "@/lib/support-ticket-storage";
 import { advisorRegistrationSchema } from "@/lib/advisor-validation";
 
@@ -59,6 +66,12 @@ const ADVISOR_PERSONAL_DOCUMENTS: Array<{
   { key: "ASESOR_CEDULA", required: true },
   { key: "ASESOR_HOJA_VIDA", required: false },
 ];
+
+const CONTRACT_SIGNATURE_STATUS_NOT_SENT = "NOT_SENT";
+const CONTRACT_SIGNATURE_STATUS_PENDING_CLIENT = "PENDING_CLIENT_SIGNATURE";
+const CONTRACT_SIGNATURE_STATUS_SIGNED_DIGITAL = "SIGNED_DIGITAL";
+const DIGITAL_SIGNED_CONTRACT_FILE_NAME = "Contrato_Firmado_Digitalmente.pdf";
+const DIGITAL_SIGNED_CONTRACT_MOCK_URL = "/mock-files/contrato_demo.pdf";
 
 function buildUserDocumentUrl(document: { id: string; url: string | null; content: Uint8Array | null }) {
   return document.content || document.url ? `/api/documents/${document.id}` : null;
@@ -84,6 +97,126 @@ async function requireUser(roles?: string[]) {
     return { ok: false as const, error: "No autorizado" };
   }
   return { ok: true as const, user };
+}
+
+function hashContractOtpCode(code: string) {
+  return crypto.createHash("sha256").update(code).digest("hex");
+}
+
+function sanitizePdfText(value: string) {
+  return value
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[\\()]/g, "\\$&")
+    .replace(/[^\x20-\x7E]/g, "");
+}
+
+function buildDigitallySignedContractPdfBuffer(input: {
+  businessName: string;
+  nit: string;
+  legalRepresentative: string;
+  signedAt: Date;
+  ipAddress: string;
+}) {
+  const signedAtLabel = new Intl.DateTimeFormat("es-CO", {
+    timeZone: "America/Bogota",
+    dateStyle: "medium",
+    timeStyle: "short",
+  }).format(input.signedAt);
+
+  const lines = [
+    "Contrato de Corresponsabilidad - Firma Digital",
+    "",
+    `Comercio: ${input.businessName}`,
+    `NIT: ${input.nit}`,
+    `Representante Legal: ${input.legalRepresentative || "No registrado"}`,
+    `Fecha de firma: ${signedAtLabel}`,
+    `IP registrada: ${input.ipAddress || "IP no disponible"}`,
+    "",
+    "Documento generado automaticamente tras la firma digital via OTP.",
+  ];
+
+  const contentLines = [
+    "BT",
+    "/F1 12 Tf",
+    "50 760 Td",
+    ...lines.flatMap((line, index) =>
+      index === 0 ? [`(${sanitizePdfText(line)}) Tj`] : ["0 -18 Td", `(${sanitizePdfText(line)}) Tj`],
+    ),
+    "ET",
+  ];
+
+  const streamContent = `${contentLines.join("\n")}\n`;
+  const pdfParts = [
+    "%PDF-1.4\n",
+    "1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n",
+    "2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n",
+    "3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>\nendobj\n",
+    "4 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>\nendobj\n",
+    `5 0 obj\n<< /Length ${streamContent.length} >>\nstream\n${streamContent}endstream\nendobj\n`,
+  ];
+
+  let offset = 0;
+  const offsets = [0];
+  for (const part of pdfParts) {
+    offsets.push(offset);
+    offset += part.length;
+  }
+
+  const xrefOffset = offset;
+  const xrefEntries = [
+    "0000000000 65535 f ",
+    ...offsets.slice(1).map((entryOffset) => `${entryOffset.toString().padStart(10, "0")} 00000 n `),
+  ];
+
+  const pdf = `${pdfParts.join("")}xref\n0 6\n${xrefEntries.join("\n")}\ntrailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n${xrefOffset}\n%%EOF`;
+  return Buffer.from(pdf, "utf-8");
+}
+
+async function getRequestIpAddress() {
+  const headerStore = await headers();
+  const forwardedFor = headerStore.get("x-forwarded-for");
+  if (forwardedFor) {
+    return forwardedFor.split(",")[0]?.trim() || "IP no disponible";
+  }
+
+  const realIp = headerStore.get("x-real-ip");
+  return realIp?.trim() || "IP no disponible";
+}
+
+async function sendEmailViaResend(input: { to: string; subject: string; html: string }) {
+  const apiKey = process.env.RESEND_API_KEY?.trim();
+  const from = process.env.RESEND_FROM_EMAIL?.trim();
+  if (!apiKey || !from) {
+    return { ok: false as const, error: "Servicio de correo no configurado" };
+  }
+
+  try {
+    const response = await fetch("https://api.resend.com/emails", {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${apiKey}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        from,
+        to: input.to,
+        subject: input.subject,
+        html: input.html,
+      }),
+    });
+
+    if (!response.ok) {
+      const body = await response.text().catch(() => "");
+      console.error("Error enviando correo (Resend)", response.status, body);
+      return { ok: false as const, error: "No se pudo enviar el correo" };
+    }
+
+    return { ok: true as const };
+  } catch (error) {
+    console.error("Error enviando correo (Resend)", error);
+    return { ok: false as const, error: "No se pudo enviar el correo" };
+  }
 }
 
 function canManageAdvisorDirectory(user: { role: string; canCreateAdvisors: boolean }) {
@@ -186,10 +319,24 @@ type CommerceAttachmentInput = {
 };
 
 const DEFAULT_COMMERCE_REDESCUENTO = COMMERCE_REDESCUENTO_OPTIONS[0]?.value ?? "0.01";
+const COMPLIANCE_APPROVAL_ATTACHMENT_TYPE = "COMPLIANCE_APPROVAL_COMMUNICADO";
+const COMPLIANCE_REJECTION_ATTACHMENT_TYPE = "COMPLIANCE_REJECTION_COMMUNICADO";
 const COMMERCE_ATTACHMENT_LABELS = new Map<string, string>([
   ...ADVISOR_RADICATION_DOCUMENTS.map((document) => [document.key, document.label] as const),
   ...ADVISOR_OPTIONAL_RADICATION_DOCUMENTS.map((document) => [document.key, document.label] as const),
 ]);
+
+function buildComplianceAttachmentUrl(url: string, label: string) {
+  const validation = validateCommerceStorageUrl(url.trim(), label);
+  if (!validation.ok) {
+    return { success: false as const, error: validation.error };
+  }
+
+  return {
+    success: true as const,
+    url: validation.url,
+  };
+}
 
 function buildCommerceAttachments(formData: FormData) {
   const advisorRadicationAttachments = ADVISOR_RADICATION_DOCUMENTS.map((document) => ({
@@ -272,14 +419,22 @@ export async function createCommerce(formData: FormData) {
 
   const nit = (formData.get("nit") as string | null)?.trim();
   const businessName = (formData.get("businessName") as string | null)?.trim();
-  const legalRep = (formData.get("legalRep") as string | null)?.trim();
+  const legalRep =
+    (formData.get("legalRepresentative") as string | null)?.trim() ||
+    (formData.get("legalRep") as string | null)?.trim();
+  const legalRepEmail = (formData.get("legalRepEmail") as string | null)?.trim().toLowerCase();
   const businessLine = (formData.get("businessLine") as string | null)?.trim();
   const productToSell = (formData.get("productToSell") as string | null)?.trim();
   const redescuentoPctRaw = (formData.get("redescuentoPct") as string | null)?.trim() || DEFAULT_COMMERCE_REDESCUENTO;
   const advisorCode = (formData.get("advisorCode") as string | null)?.trim();
+  const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-  if (!nit || !businessName || !businessLine || !redescuentoPctRaw) {
+  if (!nit || !businessName || !businessLine || !redescuentoPctRaw || !legalRepEmail) {
     return { success: false, error: "Todos los campos son requeridos" };
+  }
+
+  if (!emailPattern.test(legalRepEmail)) {
+    return { success: false, error: "Debe registrar un correo electrónico válido para el representante legal" };
   }
 
   if (isAdvisorRole(auth.user.role) && !advisorCode) {
@@ -335,6 +490,8 @@ export async function createCommerce(formData: FormData) {
         nit,
         businessName,
         legalRep: legalRep || "Pendiente por validar",
+        legalRepresentative: legalRep || null,
+        legalRepEmail,
         businessLine: productToSell ? `${businessLine} | Producto: ${productToSell}` : businessLine,
         redescuentoPct,
         status: COMMERCE_INITIAL_STATUS,
@@ -375,7 +532,7 @@ export async function createCommerce(formData: FormData) {
 }
 
 export async function uploadCommerceDocs(commerceId: string, formData: FormData) {
-  const auth = await requireUser(["ADMIN", "OPERADOR"]);
+  const auth = await requireUser(["ADMIN", "OPERADOR", ...ADVISOR_COMPATIBLE_ROLES]);
   if (!auth.ok) return { success: false, error: auth.error };
   const attachmentsResult = buildCommerceAttachments(formData);
   if (!attachmentsResult.success) {
@@ -383,11 +540,53 @@ export async function uploadCommerceDocs(commerceId: string, formData: FormData)
   }
 
   try {
+    const commerce = await prisma.commerce.findUnique({
+      where: { id: commerceId },
+      select: {
+        id: true,
+        advisorOwnerId: true,
+        status: true,
+        onboardingStep: true,
+        rejectionReason: true,
+        rejectedAt: true,
+      },
+    });
+
+    if (!commerce) {
+      return { success: false, error: "El comercio no existe o ya no está disponible" };
+    }
+
+    if (isAdvisorRole(auth.user.role)) {
+      if (commerce.advisorOwnerId !== auth.user.id) {
+        return { success: false, error: "Solo el asesor dueño del expediente puede corregir esta radicación" };
+      }
+
+      if (
+        commerce.status !== COMMERCE_STATUS_CHANGES_REQUIRED ||
+        commerce.onboardingStep !== COMMERCE_STAGE_LEGAL_CORRECTION_REQUIRED
+      ) {
+        return {
+          success: false,
+          error: "Este expediente no está habilitado para corrección documental en este momento",
+        };
+      }
+    }
+
+    const isCorrectionResubmission =
+      commerce.status === COMMERCE_STATUS_CHANGES_REQUIRED &&
+      commerce.onboardingStep === COMMERCE_STAGE_LEGAL_CORRECTION_REQUIRED;
+
     await prisma.$transaction([
       prisma.commerceAttachment.deleteMany({
         where: {
           commerceId,
-          type: { in: attachmentsResult.attachments.map((attachment) => attachment.type) },
+          type: {
+            in: [
+              ...attachmentsResult.attachments.map((attachment) => attachment.type),
+              COMPLIANCE_APPROVAL_ATTACHMENT_TYPE,
+              COMPLIANCE_REJECTION_ATTACHMENT_TYPE,
+            ],
+          },
         },
       }),
       prisma.commerceAttachment.createMany({
@@ -405,8 +604,8 @@ export async function uploadCommerceDocs(commerceId: string, formData: FormData)
           complianceDecision: null,
           complianceReviewedById: null,
           complianceReviewedAt: null,
-          rejectionReason: null,
-          rejectedAt: null,
+          rejectionReason: isCorrectionResubmission ? commerce.rejectionReason : null,
+          rejectedAt: isCorrectionResubmission ? commerce.rejectedAt : null,
           contractUrl: null,
           activatedById: null,
           activatedAt: null,
@@ -428,7 +627,7 @@ export async function uploadCommerceDocs(commerceId: string, formData: FormData)
 }
 
 export async function updateCommerceRedescuento(commerceId: string, redescuentoPctRaw: string) {
-  const auth = await requireUser(["ADMIN", "OPERADOR"]);
+  const auth = await requireUser(["ADMIN", "OPERADOR", "GESTOR_FINANCIERO"]);
   if (!auth.ok) return { success: false as const, error: auth.error };
 
   const redescuentoPct = Number(redescuentoPctRaw);
@@ -455,28 +654,68 @@ export async function updateCommerceRedescuento(commerceId: string, redescuentoP
   }
 }
 
-export async function complianceApproveCommerce(commerceId: string) {
-  const auth = await requireUser(["ADMIN", "OFICIAL_CUMPLIMIENTO"]);
+export async function complianceApproveCommerce(input: {
+  commerceId: string;
+  signedDocumentUrl: string;
+  observation: string;
+}) {
+  const auth = await requireUser(["OFICIAL_CUMPLIMIENTO"]);
   if (!auth.ok) return { success: false, error: auth.error };
 
+  const commerceId = input.commerceId.trim();
+  const observation = input.observation.trim();
+  const signedDocument = buildComplianceAttachmentUrl(
+    input.signedDocumentUrl,
+    "el comunicado firmado de aprobación",
+  );
+
+  if (!commerceId) {
+    return { success: false, error: "Debe seleccionar un comercio válido" };
+  }
+
+  if (observation.length < 10) {
+    return { success: false, error: "Debe registrar una observación clara antes de aprobar" };
+  }
+
+  if (!signedDocument.success) {
+    return { success: false, error: signedDocument.error };
+  }
+
   try {
-    await prisma.commerce.update({
-      where: { id: commerceId },
-      data: {
-        onboardingStep: COMMERCE_STAGE_FIELD_VALIDATION,
-        status: COMMERCE_INITIAL_STATUS,
-        complianceDecision: COMPLIANCE_DECISION_APPROVED,
-        complianceReviewedById: auth.user.id,
-        complianceReviewedAt: new Date(),
-        rejectionReason: null,
-        rejectedAt: null,
-        avantiVerifiedLocal: false,
-        avantiVerifiedRep: false,
-        avantiVerifiedExperience: false,
-        avantiNotes: null,
-        avantiStatus: AVANTI_STATUS_PENDING,
-      },
-    });
+    await prisma.$transaction([
+      prisma.commerceAttachment.deleteMany({
+        where: {
+          commerceId,
+          type: {
+            in: [COMPLIANCE_APPROVAL_ATTACHMENT_TYPE, COMPLIANCE_REJECTION_ATTACHMENT_TYPE],
+          },
+        },
+      }),
+      prisma.commerceAttachment.create({
+        data: {
+          commerceId,
+          type: COMPLIANCE_APPROVAL_ATTACHMENT_TYPE,
+          url: signedDocument.url,
+        },
+      }),
+      prisma.commerce.update({
+        where: { id: commerceId },
+        data: {
+          onboardingStep: COMMERCE_STAGE_FIELD_VALIDATION,
+          status: COMMERCE_INITIAL_STATUS,
+          complianceDecision: COMPLIANCE_DECISION_APPROVED,
+          complianceReviewedById: auth.user.id,
+          complianceReviewedAt: new Date(),
+          rejectionReason: null,
+          rejectedAt: null,
+          avantiVerifiedLocal: false,
+          avantiVerifiedRep: false,
+          avantiVerifiedExperience: false,
+          avantiNotes: null,
+          avantiStatus: AVANTI_STATUS_PENDING,
+        },
+      }),
+    ]);
     revalidatePath("/approvals");
     revalidatePath("/commerces");
     revalidatePath("/overview");
@@ -505,36 +744,85 @@ export async function managerApproveCommerce(commerceId: string) {
     revalidatePath("/overview");
     return { success: true };
   } catch {
-    return { success: false, error: "Error al aprobar la visita de Alcanos" };
+    return { success: false, error: "Error al aprobar la validacion del supervisor de contrato" };
   }
 }
 
-export async function rejectCommerce(commerceId: string, rejectionReason: string) {
-  const auth = await requireUser(["ADMIN", "OFICIAL_CUMPLIMIENTO"]);
+export async function rejectCommerce(input: {
+  commerceId: string;
+  rejectionReason: string;
+  rejectionType: string;
+  signedDocumentUrl: string;
+}) {
+  const auth = await requireUser(["OFICIAL_CUMPLIMIENTO"]);
   if (!auth.ok) return { success: false, error: auth.error };
 
-  const normalizedReason = rejectionReason.trim();
+  const commerceId = input.commerceId.trim();
+  const normalizedReason = input.rejectionReason.trim();
+  const normalizedRejectionType = input.rejectionType.trim();
+  const signedDocument = buildComplianceAttachmentUrl(
+    input.signedDocumentUrl,
+    "el comunicado firmado de rechazo",
+  );
+
+  if (!commerceId) {
+    return { success: false, error: "Debe seleccionar un comercio válido" };
+  }
+
   if (normalizedReason.length < 10) {
     return { success: false, error: "Debe registrar un motivo de rechazo claro y detallado" };
   }
 
+  if (
+    normalizedRejectionType !== COMPLIANCE_REJECTION_SUBSANABLE &&
+    normalizedRejectionType !== COMPLIANCE_REJECTION_TERMINAL
+  ) {
+    return { success: false, error: "Debe seleccionar un tipo de rechazo válido" };
+  }
+
+  if (!signedDocument.success) {
+    return { success: false, error: signedDocument.error };
+  }
+
+  const isSubsanable = normalizedRejectionType === COMPLIANCE_REJECTION_SUBSANABLE;
+
   try {
-    await prisma.commerce.update({
-      where: { id: commerceId },
-      data: {
-        status: COMMERCE_STATUS_REJECTED,
-        complianceDecision: COMPLIANCE_DECISION_REJECTED,
-        complianceReviewedById: auth.user.id,
-        complianceReviewedAt: new Date(),
-        rejectionReason: normalizedReason,
-        rejectedAt: new Date(),
-        avantiVerifiedLocal: false,
-        avantiVerifiedRep: false,
-        avantiVerifiedExperience: false,
-        avantiNotes: null,
-        avantiStatus: AVANTI_STATUS_PENDING,
-      },
-    });
+    await prisma.$transaction([
+      prisma.commerceAttachment.deleteMany({
+        where: {
+          commerceId,
+          type: {
+            in: [COMPLIANCE_APPROVAL_ATTACHMENT_TYPE, COMPLIANCE_REJECTION_ATTACHMENT_TYPE],
+          },
+        },
+      }),
+      prisma.commerceAttachment.create({
+        data: {
+          commerceId,
+          type: COMPLIANCE_REJECTION_ATTACHMENT_TYPE,
+          url: signedDocument.url,
+        },
+      }),
+      prisma.commerce.update({
+        where: { id: commerceId },
+        data: {
+          status: isSubsanable ? COMMERCE_STATUS_CHANGES_REQUIRED : COMMERCE_STATUS_REJECTED,
+          onboardingStep: isSubsanable
+            ? COMMERCE_STAGE_LEGAL_CORRECTION_REQUIRED
+            : COMMERCE_STAGE_LEGAL_VALIDATION,
+          complianceDecision: COMPLIANCE_DECISION_REJECTED,
+          complianceReviewedById: auth.user.id,
+          complianceReviewedAt: new Date(),
+          rejectionReason: normalizedReason,
+          rejectedAt: new Date(),
+          avantiVerifiedLocal: false,
+          avantiVerifiedRep: false,
+          avantiVerifiedExperience: false,
+          avantiNotes: null,
+          avantiStatus: AVANTI_STATUS_PENDING,
+        },
+      }),
+    ]);
     revalidatePath("/approvals");
     revalidatePath("/commerces");
     revalidatePath("/overview");
@@ -549,7 +837,7 @@ export async function submitAvantiVisit(input: {
   decision: "APPROVED" | "REJECTED";
   verifiedLocal: boolean;
   verifiedRep: boolean;
-  verifiedExperience: boolean;
+  verifiedAllowedActivity: boolean;
   notes?: string | null;
 }) {
   const auth = await requireUser(["ALIADO_AVANTI", "ADMIN"]);
@@ -564,11 +852,18 @@ export async function submitAvantiVisit(input: {
 
   if (
     input.decision === AVANTI_STATUS_APPROVED &&
-    (!input.verifiedLocal || !input.verifiedRep || !input.verifiedExperience)
+    (!input.verifiedLocal || !input.verifiedRep || !input.verifiedAllowedActivity)
   ) {
     return {
       success: false,
-      error: "Para aprobar la visita debe validar local, representante legal y experiencia comercial",
+      error: "Para aprobar debe validar local, representante legal y actividad autorizada para financiar por Alcanos",
+    };
+  }
+
+  if (input.decision === AVANTI_STATUS_REJECTED && !notes) {
+    return {
+      success: false,
+      error: "Debe registrar las observaciones de la visita para rechazar el comercio",
     };
   }
 
@@ -583,7 +878,7 @@ export async function submitAvantiVisit(input: {
       data: {
         avantiVerifiedLocal: input.verifiedLocal,
         avantiVerifiedRep: input.verifiedRep,
-        avantiVerifiedExperience: input.verifiedExperience,
+        avantiVerifiedExperience: input.verifiedAllowedActivity,
         avantiNotes: notes,
         avantiStatus: input.decision,
         onboardingStep:
@@ -592,7 +887,7 @@ export async function submitAvantiVisit(input: {
             : COMMERCE_STAGE_FIELD_VALIDATION,
         status:
           input.decision === AVANTI_STATUS_APPROVED
-            ? COMMERCE_INITIAL_STATUS
+            ? COMMERCE_STATUS_APPROVED
             : COMMERCE_STATUS_REJECTED,
         rejectedAt: input.decision === AVANTI_STATUS_REJECTED ? new Date() : null,
       },
@@ -615,7 +910,7 @@ export async function submitAvantiVisit(input: {
   } catch (error) {
     return {
       success: false,
-      error: error instanceof Error ? error.message : "No se pudo registrar la visita de Alcanos",
+      error: error instanceof Error ? error.message : "No se pudo registrar la validación del supervisor de contrato",
     };
   }
 }
@@ -630,7 +925,12 @@ export async function createSale(formData: FormData) {
 
   const clientCc = (formData.get("clientCc") as string | null)?.trim();
   const clientName = (formData.get("clientName") as string | null)?.trim();
-  const productId = (formData.get("productId") as string | null)?.trim();
+  const clientAddress = (formData.get("clientAddress") as string | null)?.trim();
+  const clientPhone = (formData.get("clientPhone") as string | null)?.trim();
+  const clientEmail = (formData.get("clientEmail") as string | null)?.trim().toLowerCase();
+  const contractAccount = (formData.get("contractAccount") as string | null)?.trim();
+  const itemsRaw = (formData.get("itemsJson") as string | null)?.trim();
+  const productId = (formData.get("productId") as string | null)?.trim() || null;
   const saleValueRaw = (formData.get("saleValue") as string | null)?.trim();
   const installmentsRaw = (formData.get("installments") as string | null)?.trim();
   const serial = (formData.get("serial") as string | null)?.trim() || null;
@@ -643,8 +943,13 @@ export async function createSale(formData: FormData) {
   const gpsLongRaw = (formData.get("gpsLong") as string | null)?.trim();
   const gpsAccuracyRaw = (formData.get("gpsAccuracy") as string | null)?.trim();
 
-  if (!clientCc || !clientName || !productId || !saleValueRaw || !installmentsRaw) {
+  if (!clientCc || !clientName || !clientAddress || !clientPhone || !clientEmail || !contractAccount || !installmentsRaw) {
     return { success: false, error: "Complete los campos requeridos" };
+  }
+
+  const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+  if (!emailPattern.test(clientEmail)) {
+    return { success: false, error: "El correo electrónico del cliente no es válido" };
   }
 
   const clientPhotoFinalUrl = clientPhotoUrl || (clientPhoto?.name ? `/mock-files/${clientPhoto.name}` : "");
@@ -662,38 +967,140 @@ export async function createSale(formData: FormData) {
   const gpsAccuracy =
     gpsAccuracyCandidate != null && Number.isFinite(gpsAccuracyCandidate) ? gpsAccuracyCandidate : null;
 
-  const saleValue = Number(saleValueRaw);
   const installments = Number(installmentsRaw);
-  if (!Number.isFinite(saleValue) || saleValue <= 0) return { success: false, error: "Valor de venta inválido" };
   if (!Number.isInteger(installments) || installments <= 0) return { success: false, error: "Cuotas inválidas" };
+  if (gpsLat == null || gpsLong == null) {
+    return {
+      success: false,
+      error: "Debe capturar la geolocalización de la entrega para registrar la venta",
+    };
+  }
+
+  type SaleItemInput = {
+    businessLine: string;
+    description: string;
+    quantity: number;
+    unitValue: number;
+  };
+
+  let parsedItems: SaleItemInput[] = [];
+  if (itemsRaw) {
+    try {
+      const candidate = JSON.parse(itemsRaw);
+      if (Array.isArray(candidate)) {
+        parsedItems = candidate
+          .map((item) => ({
+            businessLine: typeof item?.businessLine === "string" ? item.businessLine.trim() : "",
+            description: typeof item?.description === "string" ? item.description.trim() : "",
+            quantity: Number(item?.quantity),
+            unitValue: Number(item?.unitValue),
+          }))
+          .filter((item) => item.businessLine || item.description || item.quantity || item.unitValue);
+      }
+    } catch {
+      return { success: false, error: "La estructura de productos de la venta es inválida" };
+    }
+  }
+
+  if (parsedItems.length === 0) {
+    if (!saleValueRaw || !productId) {
+      return { success: false, error: "Debe registrar al menos un producto o ítem de venta" };
+    }
+    const legacySaleValue = Number(saleValueRaw);
+    if (!Number.isFinite(legacySaleValue) || legacySaleValue <= 0) {
+      return { success: false, error: "Valor de venta inválido" };
+    }
+    parsedItems = [
+      {
+        businessLine: "Producto registrado",
+        description: serial ? `Producto legacy | Serial: ${serial}` : "Producto legacy",
+        quantity: 1,
+        unitValue: legacySaleValue,
+      },
+    ];
+  }
+
+  const normalizedItems = parsedItems.map((item) => ({
+    businessLine: item.businessLine,
+    description: item.description,
+    quantity: Math.trunc(item.quantity),
+    unitValue: item.unitValue,
+    totalValue: Math.trunc(item.quantity) * item.unitValue,
+  }));
+
+  const hasInvalidItem = normalizedItems.some(
+    (item) =>
+      !item.businessLine ||
+      !item.description ||
+      !Number.isInteger(item.quantity) ||
+      item.quantity <= 0 ||
+      !Number.isFinite(item.unitValue) ||
+      item.unitValue <= 0 ||
+      !Number.isFinite(item.totalValue) ||
+      item.totalValue <= 0,
+  );
+  if (hasInvalidItem) {
+    return { success: false, error: "Cada fila de producto debe tener línea, descripción, cantidad y valor válidos" };
+  }
+
+  const saleValue = normalizedItems.reduce((sum, item) => sum + item.totalValue, 0);
+  if (!Number.isFinite(saleValue) || saleValue <= 0) {
+    return { success: false, error: "El valor total de la venta es inválido" };
+  }
 
   try {
-    const product = await prisma.product.findUnique({ where: { id: productId } });
-    if (!product) return { success: false, error: "Producto inválido" };
-    if (product.requiresSerial && !serial) return { success: false, error: "El producto requiere serial" };
+    let product = null;
+    if (productId) {
+      product = await prisma.product.findUnique({ where: { id: productId } });
+      if (!product) return { success: false, error: "Producto inválido" };
+      if (product.requiresSerial && !serial) return { success: false, error: "El producto requiere serial" };
+    }
 
     const client = await prisma.client.upsert({
       where: { cc: clientCc },
-      update: { fullName: clientName },
-      create: { cc: clientCc, fullName: clientName },
+      update: {
+        fullName: clientName,
+        address: clientAddress,
+        phone: clientPhone,
+        email: clientEmail,
+        contractAccount,
+      },
+      create: {
+        cc: clientCc,
+        fullName: clientName,
+        address: clientAddress,
+        phone: clientPhone,
+        email: clientEmail,
+        contractAccount,
+      },
     });
 
     await prisma.sale.create({
       data: {
         commerceId,
         clientId: client.id,
-        productId,
+        productId: product?.id ?? null,
         saleValue,
         installments,
         serial,
+        paymentStatus: "PENDIENTE_RADICACION",
+        lineItems: {
+          create: normalizedItems.map((item) => ({
+            businessLine: item.businessLine,
+            description: item.description,
+            quantity: item.quantity,
+            unitValue: item.unitValue,
+            totalValue: item.totalValue,
+          })),
+        },
         evidences: {
           create: [
             {
-              type: "CLIENT_PHOTO",
+              type: "CLIENT_ID_DOCUMENT",
               url: clientPhotoFinalUrl,
             },
             {
-              type: "PRODUCT_DELIVERY_PHOTO",
+              type: "PRODUCT_DELIVERY_EVIDENCE",
               url: deliveryPhotoFinalUrl,
               gpsLat,
               gpsLong,
@@ -710,6 +1117,66 @@ export async function createSale(formData: FormData) {
     return { success: true };
   } catch {
     return { success: false, error: "Error al registrar venta" };
+  }
+}
+
+export async function updateSaleOperationalState(input: {
+  saleId: string;
+  paymentStatus: string;
+  paymentDate: string | null;
+}) {
+  const auth = await requireUser(["ADMIN", "OPERADOR", "GESTOR_FINANCIERO"]);
+  if (!auth.ok) return { success: false as const, error: auth.error };
+
+  const saleId = input.saleId.trim();
+  const paymentStatus = input.paymentStatus.trim();
+  const paymentDate = input.paymentDate?.trim() || null;
+
+  if (!saleId || !paymentStatus) {
+    return { success: false as const, error: "Debe indicar la venta y el estado operativo" };
+  }
+
+  const allowedStatuses = [
+    "Pendiente de Radicación",
+    "Liquidación Interna",
+    "Pendiente de Transferencia",
+    "Pagada",
+    "En Mora",
+    "Pendiente de liquidación gasera",
+    "Liquidación interna realizada",
+    "Pago registrado / Conciliado",
+  ];
+
+  if (!allowedStatuses.includes(paymentStatus)) {
+    return { success: false as const, error: "El estado operativo no es válido" };
+  }
+
+  let parsedPaymentDate: Date | null = null;
+  if (paymentDate) {
+    const candidate = new Date(`${paymentDate}T00:00:00`);
+    if (Number.isNaN(candidate.getTime())) {
+      return { success: false as const, error: "La fecha de pago no es válida" };
+    }
+    parsedPaymentDate = candidate;
+  }
+
+  try {
+    await prisma.sale.update({
+      where: { id: saleId },
+      data: {
+        paymentStatus,
+        paymentScheduledAt: parsedPaymentDate,
+        paymentPaidAt:
+          paymentStatus === "Pagada" || paymentStatus === "Pago registrado / Conciliado"
+            ? parsedPaymentDate
+            : null,
+      },
+    });
+
+    revalidatePath("/sales");
+    return { success: true as const };
+  } catch {
+    return { success: false as const, error: "No se pudo actualizar el estado operativo de la venta" };
   }
 }
 
@@ -922,20 +1389,290 @@ async function readAdvisorPermissionSelections(): Promise<AdvisorPermissionSelec
   }
 }
 
+export async function sendCommerceContractForSignature(input: { commerceId: string }) {
+  const auth = await requireUser(["GESTOR_FINANCIERO", "ADMIN"]);
+  if (!auth.ok) return { success: false as const, error: auth.error };
+
+  const commerceId = input.commerceId.trim();
+  if (!commerceId) {
+    return { success: false as const, error: "Debe seleccionar un comercio válido" };
+  }
+
+  try {
+    const commerce = await prisma.commerce.findUnique({
+      where: { id: commerceId },
+      select: {
+        id: true,
+        businessName: true,
+        legalRepEmail: true,
+        user: {
+          select: {
+            email: true,
+          },
+        },
+        status: true,
+        onboardingStep: true,
+        avantiStatus: true,
+      },
+    });
+
+    if (!commerce) {
+      return { success: false as const, error: "No se encontró el comercio seleccionado" };
+    }
+
+    if (commerce.status === COMMERCE_STATUS_REJECTED) {
+      return { success: false as const, error: "El comercio está rechazado y no puede enviarse a firma" };
+    }
+
+    if (commerce.onboardingStep !== COMMERCE_STAGE_MANAGER_APPROVED || commerce.avantiStatus !== AVANTI_STATUS_APPROVED) {
+      return { success: false as const, error: "El comercio aún no está listo para la firma del contrato" };
+    }
+
+    const recipientEmail = commerce.legalRepEmail?.trim() || commerce.user?.email?.trim() || null;
+    if (!recipientEmail) {
+      return { success: false as const, error: "El comercio no tiene correo del representante legal registrado" };
+    }
+
+    const linkToken = crypto.randomUUID();
+    await prisma.commerce.update({
+      where: { id: commerceId },
+      data: {
+        contractSignatureStatus: CONTRACT_SIGNATURE_STATUS_PENDING_CLIENT,
+        contractSignatureLinkToken: linkToken,
+        contractSignatureOtpHash: null,
+        contractSignatureOtpExpiresAt: null,
+        contractSignatureEmailSentAt: new Date(),
+        contractSignedAt: null,
+        contractSignedIp: null,
+        contractTermsAcceptedAt: null,
+        contractSignedFileName: DIGITAL_SIGNED_CONTRACT_FILE_NAME,
+      },
+    });
+
+    revalidatePath("/contracts");
+    revalidatePath(`/contract-sign/${linkToken}`);
+
+    const appUrl = process.env.APP_BASE_URL?.trim() || process.env.NEXT_PUBLIC_APP_BASE_URL?.trim() || "";
+    const absoluteSigningUrl = appUrl ? `${appUrl.replace(/\/$/, "")}/contract-sign/${linkToken}` : null;
+    const emailResult = await sendEmailViaResend({
+      to: recipientEmail,
+      subject: `Firma del contrato - ${commerce.businessName}`,
+      html: `<p>Se ha generado un enlace de firma para el contrato del comercio <strong>${commerce.businessName}</strong>.</p><p><a href="${absoluteSigningUrl || `/contract-sign/${linkToken}`}">Abrir enlace de firma</a></p>`,
+    });
+
+    if (!emailResult.ok) {
+      console.error("No se pudo enviar el enlace de firma por correo", emailResult.error);
+    }
+
+    return {
+      success: true as const,
+      email: recipientEmail,
+      signingUrl: `/contract-sign/${linkToken}`,
+    };
+  } catch (error) {
+    return {
+      success: false as const,
+      error: error instanceof Error ? error.message : "No se pudo enviar el contrato a firma",
+    };
+  }
+}
+
+export async function requestCommerceContractOtp(linkToken: string) {
+  const normalizedToken = linkToken.trim();
+  if (!normalizedToken) {
+    return { success: false as const, error: "Enlace de firma inválido" };
+  }
+
+  try {
+    const commerce = await prisma.commerce.findFirst({
+      where: {
+        contractSignatureLinkToken: normalizedToken,
+      },
+      select: {
+        id: true,
+        legalRepEmail: true,
+        user: {
+          select: {
+            email: true,
+          },
+        },
+        contractSignatureStatus: true,
+      },
+    });
+
+    if (!commerce || commerce.contractSignatureStatus !== CONTRACT_SIGNATURE_STATUS_PENDING_CLIENT) {
+      return { success: false as const, error: "El enlace de firma no está disponible" };
+    }
+
+    const otpCode = String(crypto.randomInt(0, 1_000_000)).padStart(6, "0");
+    const expiresAt = new Date(Date.now() + 5 * 60 * 1000);
+    await prisma.commerce.update({
+      where: { id: commerce.id },
+      data: {
+        contractSignatureOtpHash: hashContractOtpCode(otpCode),
+        contractSignatureOtpExpiresAt: expiresAt,
+      },
+    });
+
+    if (process.env.DEMO_SHOW_OTP_CODE === "true") {
+      console.log("CÓDIGO OTP GENERADO:", otpCode);
+    }
+
+    const recipientEmail = commerce.legalRepEmail?.trim() || commerce.user?.email?.trim() || null;
+    if (recipientEmail) {
+      const emailResult = await sendEmailViaResend({
+        to: recipientEmail,
+        subject: "Código OTP para firma del contrato",
+        html: `<p>Su código OTP para firmar el contrato es:</p><p style="font-size:20px;font-weight:700;letter-spacing:2px">${otpCode}</p><p>Este código expira en 5 minutos.</p>`,
+      });
+
+      if (!emailResult.ok) {
+        console.error("No se pudo enviar el OTP por correo", emailResult.error);
+      }
+    } else {
+      console.error("No hay correo registrado para enviar el OTP");
+    }
+
+    return {
+      success: true as const,
+      email: recipientEmail,
+      expiresAt: expiresAt.toISOString(),
+      code: process.env.NODE_ENV !== "production" || process.env.DEMO_SHOW_OTP_CODE === "true" ? otpCode : null,
+    };
+  } catch (error) {
+    return {
+      success: false as const,
+      error: error instanceof Error ? error.message : "No se pudo generar el código OTP",
+    };
+  }
+}
+
+export async function confirmCommerceContractOtpSignature(input: {
+  linkToken: string;
+  code: string;
+  acceptTerms: boolean;
+}) {
+  const normalizedToken = input.linkToken.trim();
+  const otpCode = input.code.trim();
+
+  if (!normalizedToken) {
+    return { success: false as const, error: "Enlace de firma inválido" };
+  }
+
+  if (!input.acceptTerms) {
+    return { success: false as const, error: "Debe aceptar los términos antes de firmar" };
+  }
+
+  if (!/^\d{6}$/.test(otpCode)) {
+    return { success: false as const, error: "El código OTP debe tener 6 dígitos" };
+  }
+
+  try {
+    const commerce = await prisma.commerce.findFirst({
+      where: {
+        contractSignatureLinkToken: normalizedToken,
+      },
+      select: {
+        id: true,
+        businessName: true,
+        nit: true,
+        legalRep: true,
+        legalRepresentative: true,
+        contractSignatureStatus: true,
+        contractSignatureOtpHash: true,
+        contractSignatureOtpExpiresAt: true,
+      },
+    });
+
+    if (!commerce || commerce.contractSignatureStatus !== CONTRACT_SIGNATURE_STATUS_PENDING_CLIENT) {
+      return { success: false as const, error: "La solicitud de firma ya no está disponible" };
+    }
+
+    const bypassEnabled = process.env.NODE_ENV !== "production" && otpCode === "123456";
+
+    if (!commerce.contractSignatureOtpHash || !commerce.contractSignatureOtpExpiresAt) {
+      if (!bypassEnabled) {
+        return { success: false as const, error: "Primero debe solicitar el código OTP" };
+      }
+    }
+
+    if (!bypassEnabled && commerce.contractSignatureOtpExpiresAt && commerce.contractSignatureOtpExpiresAt <= new Date()) {
+      return { success: false as const, error: "El código OTP ya expiró. Solicite uno nuevo" };
+    }
+
+    if (!bypassEnabled && commerce.contractSignatureOtpHash !== hashContractOtpCode(otpCode)) {
+      return { success: false as const, error: "El código OTP no es válido" };
+    }
+
+    const signedAt = new Date();
+    const ipAddress = await getRequestIpAddress();
+    let signedContractUrl = DIGITAL_SIGNED_CONTRACT_MOCK_URL;
+
+    try {
+      const pdfBuffer = buildDigitallySignedContractPdfBuffer({
+        businessName: commerce.businessName,
+        nit: commerce.nit,
+        legalRepresentative: commerce.legalRepresentative?.trim() || commerce.legalRep,
+        signedAt,
+        ipAddress,
+      });
+      const upload = await uploadBufferToS3({
+        key: `commerces/${commerce.id}/contracts/${crypto.randomUUID()}-${DIGITAL_SIGNED_CONTRACT_FILE_NAME}`,
+        body: pdfBuffer,
+        contentType: "application/pdf",
+      });
+      signedContractUrl = upload.url;
+    } catch (error) {
+      console.error("No se pudo almacenar el contrato firmado en S3", error);
+      if (process.env.NODE_ENV === "production") {
+        return {
+          success: false as const,
+          error: "No se pudo almacenar el contrato firmado en AWS S3. Verifique la configuración del bucket.",
+        };
+      }
+    }
+
+    await prisma.commerce.update({
+      where: { id: commerce.id },
+      data: {
+        contractSignatureStatus: CONTRACT_SIGNATURE_STATUS_SIGNED_DIGITAL,
+        contractUrl: signedContractUrl,
+        contractSignatureOtpHash: null,
+        contractSignatureOtpExpiresAt: null,
+        contractSignedAt: signedAt,
+        contractSignedIp: ipAddress,
+        contractTermsAcceptedAt: signedAt,
+        contractSignedFileName: DIGITAL_SIGNED_CONTRACT_FILE_NAME,
+      },
+    });
+
+    revalidatePath("/contracts");
+    revalidatePath(`/contract-sign/${normalizedToken}`);
+
+    return {
+      success: true as const,
+      signedAt: signedAt.toISOString(),
+      ipAddress,
+      fileName: DIGITAL_SIGNED_CONTRACT_FILE_NAME,
+    };
+  } catch (error) {
+    return {
+      success: false as const,
+      error: error instanceof Error ? error.message : "No se pudo confirmar la firma digital",
+    };
+  }
+}
+
 export async function activateCommerce(formData: FormData) {
   const auth = await requireUser(["GESTOR_FINANCIERO", "ADMIN"]);
   if (!auth.ok) return { success: false, error: auth.error };
 
   const commerceId = (formData.get("commerceId") as string | null)?.trim();
   const contractUrl = (formData.get("contractUrl") as string | null)?.trim();
+  const contractFileName = (formData.get("contractFileName") as string | null)?.trim() || null;
 
-  if (!commerceId || !contractUrl) {
+  if (!commerceId) {
     return { success: false, error: "Debe seleccionar el comercio y cargar el contrato firmado" };
-  }
-
-  const validatedContractUrl = validateCommerceStorageUrl(contractUrl, "el contrato firmado");
-  if (!validatedContractUrl.ok) {
-    return { success: false, error: validatedContractUrl.error };
   }
 
   try {
@@ -948,6 +1685,9 @@ export async function activateCommerce(formData: FormData) {
           status: true,
           commerceCode: true,
           avantiStatus: true,
+          contractUrl: true,
+          contractSignatureStatus: true,
+          contractSignedFileName: true,
         },
       });
 
@@ -964,7 +1704,17 @@ export async function activateCommerce(formData: FormData) {
       }
 
       if (commerce.avantiStatus !== AVANTI_STATUS_APPROVED) {
-        throw new Error("La visita de Alcanos debe estar aprobada antes de activar el comercio");
+        throw new Error("La validacion del supervisor de contrato debe estar aprobada antes de activar el comercio");
+      }
+
+      const effectiveContractUrl = contractUrl || commerce.contractUrl;
+      if (!effectiveContractUrl) {
+        throw new Error("Debe cargar el contrato firmado o completar la firma digital antes de activar");
+      }
+
+      const validatedContractUrl = validateCommerceStorageUrl(effectiveContractUrl, "el contrato firmado");
+      if (!validatedContractUrl.ok) {
+        throw new Error(validatedContractUrl.error);
       }
 
       let nextCommerceCode = commerce.commerceCode;
@@ -992,6 +1742,12 @@ export async function activateCommerce(formData: FormData) {
         data: {
           commerceCode: nextCommerceCode,
           contractUrl: validatedContractUrl.url,
+          contractSignedFileName:
+            contractFileName ||
+            commerce.contractSignedFileName ||
+            (commerce.contractSignatureStatus === CONTRACT_SIGNATURE_STATUS_SIGNED_DIGITAL
+              ? DIGITAL_SIGNED_CONTRACT_FILE_NAME
+              : null),
           status: COMMERCE_STATUS_ACTIVE,
           onboardingStep: COMMERCE_STAGE_COMPLETED,
           activatedById: auth.user.id,

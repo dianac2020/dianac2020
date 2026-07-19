@@ -8,6 +8,9 @@ import { hash } from "bcryptjs";
 import crypto from "node:crypto";
 import { isAdvisorRole } from "@/lib/role-access";
 
+const SUPERVISOR_CONTRACT_EMAIL = "supervisor.contrato@appmototool.com";
+const LEGACY_SUPERVISOR_EMAIL = "visitas.alcanos@appmototool.com";
+
 type JwtPayload = {
   sub: string;
   exp: number;
@@ -63,7 +66,7 @@ function verifyJwt(token: string): JwtPayload | null {
 
 function getPostLoginRedirect(role: string) {
   if (role === "CLIENTE") {
-    return "/b2c";
+    return process.env.NODE_ENV === "production" ? "/overview" : "/b2c";
   }
 
   if (role === "COMERCIO") {
@@ -98,9 +101,13 @@ export async function login(formData: FormData) {
   }
 
   try {
-    const user = await prisma.user.findUnique({
-      where: { email },
-    });
+    const user =
+      (await prisma.user.findUnique({
+        where: { email },
+      })) ??
+      (email === SUPERVISOR_CONTRACT_EMAIL
+        ? await prisma.user.findUnique({ where: { email: LEGACY_SUPERVISOR_EMAIL } })
+        : null);
 
     if (!user) {
       return { success: false as const, error: "Credenciales inválidas" };

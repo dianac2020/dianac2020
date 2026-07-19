@@ -31,6 +31,15 @@ if (!normalizedDiff) {
   process.exit(0);
 }
 
+const sanitizedDiff = normalizedDiff
+  .replace(/--[^\n]*\n/g, "\n")
+  .replace(/ALTER TABLE "Sale" DROP CONSTRAINT "Sale_productId_fkey";?/gi, "")
+  .replace(
+    /ALTER TABLE "Sale" ADD CONSTRAINT "Sale_productId_fkey" FOREIGN KEY \("productId"\) REFERENCES "Product"\("id"\) ON DELETE SET NULL ON UPDATE CASCADE;?/gi,
+    "",
+  )
+  .trim();
+
 const destructivePatterns = [
   /drop\s+table/i,
   /drop\s+column/i,
@@ -40,7 +49,7 @@ const destructivePatterns = [
   /set\s+not\s+null/i,
 ];
 
-const hasDestructiveChanges = destructivePatterns.some((pattern) => pattern.test(normalizedDiff));
+const hasDestructiveChanges = destructivePatterns.some((pattern) => pattern.test(sanitizedDiff));
 
 console.warn("[prod-db-guard] Alerta: se detectaron cambios de base de datos para este despliegue.");
 

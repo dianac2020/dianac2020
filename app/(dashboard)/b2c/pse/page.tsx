@@ -8,6 +8,10 @@ export default async function PsePage({
 }: {
   searchParams: Promise<{ installmentId?: string }>;
 }) {
+  if (process.env.NODE_ENV === "production") {
+    redirect("/overview");
+  }
+
   const user = await getCurrentUser();
   if (!user) redirect("/login");
   if (!["ADMIN", "OPERADOR", "COMERCIO", "CLIENTE"].includes(user.role)) redirect("/overview");

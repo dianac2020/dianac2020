@@ -5,6 +5,10 @@ import prisma from "@/lib/prisma";
 import type { Prisma } from "@prisma/client";
 
 export default async function B2CPage() {
+  if (process.env.NODE_ENV === "production") {
+    redirect("/overview");
+  }
+
   const user = await getCurrentUser();
   if (!user) redirect("/login");
   if (!["ADMIN", "OPERADOR", "COMERCIO", "CLIENTE"].includes(user.role)) redirect("/overview");

@@ -1,4 +1,4 @@
-﻿import { PrismaClient } from '@prisma/client';
+import { PrismaClient } from '@prisma/client';
 import { hash } from 'bcryptjs';
 
 const prisma = new PrismaClient();
@@ -7,6 +7,7 @@ async function main() {
   console.log('Start seeding ...');
 
   const defaultInternalPassword = await hash('Appmototool2026!', 10);
+  const defaultTestLegalRepEmail = 'soportemototool2026@gmail.com';
 
   await prisma.saleEvidence.deleteMany();
   await prisma.sale.deleteMany();
@@ -41,8 +42,8 @@ async function main() {
 
   const avanti = await prisma.user.create({
     data: {
-      email: 'visitas.alcanos@appmototool.com',
-      name: 'Visitas Alcanos',
+      email: 'supervisor.contrato@appmototool.com',
+      name: 'Supervisor de Contrato',
       role: 'ALIADO_AVANTI',
       password: defaultInternalPassword,
       active: true,
@@ -73,8 +74,10 @@ async function main() {
     data: {
       advisorOwnerId: asesorComercial.id,
       nit: '900444555-6',
-      businessName: 'Comercio Visita Aprobada Alcanos S.A.S',
+      businessName: 'Comercializadora pruebas 13',
       legalRep: 'Diana Torres',
+      legalRepresentative: 'Diana Torres',
+      legalRepEmail: defaultTestLegalRepEmail,
       businessLine: 'Electrodomésticos',
       redescuentoPct: 0.05,
       status: 'PENDING',
@@ -105,8 +108,10 @@ async function main() {
     data: {
       advisorOwnerId: asesorComercial.id,
       nit: '900666777-8',
-      businessName: 'Comercio Rechazado en Campo S.A.S',
+      businessName: 'Comercializadora pruebas 12',
       legalRep: 'Nicolás Duarte',
+      legalRepresentative: 'Nicolás Duarte',
+      legalRepEmail: defaultTestLegalRepEmail,
       businessLine: 'Ferretería',
       redescuentoPct: 0.07,
       status: 'REJECTED',
@@ -138,8 +143,10 @@ async function main() {
     data: {
       advisorOwnerId: asesorComercial.id,
       nit: '900888999-0',
-      businessName: 'Comercio Activado Histórico S.A.S',
+      businessName: 'Comercio Activado Historico S.A.S',
       legalRep: 'María Camila Soto',
+      legalRepresentative: 'María Camila Soto',
+      legalRepEmail: defaultTestLegalRepEmail,
       businessLine: 'Tecnología',
       redescuentoPct: 0.05,
       status: 'ACTIVE',
@@ -186,6 +193,8 @@ async function main() {
       nit: '900777888-9',
       businessName: 'Comercio Pendiente Dos S.A.S',
       legalRep: 'Jorge Ramírez',
+      legalRepresentative: 'Jorge Ramírez',
+      legalRepEmail: defaultTestLegalRepEmail,
       businessLine: 'Ferretería',
       redescuentoPct: 0.05,
       status: 'PENDING',
@@ -209,6 +218,8 @@ async function main() {
       nit: '900111222-3',
       businessName: 'Comercio Pendiente S.A.S',
       legalRep: 'Laura Gómez',
+      legalRepresentative: 'Laura Gómez',
+      legalRepEmail: defaultTestLegalRepEmail,
       businessLine: 'Retail',
       redescuentoPct: 0.06,
       status: 'PENDING',
@@ -230,8 +241,10 @@ async function main() {
     data: {
       advisorOwnerId: asesorComercial.id,
       nit: '900333444-5',
-      businessName: 'Comercio Pendiente Visita Alcanos S.A.S',
+      businessName: 'Comercializadora pruebas 11',
       legalRep: 'Carlos Pérez',
+      legalRepresentative: 'Carlos Pérez',
+      legalRepEmail: defaultTestLegalRepEmail,
       businessLine: 'Gas & Services',
       redescuentoPct: 0.04,
       status: 'PENDING',
@@ -260,6 +273,8 @@ async function main() {
       nit: '900555666-7',
       businessName: 'Comercio Rechazado S.A.S',
       legalRep: 'Ana Martínez',
+      legalRepresentative: 'Ana Martínez',
+      legalRepEmail: defaultTestLegalRepEmail,
       businessLine: 'Services',
       redescuentoPct: 0.08,
       status: 'REJECTED',
@@ -296,6 +311,7 @@ async function main() {
       address: 'Cra 10 # 20-30, Bogotá',
       phone: '+57 300 123 4567',
       email: 'maria.ruiz@correo.com',
+      contractAccount: 'ALC-44556677',
       creditLimit: 3500000,
     },
   });
@@ -308,14 +324,26 @@ async function main() {
       saleValue: 1200000,
       installments: 12,
       serial: 'SN-ABC-001122',
+      paymentStatus: 'Pendiente de liquidación gasera',
+      lineItems: {
+        create: [
+          {
+            businessLine: 'Gasodomésticos',
+            description: 'Calentador a gas 10L marca demo',
+            quantity: 1,
+            unitValue: 1200000,
+            totalValue: 1200000,
+          },
+        ],
+      },
       evidences: {
         create: [
           {
-            type: 'CLIENT_PHOTO',
+            type: 'CLIENT_ID_DOCUMENT',
             url: '/mock-files/cliente_001.jpg',
           },
           {
-            type: 'PRODUCT_DELIVERY_PHOTO',
+            type: 'PRODUCT_DELIVERY_EVIDENCE',
             url: '/mock-files/entrega_001.jpg',
             gpsLat: 4.710989,
             gpsLong: -74.072092,
@@ -360,4 +388,3 @@ main()
   .finally(async () => {
     await prisma.$disconnect();
   });
-

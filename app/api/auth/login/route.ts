@@ -4,6 +4,9 @@ import crypto from "node:crypto";
 import { NextResponse } from "next/server";
 import { isAdvisorRole } from "@/lib/role-access";
 
+const SUPERVISOR_CONTRACT_EMAIL = "supervisor.contrato@appmototool.com";
+const LEGACY_SUPERVISOR_EMAIL = "visitas.alcanos@appmototool.com";
+
 type JwtPayload = {
   sub: string;
   exp: number;
@@ -35,7 +38,7 @@ function signJwt(payload: JwtPayload) {
 
 function getPostLoginRedirect(role: string) {
   if (role === "CLIENTE") {
-    return "/b2c";
+    return process.env.NODE_ENV === "production" ? "/overview" : "/b2c";
   }
 
   if (role === "OFICIAL_CUMPLIMIENTO") {
@@ -74,7 +77,11 @@ export async function POST(request: Request): Promise<NextResponse> {
       return NextResponse.redirect(new URL("/login?error=missing", request.url), 303);
     }
 
-    const user = await prisma.user.findUnique({ where: { email } });
+    const user =
+      (await prisma.user.findUnique({ where: { email } })) ??
+      (email === SUPERVISOR_CONTRACT_EMAIL
+        ? await prisma.user.findUnique({ where: { email: LEGACY_SUPERVISOR_EMAIL } })
+        : null);
     if (!user) {
       if (wantsJson) {
         return NextResponse.json(

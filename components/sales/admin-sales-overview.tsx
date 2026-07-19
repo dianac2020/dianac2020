@@ -1,26 +1,13 @@
+"use client";
+
+import { useEffect, useMemo, useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogClose,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-  DialogTrigger,
-} from "@/components/ui/dialog";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
-import { Check, Circle, Dot } from "lucide-react";
-import { getSalePortfolioStatus, getSalePortfolioTrace, getSaleSupportSummary } from "@/lib/ally-sales";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { getSalePortfolioStatus } from "@/lib/ally-sales";
 
 type AdminSale = {
   id: string;
@@ -31,10 +18,14 @@ type AdminSale = {
   commerce: {
     businessName: string;
     nit: string;
+    avantiStatus: string;
+    businessLine: string;
+    advisorOwner: { name: string; codigoAsesor: string | null } | null;
   };
   client: {
     fullName: string;
     cc: string;
+    phone: string | null;
   };
   product: {
     name: string;
@@ -64,148 +55,63 @@ function formatDate(value: string) {
   }).format(new Date(value));
 }
 
-function getToneClasses(tone: "success" | "warning") {
-  return tone === "success"
-    ? "border-emerald-200 bg-emerald-50 text-emerald-700"
-    : "border-amber-200 bg-amber-50 text-amber-700";
+const PAYMENT_STATUS_OPTIONS = [
+  "Pendiente de liquidación gasera",
+  "Liquidación interna realizada",
+  "Pendiente de transferencia",
+  "Pago registrado / Conciliado",
+  "En mora",
+] as const;
+
+function getSupervisorLabel(avantiStatus: string) {
+  return avantiStatus === "APPROVED" || avantiStatus === "REJECTED" ? "Supervisor de Contrato" : "Sin supervisor";
 }
 
-function getStatusBadgeClasses(tone: "success" | "warning") {
-  return `${getToneClasses(tone)} px-2.5 py-1 rounded-full text-xs font-medium`;
+function getAdvisorLabel(advisor: AdminSale["commerce"]["advisorOwner"]) {
+  if (!advisor) {
+    return "Sin asesor";
+  }
+  return advisor.codigoAsesor ? `${advisor.name} (${advisor.codigoAsesor})` : advisor.name;
 }
 
-type TimelineStep = {
-  label: string;
-  done: boolean;
-  isCurrent: boolean;
-  timestampLabel: string;
-};
-
-function buildTimelineSteps(sale: AdminSale) {
-  const trace = getSalePortfolioTrace(sale.evidences, Boolean(sale.client));
-  const currentStatus = getSalePortfolioStatus(sale.evidences, Boolean(sale.client));
-  const currentIndex =
-    trace.findIndex((step) => step.label === currentStatus.label || currentStatus.label.includes(step.label)) >= 0
-      ? trace.findIndex((step) => step.label === currentStatus.label || currentStatus.label.includes(step.label))
-      : trace.findLastIndex((step) => step.done);
-
-  return trace.map((step, index): TimelineStep => {
-    const isCompleted = step.done && index < currentIndex;
-    const isCurrent = index === currentIndex;
-
-    return {
-      label: step.label,
-      done: isCompleted,
-      isCurrent,
-      timestampLabel: step.done || isCurrent ? formatDate(sale.createdAt) : "Pendiente de actualización",
-    };
-  });
+function getInitialPaymentStatus(sale: AdminSale) {
+  const status = getSalePortfolioStatus(sale.evidences, Boolean(sale.client));
+  return status.tone === "success" ? "Pago registrado / Conciliado" : "Pendiente de liquidación gasera";
 }
 
-function PortfolioTimelineDialog({
-  sale,
-  status,
-}: {
-  sale: AdminSale;
-  status: ReturnType<typeof getSalePortfolioStatus>;
-}) {
-  const timelineSteps = buildTimelineSteps(sale);
+function getPaymentStatusBadgeClass(status: string) {
+  switch (status) {
+    case "Pago registrado / Conciliado":
+      return "border-green-200 bg-green-100 text-green-800";
+    case "En mora":
+      return "border-red-200 bg-red-100 text-red-800";
+    case "Pendiente de transferencia":
+    case "Liquidación interna realizada":
+      return "border-amber-200 bg-amber-100 text-amber-800";
+    default:
+      return "border-amber-200 bg-amber-100 text-amber-800";
+  }
+}
 
-  return (
-    <Dialog>
-      <DialogTrigger asChild>
-        <Button
-          type="button"
-          variant="ghost"
-          className="h-auto whitespace-nowrap text-sky-600 hover:text-sky-700 font-medium text-xs bg-sky-50 hover:bg-sky-100 px-2.5 py-1.5 rounded-lg transition-all"
-        >
-          Ver Línea de Tiempo
-        </Button>
-      </DialogTrigger>
-      <DialogContent className="sm:max-w-2xl">
-        <DialogHeader className="space-y-2">
-          <DialogTitle>Historial y Trazabilidad de Cartera</DialogTitle>
-          <DialogDescription>
-            Revise la secuencia operativa de la venta y el punto exacto en el que se encuentra actualmente.
-          </DialogDescription>
-        </DialogHeader>
+function buildInvoiceCode(id: string) {
+  return `FAC-${id.slice(0, 8).toUpperCase()}`;
+}
 
-        <div className="grid gap-4 rounded-xl border border-border bg-muted/20 p-4 sm:grid-cols-2">
-          <div>
-            <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Comercio</p>
-            <p className="mt-1 text-sm font-semibold text-foreground">{sale.commerce.businessName}</p>
-            <p className="text-xs text-muted-foreground">NIT {sale.commerce.nit}</p>
-          </div>
-          <div>
-            <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Cliente</p>
-            <p className="mt-1 text-sm font-semibold text-foreground">{sale.client.fullName}</p>
-            <p className="text-xs text-muted-foreground">CC {sale.client.cc}</p>
-          </div>
-          <div>
-            <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Producto</p>
-            <p className="mt-1 text-sm text-foreground">{sale.product.name}</p>
-          </div>
-          <div>
-            <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Estado actual</p>
-            <Badge variant="outline" className={getStatusBadgeClasses(status.tone)}>
-              {status.label}
-            </Badge>
-            <p className="mt-2 text-sm leading-6 text-muted-foreground">{status.description}</p>
-          </div>
-        </div>
+function buildLineProductLabel(sale: AdminSale) {
+  return `${sale.commerce.businessLine} / ${sale.product.name}`;
+}
 
-        <div className="rounded-xl border border-border bg-background p-5">
-          <div className="space-y-5">
-            {timelineSteps.map((step, index) => (
-              <div key={step.label} className="relative flex gap-4">
-                {index < timelineSteps.length - 1 && (
-                  <div className="absolute left-[15px] top-9 h-[calc(100%+12px)] w-px bg-slate-200" />
-                )}
+function buildProductDescription(sale: AdminSale) {
+  const details = [`Producto: ${sale.product.name}`];
+  if (sale.serial) {
+    details.push(`Serial: ${sale.serial}`);
+  }
+  details.push(`Factura: ${buildInvoiceCode(sale.id)}`);
+  return details.join(" | ");
+}
 
-                <div className="relative z-10 mt-0.5">
-                  {step.done ? (
-                    <div className="flex h-8 w-8 items-center justify-center rounded-full bg-emerald-100 text-emerald-600 ring-4 ring-emerald-50">
-                      <Check className="h-4 w-4" />
-                    </div>
-                  ) : step.isCurrent ? (
-                    <div className="relative flex h-8 w-8 items-center justify-center rounded-full bg-sky-100 text-sky-600 ring-4 ring-sky-50">
-                      <Dot className="h-6 w-6" />
-                      <span className="absolute inline-flex h-8 w-8 animate-ping rounded-full bg-sky-200/70" />
-                    </div>
-                  ) : (
-                    <div className="flex h-8 w-8 items-center justify-center rounded-full bg-slate-100 text-slate-400 ring-4 ring-slate-50">
-                      <Circle className="h-4 w-4" />
-                    </div>
-                  )}
-                </div>
-
-                <div className="min-w-0 pb-2">
-                  <p
-                    className={`text-sm font-semibold ${
-                      step.done
-                        ? "text-emerald-700"
-                        : step.isCurrent
-                          ? "text-sky-700"
-                          : "text-slate-500"
-                    }`}
-                  >
-                    {step.label}
-                  </p>
-                  <p className="mt-1 text-xs text-muted-foreground">{step.timestampLabel}</p>
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
-
-        <DialogFooter>
-          <DialogClose asChild>
-            <Button type="button">Entendido</Button>
-          </DialogClose>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
-  );
+function getSaleQuantity() {
+  return 1;
 }
 
 export function AdminSalesOverview({
@@ -215,11 +121,56 @@ export function AdminSalesOverview({
   sales: AdminSale[];
   viewerRole: string;
 }) {
-  const totalValue = sales.reduce((sum, sale) => sum + sale.saleValue, 0);
-  const uniqueCommerces = new Set(sales.map((sale) => sale.commerce.businessName)).size;
-  const queuedForPortfolio = sales.filter(
-    (sale) => getSalePortfolioStatus(sale.evidences, Boolean(sale.client)).tone === "success",
-  ).length;
+  const [selectedCommerce, setSelectedCommerce] = useState<string>("ALL");
+  const [selectedAdvisor, setSelectedAdvisor] = useState<string>("ALL");
+  const [selectedSupervisor, setSelectedSupervisor] = useState<string>("ALL");
+  const [paymentStatuses, setPaymentStatuses] = useState<Record<string, string>>({});
+  const [paymentScheduleDates, setPaymentScheduleDates] = useState<Record<string, string>>({});
+
+  useEffect(() => {
+    setPaymentStatuses((current) =>
+      Object.fromEntries(sales.map((sale) => [sale.id, current[sale.id] || getInitialPaymentStatus(sale)])),
+    );
+    setPaymentScheduleDates((current) => Object.fromEntries(sales.map((sale) => [sale.id, current[sale.id] || ""])));
+  }, [sales]);
+
+  const commerces = useMemo(() => {
+    const unique = new Map<string, string>();
+    sales.forEach((sale) => {
+      unique.set(sale.commerce.nit, sale.commerce.businessName);
+    });
+    return Array.from(unique.entries())
+      .map(([nit, name]) => ({ nit, name }))
+      .sort((a, b) => a.name.localeCompare(b.name, "es"));
+  }, [sales]);
+
+  const advisors = useMemo(() => {
+    const unique = new Map<string, string>();
+    sales.forEach((sale) => {
+      const advisor = sale.commerce.advisorOwner;
+      if (!advisor) return;
+      const label = getAdvisorLabel(advisor);
+      unique.set(advisor.name, label);
+    });
+    return Array.from(unique.entries())
+      .map(([key, label]) => ({ key, label }))
+      .sort((a, b) => a.label.localeCompare(b.label, "es"));
+  }, [sales]);
+
+  const filteredSales = useMemo(() => {
+    return sales.filter((sale) => {
+      const matchesCommerce = selectedCommerce === "ALL" || sale.commerce.nit === selectedCommerce;
+      const advisorName = sale.commerce.advisorOwner?.name ?? "Sin asesor";
+      const matchesAdvisor = selectedAdvisor === "ALL" || advisorName === selectedAdvisor;
+      const supervisorLabel = getSupervisorLabel(sale.commerce.avantiStatus);
+      const matchesSupervisor = selectedSupervisor === "ALL" || supervisorLabel === selectedSupervisor;
+      return matchesCommerce && matchesAdvisor && matchesSupervisor;
+    });
+  }, [sales, selectedAdvisor, selectedCommerce, selectedSupervisor]);
+
+  const totalValue = filteredSales.reduce((sum, sale) => sum + sale.saleValue, 0);
+  const uniqueCommerces = new Set(filteredSales.map((sale) => sale.commerce.nit)).size;
+  const totalTransactions = filteredSales.length;
 
   return (
     <div className="space-y-6">
@@ -228,213 +179,231 @@ export function AdminSalesOverview({
           <div className="space-y-3">
             <Badge variant="secondary">{viewerRole === "ADMIN" ? "Administrador" : "Operación"}</Badge>
             <div>
-              <h2 className="text-3xl font-bold tracking-tight text-foreground">Vista Administrador del Comercio Aliado</h2>
+              <h2 className="text-3xl font-bold tracking-tight text-foreground">Ventas</h2>
               <p className="mt-2 max-w-2xl text-sm text-muted-foreground">
-                Supervisa todas las ventas registradas por los comercios aliados, valida soportes y consulta la
-                trazabilidad antes de su gestión en cartera.
+                Consolide el control financiero y el registro operativo de ventas de los comercios.
               </p>
             </div>
           </div>
 
-          <div className="grid gap-3 sm:grid-cols-3 lg:grid-cols-1">
-            <Card>
-              <CardHeader className="pb-2">
-                <CardTitle className="text-sm font-medium text-muted-foreground">Ventas globales</CardTitle>
+          <div className="grid w-full grid-cols-1 gap-4 sm:grid-cols-3">
+            <Card className="min-w-[180px] border-blue-100 bg-blue-50/70 shadow-sm">
+              <CardHeader className="flex h-32 flex-col justify-between p-6">
+                <CardTitle className="text-sm font-medium text-blue-600">Ventas Globales</CardTitle>
+                <div className="flex flex-1 items-center justify-center">
+                  <div className="text-center text-3xl font-bold text-blue-900">{totalTransactions}</div>
+                </div>
               </CardHeader>
-              <CardContent>
-                <div className="text-3xl font-bold text-foreground">{sales.length}</div>
-              </CardContent>
             </Card>
-            <Card>
-              <CardHeader className="pb-2">
-                <CardTitle className="text-sm font-medium text-muted-foreground">Comercios activos</CardTitle>
+            <Card className="min-w-[180px] border-purple-100 bg-purple-50/70 shadow-sm">
+              <CardHeader className="flex h-32 flex-col justify-between p-6">
+                <CardTitle className="text-sm font-medium text-purple-600">Comercios Activos</CardTitle>
+                <div className="flex flex-1 items-center justify-center">
+                  <div className="text-center text-3xl font-bold text-purple-900">{uniqueCommerces}</div>
+                </div>
               </CardHeader>
-              <CardContent>
-                <div className="text-3xl font-bold text-foreground">{uniqueCommerces}</div>
-              </CardContent>
             </Card>
-            <Card>
-              <CardHeader className="pb-2">
-                <CardTitle className="text-sm font-medium text-muted-foreground">Valor total financiado</CardTitle>
+            <Card className="min-w-[180px] border-emerald-100 bg-emerald-50/70 shadow-sm">
+              <CardHeader className="flex h-32 flex-col justify-between p-6">
+                <CardTitle className="text-sm font-medium text-emerald-600">Total Facturado</CardTitle>
+                <div className="flex flex-1 items-center justify-center">
+                  <div className="text-center text-2xl font-bold text-emerald-900">{formatCurrency(totalValue)}</div>
+                </div>
               </CardHeader>
-              <CardContent>
-                <div className="text-2xl font-bold text-foreground">{formatCurrency(totalValue)}</div>
-                <div className="mt-1 text-sm text-emerald-600">{queuedForPortfolio} en cola de cartera</div>
-              </CardContent>
             </Card>
           </div>
         </CardContent>
       </Card>
 
       <Card>
-        <CardHeader>
-          <CardTitle>Operación global por comercio</CardTitle>
+        <CardHeader className="space-y-4">
+          <div>
+            <CardTitle>Control financiero</CardTitle>
+          </div>
+
+          <div className="grid gap-4 md:grid-cols-3">
+            <div className="grid gap-2">
+              <Label>Comercio</Label>
+              <Select value={selectedCommerce} onValueChange={setSelectedCommerce}>
+                <SelectTrigger className="w-full">
+                  <SelectValue placeholder="Todos" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="ALL">Todos</SelectItem>
+                  {commerces.map((commerce) => (
+                    <SelectItem key={commerce.nit} value={commerce.nit}>
+                      {commerce.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+
+            <div className="grid gap-2">
+              <Label>Asesor</Label>
+              <Select value={selectedAdvisor} onValueChange={setSelectedAdvisor}>
+                <SelectTrigger className="w-full">
+                  <SelectValue placeholder="Todos" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="ALL">Todos</SelectItem>
+                  {advisors.map((advisor) => (
+                    <SelectItem key={advisor.key} value={advisor.key}>
+                      {advisor.label}
+                    </SelectItem>
+                  ))}
+                  <SelectItem value="Sin asesor">Sin asesor</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+
+            <div className="grid gap-2">
+              <Label>Supervisor</Label>
+              <Select value={selectedSupervisor} onValueChange={setSelectedSupervisor}>
+                <SelectTrigger className="w-full">
+                  <SelectValue placeholder="Todos" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="ALL">Todos</SelectItem>
+                  <SelectItem value="Supervisor de Contrato">Supervisor de Contrato</SelectItem>
+                  <SelectItem value="Sin supervisor">Sin supervisor</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+          </div>
         </CardHeader>
-        <CardContent className="space-y-4">
-          {sales.length === 0 ? (
+        <CardContent>
+          {filteredSales.length === 0 ? (
             <div className="rounded-xl border border-dashed border-border bg-muted/20 p-6 text-sm text-muted-foreground">
-              Aun no hay ventas registradas por comercios aliados en este entorno.
+              No hay ventas para los filtros seleccionados.
             </div>
           ) : (
-            <>
-              <div className="space-y-3 sm:hidden">
-                {sales.map((sale) => {
-                  const status = getSalePortfolioStatus(sale.evidences, Boolean(sale.client));
-                  const supports = getSaleSupportSummary(sale.evidences);
-
-                  return (
-                    <div key={sale.id} className="rounded-xl border border-border bg-background p-4 shadow-sm">
-                      <div className="flex items-start justify-between gap-3">
-                        <div>
-                          <div className="text-sm text-muted-foreground">{formatDate(sale.createdAt)}</div>
-                          <div className="mt-1 font-semibold text-foreground">{sale.commerce.businessName}</div>
-                          <div className="text-sm text-muted-foreground">NIT {sale.commerce.nit}</div>
-                        </div>
-                        <Badge variant="outline" className={getToneClasses(status.tone)}>
-                          {status.label}
-                        </Badge>
-                      </div>
-
-                      <div className="mt-3 grid gap-2 text-sm">
-                        <div>
-                          <span className="text-muted-foreground">Cliente: </span>
-                          <span className="font-medium text-foreground">{sale.client.fullName}</span>
-                        </div>
-                        <div>
-                          <span className="text-muted-foreground">Cédula: </span>
-                          <span className="text-foreground">{sale.client.cc}</span>
-                        </div>
-                        <div>
-                          <span className="text-muted-foreground">Monto: </span>
-                          <span className="font-medium text-foreground">{formatCurrency(sale.saleValue)}</span>
-                        </div>
-                        <div>
-                          <span className="text-muted-foreground">Cuotas: </span>
-                          <span className="text-foreground">{sale.installments}</span>
-                        </div>
-                        <div>
-                          <span className="text-muted-foreground">Producto: </span>
-                          <span className="text-foreground">{sale.product.name}</span>
-                        </div>
-                      </div>
-
-                      <div className="mt-4 flex items-center justify-between gap-3 rounded-xl border border-border bg-muted/20 px-3 py-3">
-                        <div>
-                          <div className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
-                            Flujo de cartera
+            <div className="w-full overflow-x-auto">
+              <Table className="min-w-[2200px]">
+                <TableHeader>
+                  <TableRow>
+                    <TableHead className="bg-muted/30 text-center font-semibold text-foreground" colSpan={4}>
+                      Datos de identificación
+                    </TableHead>
+                    <TableHead className="bg-muted/30 text-center font-semibold text-foreground" colSpan={6}>
+                      Detalle de producto
+                    </TableHead>
+                    <TableHead className="bg-muted/30 text-center font-semibold text-foreground" colSpan={3}>
+                      Seguimiento y control operativo
+                    </TableHead>
+                  </TableRow>
+                  <TableRow>
+                    <TableHead className="min-w-[170px]">Fecha</TableHead>
+                    <TableHead className="min-w-[240px]">Comercio</TableHead>
+                    <TableHead className="min-w-[280px]">Asesor Comercial</TableHead>
+                    <TableHead className="min-w-[340px]">Datos del Cliente</TableHead>
+                    <TableHead className="min-w-[240px] px-4 py-3">Línea/Producto</TableHead>
+                    <TableHead className="min-w-[340px] px-4 py-3">Descripción</TableHead>
+                    <TableHead className="min-w-[110px] px-4 py-3 text-center">Cantidad</TableHead>
+                    <TableHead className="min-w-[110px] px-4 py-3 text-center">Cuotas</TableHead>
+                    <TableHead className="min-w-[150px] px-4 py-3 text-right">Valor Unitario</TableHead>
+                    <TableHead className="min-w-[160px] px-4 py-3 text-right">Valor Total</TableHead>
+                    <TableHead className="min-w-[240px] px-4 py-3">Estado de Pago</TableHead>
+                    <TableHead className="min-w-[210px] px-4 py-3">Fecha Programada de Pago</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {filteredSales.map((sale) => {
+                    const paymentStatus = paymentStatuses[sale.id] || getInitialPaymentStatus(sale);
+                    const quantity = getSaleQuantity();
+                    const unitValue = quantity > 0 ? sale.saleValue / quantity : sale.saleValue;
+                    return (
+                      <TableRow key={sale.id} className="h-24">
+                        <TableCell className="align-middle py-5 text-sm text-muted-foreground">{formatDate(sale.createdAt)}</TableCell>
+                        <TableCell className="align-middle py-5">
+                          <div className="font-medium text-foreground">{sale.commerce.businessName}</div>
+                          <div className="text-xs text-muted-foreground">NIT {sale.commerce.nit}</div>
+                        </TableCell>
+                        <TableCell className="align-middle py-5">
+                          <div className="font-medium text-foreground">{getAdvisorLabel(sale.commerce.advisorOwner)}</div>
+                        </TableCell>
+                        <TableCell className="align-middle py-5">
+                          <div className="font-medium text-foreground">{sale.client.fullName}</div>
+                          <div className="text-xs text-muted-foreground">Cédula: {sale.client.cc}</div>
+                          <div className="text-xs text-muted-foreground">
+                            Celular: {sale.client.phone?.trim() || "No registrado"}
                           </div>
-                          <Badge variant="outline" className={`mt-2 ${getStatusBadgeClasses(status.tone)}`}>
-                            {status.label}
-                          </Badge>
-                        </div>
-                        <PortfolioTimelineDialog sale={sale} status={status} />
-                      </div>
-
-                      <div className="mt-4 flex flex-wrap gap-2 text-sm">
-                        {supports.clientIdPhoto && (
-                          <a
-                            href={supports.clientIdPhoto.id ? `/api/sale-evidences/${supports.clientIdPhoto.id}` : supports.clientIdPhoto.url}
-                            target="_blank"
-                            rel="noreferrer"
-                            className="font-medium text-primary hover:underline"
-                          >
-                            Foto de cedula
-                          </a>
-                        )}
-                        {supports.productPhoto && (
-                          <a
-                            href={supports.productPhoto.id ? `/api/sale-evidences/${supports.productPhoto.id}` : supports.productPhoto.url}
-                            target="_blank"
-                            rel="noreferrer"
-                            className="font-medium text-primary hover:underline"
-                          >
-                            Foto de producto
-                          </a>
-                        )}
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-
-              <div className="hidden overflow-x-auto sm:block">
-                <Table className="min-w-[1380px]">
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead>Fecha</TableHead>
-                      <TableHead>Comercio</TableHead>
-                      <TableHead>Cliente financiado</TableHead>
-                      <TableHead>Monto</TableHead>
-                      <TableHead>Cuotas</TableHead>
-                      <TableHead>Producto</TableHead>
-                      <TableHead>Soportes</TableHead>
-                      <TableHead>Flujo de cartera</TableHead>
-                      <TableHead>Acciones</TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {sales.map((sale) => {
-                      const status = getSalePortfolioStatus(sale.evidences, Boolean(sale.client));
-                      const supports = getSaleSupportSummary(sale.evidences);
-
-                      return (
-                        <TableRow key={sale.id}>
-                          <TableCell className="whitespace-nowrap">{formatDate(sale.createdAt)}</TableCell>
-                          <TableCell>
-                            <div className="font-medium text-foreground">{sale.commerce.businessName}</div>
-                            <div className="text-sm text-muted-foreground">NIT {sale.commerce.nit}</div>
-                          </TableCell>
-                          <TableCell>
-                            <div className="font-medium text-foreground">{sale.client.fullName}</div>
-                            <div className="text-sm text-muted-foreground">CC {sale.client.cc}</div>
-                          </TableCell>
-                          <TableCell className="whitespace-nowrap">{formatCurrency(sale.saleValue)}</TableCell>
-                          <TableCell>{sale.installments}</TableCell>
-                          <TableCell>
-                            <div className="font-medium text-foreground">{sale.product.name}</div>
-                            {sale.serial && <div className="text-sm text-muted-foreground">Serial: {sale.serial}</div>}
-                          </TableCell>
-                          <TableCell>
-                            <div className="flex flex-col gap-1 text-sm">
-                              {supports.clientIdPhoto && (
-                                <a
-                                  href={supports.clientIdPhoto.id ? `/api/sale-evidences/${supports.clientIdPhoto.id}` : supports.clientIdPhoto.url}
-                                  target="_blank"
-                                  rel="noreferrer"
-                                  className="text-primary hover:underline"
-                                >
-                                  Foto de cedula
-                                </a>
-                              )}
-                              {supports.productPhoto && (
-                                <a
-                                  href={supports.productPhoto.id ? `/api/sale-evidences/${supports.productPhoto.id}` : supports.productPhoto.url}
-                                  target="_blank"
-                                  rel="noreferrer"
-                                  className="text-primary hover:underline"
-                                >
-                                  Foto de producto
-                                </a>
-                              )}
-                            </div>
-                          </TableCell>
-                          <TableCell className="min-w-[220px] align-middle">
-                            <div className="flex items-center">
-                              <Badge variant="outline" className={getStatusBadgeClasses(status.tone)}>
-                                {status.label}
-                              </Badge>
-                            </div>
-                          </TableCell>
-                          <TableCell className="whitespace-nowrap align-middle">
-                            <PortfolioTimelineDialog sale={sale} status={status} />
-                          </TableCell>
-                        </TableRow>
-                      );
-                    })}
-                  </TableBody>
-                </Table>
-              </div>
-            </>
+                          <div className="text-xs text-muted-foreground">Cuenta Contrato Alcanos: No registrada</div>
+                        </TableCell>
+                        <TableCell className="align-middle px-4 py-5 text-sm text-foreground">{buildLineProductLabel(sale)}</TableCell>
+                        <TableCell className="align-middle px-4 py-5">
+                          <div className="text-sm text-foreground">{buildProductDescription(sale)}</div>
+                        </TableCell>
+                        <TableCell className="align-middle px-4 py-5 text-center text-sm font-medium text-foreground">
+                          {quantity}
+                        </TableCell>
+                        <TableCell className="align-middle px-4 py-5 text-center text-sm font-medium text-foreground">
+                          {sale.installments}
+                        </TableCell>
+                        <TableCell className="align-middle px-4 py-5 text-right text-sm text-slate-700">
+                          {formatCurrency(unitValue)}
+                        </TableCell>
+                        <TableCell className="align-middle px-4 py-5 text-right text-base font-bold text-foreground">
+                          {formatCurrency(quantity * unitValue)}
+                        </TableCell>
+                        <TableCell className="align-middle px-4 py-5">
+                          <div className="flex min-w-[220px] flex-col gap-3">
+                            <Select
+                              value={paymentStatus}
+                              onValueChange={(value) =>
+                                setPaymentStatuses((current) => ({
+                                  ...current,
+                                  [sale.id]: value,
+                                }))
+                              }
+                            >
+                              <SelectTrigger
+                                className={`h-9 w-[220px] rounded-full border border-transparent px-3 text-xs font-bold shadow-none ${getPaymentStatusBadgeClass(paymentStatus)}`}
+                              >
+                                <SelectValue placeholder="Seleccione un estado" />
+                              </SelectTrigger>
+                              <SelectContent>
+                                {PAYMENT_STATUS_OPTIONS.map((option) => (
+                                  <SelectItem key={option} value={option}>
+                                    {option}
+                                  </SelectItem>
+                                ))}
+                              </SelectContent>
+                            </Select>
+                            <Badge
+                              variant="outline"
+                              className={`inline-flex w-fit rounded-full px-3 py-1 text-center text-xs font-bold ${getPaymentStatusBadgeClass(paymentStatus)}`}
+                            >
+                              {paymentStatus}
+                            </Badge>
+                          </div>
+                        </TableCell>
+                        <TableCell className="align-middle px-4 py-5">
+                          <div className="flex min-w-[190px] flex-col justify-center gap-3">
+                            <Input
+                              type="date"
+                              value={paymentScheduleDates[sale.id] || ""}
+                              onChange={(event) =>
+                                setPaymentScheduleDates((current) => ({
+                                  ...current,
+                                  [sale.id]: event.target.value,
+                                }))
+                              }
+                              className="h-9 w-[180px] rounded-md border border-slate-200 bg-white px-3 text-sm text-slate-700 shadow-none"
+                            />
+                            <span className="text-xs text-muted-foreground">
+                              {paymentScheduleDates[sale.id]
+                                ? `Programada para ${paymentScheduleDates[sale.id]}`
+                                : "Sin fecha programada"}
+                            </span>
+                          </div>
+                        </TableCell>
+                      </TableRow>
+                    );
+                  })}
+                </TableBody>
+              </Table>
+            </div>
           )}
         </CardContent>
       </Card>

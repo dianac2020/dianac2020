@@ -1,4 +1,4 @@
-﻿"use client";
+"use client";
 
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -16,6 +16,7 @@ type AvantiCommerce = {
   businessName: string;
   nit: string;
   legalRep: string;
+  legalRepEmail?: string | null;
   businessLine: string;
   redescuentoPct: number;
   complianceReviewedAt: string | null;
@@ -30,7 +31,7 @@ export function AvantiFieldValidationBoard({
   const [selectedCommerceId, setSelectedCommerceId] = useState<string | null>(commerces[0]?.id ?? null);
   const [verifiedLocal, setVerifiedLocal] = useState(false);
   const [verifiedRep, setVerifiedRep] = useState(false);
-  const [verifiedExperience, setVerifiedExperience] = useState(false);
+  const [verifiedAllowedActivity, setVerifiedAllowedActivity] = useState(false);
   const [notes, setNotes] = useState("");
   const [loadingAction, setLoadingAction] = useState<"approve" | "reject" | null>(null);
 
@@ -42,14 +43,19 @@ export function AvantiFieldValidationBoard({
   useEffect(() => {
     setVerifiedLocal(false);
     setVerifiedRep(false);
-    setVerifiedExperience(false);
+    setVerifiedAllowedActivity(false);
     setNotes("");
     setLoadingAction(null);
   }, [selectedCommerceId]);
 
   async function handleSubmit(decision: "APPROVED" | "REJECTED") {
     if (!selectedCommerce) {
-      toast.error("Seleccione un comercio para registrar la visita");
+      toast.error("Seleccione un comercio para registrar la validación");
+      return;
+    }
+
+    if (decision === "REJECTED" && !notes.trim()) {
+      toast.error("Debe registrar las observaciones de la validación para rechazar el comercio");
       return;
     }
 
@@ -60,22 +66,22 @@ export function AvantiFieldValidationBoard({
         decision,
         verifiedLocal,
         verifiedRep,
-        verifiedExperience,
+        verifiedAllowedActivity,
         notes,
       });
 
       if (!result.success) {
-        throw new Error(result.error || "No se pudo guardar la visita");
+        throw new Error(result.error || "No se pudo guardar la validación");
       }
 
       toast.success(
         decision === "APPROVED"
-          ? "Visita aprobada y enviada al módulo del Gestor Financiero"
-          : "Visita rechazada y comercio finalizado",
+          ? "Comercio listo para contrato"
+          : "Comercio rechazado correctamente",
       );
       router.refresh();
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "No se pudo guardar la visita");
+      toast.error(error instanceof Error ? error.message : "No se pudo guardar la validación");
     } finally {
       setLoadingAction(null);
     }
@@ -90,12 +96,12 @@ export function AvantiFieldValidationBoard({
     <div className="grid gap-6 xl:grid-cols-[360px_minmax(0,1fr)]">
       <Card>
         <CardHeader>
-          <CardTitle>Bandeja de Entrada Alcanos</CardTitle>
+          <CardTitle>Bandeja de Entrada del Supervisor de Contrato</CardTitle>
         </CardHeader>
         <CardContent className="space-y-3">
           {commerces.length === 0 ? (
             <div className="rounded-xl border border-dashed border-border bg-muted/20 p-4 text-sm text-muted-foreground">
-              No hay comercios pendientes para validación en campo.
+              No hay comercios pendientes para validación del supervisor de contrato.
             </div>
           ) : (
             commerces.map((commerce) => {
@@ -115,7 +121,8 @@ export function AvantiFieldValidationBoard({
                   <div className="mt-1 text-sm text-muted-foreground">{commerce.nit}</div>
                   <div className="mt-3 flex flex-wrap gap-2">
                     <Badge variant="outline" className="border-amber-200 bg-amber-50 text-amber-700">
-                      Visita pendiente
+                      Validación pendiente
+                      
                     </Badge>
                     <Badge variant="outline" className="text-muted-foreground">
                       {formatRedescuentoPercent(commerce.redescuentoPct)}
@@ -130,12 +137,12 @@ export function AvantiFieldValidationBoard({
 
       <Card>
         <CardHeader>
-          <CardTitle>Formulario de Visita</CardTitle>
+          <CardTitle>Formulario de Validación</CardTitle>
         </CardHeader>
         <CardContent>
           {!selectedCommerce ? (
             <div className="rounded-xl border border-dashed border-border bg-muted/20 p-6 text-sm text-muted-foreground">
-              Seleccione un comercio para diligenciar la validación en campo.
+              Seleccione un comercio para diligenciar la validación del supervisor de contrato.
             </div>
           ) : (
             <div className="space-y-6">
@@ -150,6 +157,9 @@ export function AvantiFieldValidationBoard({
                     Representante legal
                   </p>
                   <p className="mt-1 text-sm text-foreground">{selectedCommerce.legalRep}</p>
+                  <p className="text-xs text-muted-foreground">
+                    {selectedCommerce.legalRepEmail?.trim() || "Correo no registrado"}
+                  </p>
                 </div>
                 <div>
                   <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
@@ -172,10 +182,10 @@ export function AvantiFieldValidationBoard({
               <div className="rounded-xl border border-border bg-background p-4">
                 <div className="flex items-center gap-2 text-sm font-semibold text-foreground">
                   <MapPinned className="h-4 w-4 text-primary" />
-                  Validación de visita Alcanos
+                  Validación supervisor del contrato
                 </div>
                 <p className="mt-2 text-sm text-muted-foreground">
-                  Complete los criterios obligatorios y registre las observaciones de la visita.
+                  Complete los criterios obligatorios y registre las observaciones de la revisión.
                 </p>
 
                 <div className="mt-4 space-y-4">
@@ -191,7 +201,7 @@ export function AvantiFieldValidationBoard({
                         Local físico verificado y existente
                       </div>
                       <div className="text-xs text-muted-foreground">
-                        Confirma que el comercio opera desde un punto físico real visitado en sitio.
+                        Confirma la existencia y ubicación del punto físico mediante la documentación y soportes validados.
                       </div>
                     </div>
                   </label>
@@ -208,7 +218,7 @@ export function AvantiFieldValidationBoard({
                         Representante legal validado en sitio
                       </div>
                       <div className="text-xs text-muted-foreground">
-                        Confirma identidad y presencia del representante legal durante la visita.
+                        Confirma la identidad y vigencia del representante legal a través de la validación de sus documentos de identidad.
                       </div>
                     </div>
                   </label>
@@ -216,16 +226,16 @@ export function AvantiFieldValidationBoard({
                   <label className="flex items-start gap-3 rounded-lg border border-border p-3">
                     <input
                       type="checkbox"
-                      checked={verifiedExperience}
-                      onChange={(event) => setVerifiedExperience(event.target.checked)}
+                      checked={verifiedAllowedActivity}
+                      onChange={(event) => setVerifiedAllowedActivity(event.target.checked)}
                       className="mt-1 h-4 w-4 rounded border-border"
                     />
                     <div>
                       <div className="text-sm font-medium text-foreground">
-                        Experiencia en actividad económica comprobada
+                        La actividad se relaciona con las autorizadas para financiar por Alcanos
                       </div>
                       <div className="text-xs text-muted-foreground">
-                        Confirma que el comercio demuestra experiencia operativa en su actividad.
+                        Confirma que la actividad del comercio aplica dentro de las líneas autorizadas para financiación.
                       </div>
                     </div>
                   </label>
@@ -235,13 +245,13 @@ export function AvantiFieldValidationBoard({
                       htmlFor={`avanti-notes-${selectedCommerce.id}`}
                       className="text-sm font-medium text-foreground"
                     >
-                      Observaciones de la visita
+                      Otras observaciones de la validación
                     </label>
                     <Textarea
                       id={`avanti-notes-${selectedCommerce.id}`}
                       value={notes}
                       onChange={(event) => setNotes(event.target.value)}
-                      placeholder="Registre hallazgos, novedades o contexto relevante de la visita en campo."
+                      placeholder="Registre hallazgos, novedades o contexto relevante de la validación del contrato."
                       className="mt-2 min-h-[120px]"
                       disabled={loadingAction !== null}
                     />
@@ -257,17 +267,17 @@ export function AvantiFieldValidationBoard({
                   disabled={loadingAction !== null}
                 >
                   <XCircle className="h-4 w-4" />
-                  {loadingAction === "reject" ? "Rechazando visita..." : "Rechazar Visita"}
+                  {loadingAction === "reject" ? "Rechazando..." : "Rechazar"}
                 </Button>
                 <Button
                   type="button"
                   onClick={() => handleSubmit("APPROVED")}
                   disabled={
-                    loadingAction !== null || !verifiedLocal || !verifiedRep || !verifiedExperience
+                    loadingAction !== null || !verifiedLocal || !verifiedRep || !verifiedAllowedActivity
                   }
                 >
                   <CheckCircle2 className="h-4 w-4" />
-                  {loadingAction === "approve" ? "Aprobando visita..." : "Aprobar Visita"}
+                  {loadingAction === "approve" ? "Aprobando..." : "Aprobar"}
                 </Button>
               </div>
             </div>
@@ -277,4 +287,3 @@ export function AvantiFieldValidationBoard({
     </div>
   );
 }
-

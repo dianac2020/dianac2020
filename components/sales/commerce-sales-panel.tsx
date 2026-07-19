@@ -23,25 +23,34 @@ import {
 } from "@/components/ui/table";
 import { getSalePortfolioStatus, getSalePortfolioTrace, getSaleSupportSummary } from "@/lib/ally-sales";
 
-type ProductOption = {
-  id: string;
-  name: string;
-  requiresSerial: boolean;
-};
-
 type CommerceSale = {
   id: string;
   createdAt: string;
   saleValue: number;
   installments: number;
   serial: string | null;
+  paymentStatus: string;
+  paymentScheduledAt: string | null;
+  paymentPaidAt: string | null;
   client: {
     fullName: string;
     cc: string;
+    address: string | null;
+    phone: string | null;
+    email: string | null;
+    contractAccount: string | null;
   };
   product: {
     name: string;
-  };
+  } | null;
+  lineItems: Array<{
+    id: string;
+    businessLine: string;
+    description: string;
+    quantity: number;
+    unitValue: number;
+    totalValue: number;
+  }>;
   evidences: Array<{
     id: string;
     type: string;
@@ -73,80 +82,109 @@ function getToneClasses(tone: "success" | "warning") {
     : "border-amber-200 bg-amber-50 text-amber-700";
 }
 
+function getCommerceProcessLabel(paymentStatus: string) {
+  switch (paymentStatus) {
+    case "Pagada":
+    case "Pago registrado / Conciliado":
+      return "Pagada";
+    case "Pendiente de Transferencia":
+    case "Pendiente de transferencia":
+    case "Liquidación Interna":
+    case "Liquidación interna realizada":
+      return "En Liquidación";
+    default:
+      return "Enviada";
+  }
+}
+
 function getCompletedTrace(trace: ReturnType<typeof getSalePortfolioTrace>) {
   return trace.filter((step) => step.done);
+}
+
+function buildPurchaseSummary(sale: CommerceSale) {
+  if (sale.lineItems.length > 0) {
+    return sale.lineItems
+      .map((item) => `${item.quantity} x ${item.description}`)
+      .join(" | ");
+  }
+
+  if (sale.product?.name) {
+    return sale.serial ? `${sale.product.name} | Serial: ${sale.serial}` : sale.product.name;
+  }
+
+  return "Sin detalle registrado";
+}
+
+function getEvidenceHref(evidence: { id?: string } | null) {
+  return evidence?.id ? `/api/sale-evidences/${evidence.id}` : null;
 }
 
 export function CommerceSalesPanel({
   commerceName,
   commerceId,
-  products,
   sales,
 }: {
   commerceName: string;
   commerceId: string;
-  products: ProductOption[];
   sales: CommerceSale[];
 }) {
-  const totalValue = sales.reduce((sum, sale) => sum + sale.saleValue, 0);
-  const queuedForPortfolio = sales.filter(
-    (sale) => getSalePortfolioStatus(sale.evidences, Boolean(sale.client)).tone === "success",
-  ).length;
+  const now = new Date();
+  const currentMonthSales = sales.filter((sale) => {
+    const saleDate = new Date(sale.createdAt);
+    return saleDate.getUTCFullYear() === now.getUTCFullYear() && saleDate.getUTCMonth() === now.getUTCMonth();
+  });
+  const monthlySalesCount = currentMonthSales.length;
+  const monthlyAmount = currentMonthSales.reduce((sum, sale) => sum + sale.saleValue, 0);
+  const portfolioPending = sales
+    .filter((sale) => !["Pagada", "Pago registrado / Conciliado"].includes(sale.paymentStatus))
+    .reduce((sum, sale) => sum + sale.saleValue, 0);
 
   return (
     <div className="space-y-6">
       <Card className="border-primary/15 bg-gradient-to-br from-primary/5 via-background to-background">
-        <CardContent className="grid gap-6 p-6 lg:grid-cols-[1.2fr_0.8fr]">
+        <CardContent className="space-y-5 p-6">
           <div className="space-y-3">
             <Badge variant="secondary">Comercio aliado</Badge>
             <div>
-              <h2 className="text-3xl font-bold tracking-tight text-foreground">Panel de Registro de Ventas</h2>
+              <h2 className="text-3xl font-bold tracking-tight text-foreground">Portal de Comercio Aliado</h2>
+              <p className="mt-1 text-lg font-medium text-foreground">Bienvenido, {commerceName}</p>
               <p className="mt-2 max-w-2xl text-sm text-muted-foreground">
-                Registra solicitudes de venta del negocio, carga los soportes exigidos y consulta el historial
-                exclusivo del comercio en un solo lugar.
+                Radique ventas, cargue soportes obligatorios y consulte el historial operativo del comercio en un solo lugar.
               </p>
-            </div>
-            <div className="rounded-xl border border-border bg-background/80 p-4 text-sm">
-              <div className="text-muted-foreground">Comercio autenticado</div>
-              <div className="mt-1 text-lg font-semibold text-foreground">{commerceName}</div>
             </div>
           </div>
 
-          <div className="grid gap-3 sm:grid-cols-3 lg:grid-cols-1">
+          <div className="grid gap-4 md:grid-cols-3">
             <Card>
               <CardHeader className="pb-2">
-                <CardTitle className="text-sm font-medium text-muted-foreground">Ventas registradas</CardTitle>
+                <CardTitle className="text-sm font-medium text-muted-foreground">Ventas del Mes</CardTitle>
               </CardHeader>
-              <CardContent>
-                <div className="text-3xl font-bold text-foreground">{sales.length}</div>
+              <CardContent className="pt-0">
+                <div className="text-3xl font-bold text-foreground">{monthlySalesCount}</div>
               </CardContent>
             </Card>
             <Card>
               <CardHeader className="pb-2">
-                <CardTitle className="text-sm font-medium text-muted-foreground">Valor acumulado</CardTitle>
+                <CardTitle className="text-sm font-medium text-muted-foreground">Monto Acumulado</CardTitle>
               </CardHeader>
-              <CardContent>
-                <div className="text-2xl font-bold text-foreground">{formatCurrency(totalValue)}</div>
+              <CardContent className="pt-0">
+                <div className="text-2xl font-bold text-foreground">{formatCurrency(monthlyAmount)}</div>
               </CardContent>
             </Card>
             <Card>
               <CardHeader className="pb-2">
-                <CardTitle className="text-sm font-medium text-muted-foreground">En cola de cartera</CardTitle>
+                <CardTitle className="text-sm font-medium text-muted-foreground">Estado de Cartera</CardTitle>
               </CardHeader>
-              <CardContent>
-                <div className="text-3xl font-bold text-emerald-600">{queuedForPortfolio}</div>
+              <CardContent className="pt-0">
+                <div className="text-2xl font-bold text-amber-600">{formatCurrency(portfolioPending)}</div>
+                <p className="mt-1 text-xs text-muted-foreground">Saldo pendiente por transferir</p>
               </CardContent>
             </Card>
           </div>
         </CardContent>
       </Card>
 
-      <SaleForm
-        role="COMERCIO"
-        commerceId={commerceId}
-        products={products}
-        commerces={[]}
-      />
+      <SaleForm role="COMERCIO" commerceId={commerceId} commerces={[]} />
 
       <Card>
         <CardHeader>
@@ -182,11 +220,13 @@ export function CommerceSalesPanel({
                       </div>
 
                       <div className="mt-3 flex flex-wrap gap-2">
-                        <Badge variant="outline">{sale.product.name}</Badge>
+                        <Badge variant="outline">{buildPurchaseSummary(sale)}</Badge>
                         <Badge variant="outline" className={getToneClasses(status.tone)}>
-                          {status.label}
+                          {getCommerceProcessLabel(sale.paymentStatus)}
                         </Badge>
-                        {sale.serial && <Badge variant="secondary">Serial: {sale.serial}</Badge>}
+                        <Badge variant="secondary">
+                          Cuenta Contrato: {sale.client.contractAccount?.trim() || "No registrada"}
+                        </Badge>
                       </div>
 
                       <div className="mt-4 flex items-center justify-between gap-3 rounded-xl border border-border bg-muted/20 px-3 py-3">
@@ -243,24 +283,24 @@ export function CommerceSalesPanel({
                       </div>
 
                       <div className="mt-4 flex flex-wrap gap-2 text-sm">
-                        {supports.clientIdPhoto && (
+                        {getEvidenceHref(supports.clientIdPhoto) && (
                           <a
-                            href={supports.clientIdPhoto.id ? `/api/sale-evidences/${supports.clientIdPhoto.id}` : supports.clientIdPhoto.url}
+                            href={getEvidenceHref(supports.clientIdPhoto) || "#"}
                             target="_blank"
                             rel="noreferrer"
                             className="font-medium text-primary hover:underline"
                           >
-                            Ver foto de cedula
+                            Documento cliente
                           </a>
                         )}
-                        {supports.productPhoto && (
+                        {getEvidenceHref(supports.productPhoto) && (
                           <a
-                            href={supports.productPhoto.id ? `/api/sale-evidences/${supports.productPhoto.id}` : supports.productPhoto.url}
+                            href={getEvidenceHref(supports.productPhoto) || "#"}
                             target="_blank"
                             rel="noreferrer"
                             className="font-medium text-primary hover:underline"
                           >
-                            Ver foto de producto
+                            Soporte de entrega
                           </a>
                         )}
                       </div>
@@ -270,16 +310,18 @@ export function CommerceSalesPanel({
               </div>
 
               <div className="hidden overflow-x-auto sm:block">
-                <Table className="min-w-[980px]">
+                <Table className="min-w-[1280px]">
                   <TableHeader>
                     <TableRow>
-                      <TableHead>Fecha</TableHead>
-                      <TableHead>Cliente</TableHead>
-                      <TableHead>Producto</TableHead>
-                      <TableHead>Valor</TableHead>
-                      <TableHead>Cuotas</TableHead>
-                      <TableHead>Soportes</TableHead>
-                      <TableHead>Trazabilidad</TableHead>
+                      <TableHead className="min-w-[150px]">Fecha / Hora</TableHead>
+                      <TableHead className="min-w-[180px]">Cliente</TableHead>
+                      <TableHead className="min-w-[140px]">Cédula</TableHead>
+                      <TableHead className="min-w-[160px]">Cuenta Contrato</TableHead>
+                      <TableHead className="min-w-[280px]">Resumen de Compra</TableHead>
+                      <TableHead className="min-w-[140px]">Valor Total</TableHead>
+                      <TableHead className="min-w-[90px] text-center">Cuotas</TableHead>
+                      <TableHead className="min-w-[160px]">Soportes</TableHead>
+                      <TableHead className="min-w-[220px]">Estado</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
@@ -292,45 +334,58 @@ export function CommerceSalesPanel({
 
                       return (
                         <TableRow key={sale.id}>
-                          <TableCell className="whitespace-nowrap">{formatDate(sale.createdAt)}</TableCell>
-                          <TableCell>
+                          <TableCell className="whitespace-nowrap align-middle py-4">
+                            {formatDate(sale.createdAt)}
+                          </TableCell>
+                          <TableCell className="align-middle py-4">
                             <div className="font-medium text-foreground">{sale.client.fullName}</div>
-                            <div className="text-sm text-muted-foreground">CC {sale.client.cc}</div>
                           </TableCell>
-                          <TableCell>
-                            <div className="font-medium text-foreground">{sale.product.name}</div>
-                            {sale.serial && <div className="text-sm text-muted-foreground">Serial: {sale.serial}</div>}
+                          <TableCell className="align-middle py-4">
+                            <div className="font-medium text-foreground">{sale.client.cc}</div>
                           </TableCell>
-                          <TableCell className="whitespace-nowrap">{formatCurrency(sale.saleValue)}</TableCell>
-                          <TableCell>{sale.installments}</TableCell>
-                          <TableCell>
+                          <TableCell className="align-middle py-4">
+                            <div className="font-medium text-foreground">
+                              {sale.client.contractAccount?.trim() || "No registrada"}
+                            </div>
+                          </TableCell>
+                          <TableCell className="align-middle py-4">
+                            <div className="font-medium text-foreground">{buildPurchaseSummary(sale)}</div>
+                          </TableCell>
+                          <TableCell className="whitespace-nowrap align-middle py-4 font-semibold">
+                            {formatCurrency(sale.saleValue)}
+                          </TableCell>
+                          <TableCell className="align-middle py-4 text-center">{sale.installments}</TableCell>
+                          <TableCell className="align-middle py-4">
                             <div className="flex flex-col gap-1 text-sm">
                               {supports.clientIdPhoto && (
                                 <a
-                                  href={supports.clientIdPhoto.id ? `/api/sale-evidences/${supports.clientIdPhoto.id}` : supports.clientIdPhoto.url}
+                                  href={getEvidenceHref(supports.clientIdPhoto) || "#"}
                                   target="_blank"
                                   rel="noreferrer"
                                   className="text-primary hover:underline"
                                 >
-                                  Foto de cedula
+                                  Documento cliente
                                 </a>
                               )}
                               {supports.productPhoto && (
                                 <a
-                                  href={supports.productPhoto.id ? `/api/sale-evidences/${supports.productPhoto.id}` : supports.productPhoto.url}
+                                  href={getEvidenceHref(supports.productPhoto) || "#"}
                                   target="_blank"
                                   rel="noreferrer"
                                   className="text-primary hover:underline"
                                 >
-                                  Foto de producto
+                                  Soporte entrega
                                 </a>
+                              )}
+                              {!supports.clientIdPhoto && !supports.productPhoto && (
+                                <span className="text-muted-foreground">Sin soportes</span>
                               )}
                             </div>
                           </TableCell>
-                          <TableCell className="min-w-[270px]">
+                          <TableCell className="align-middle py-4">
                             <div className="flex items-center gap-3">
                               <Badge variant="outline" className={getToneClasses(status.tone)}>
-                                {status.label}
+                                {getCommerceProcessLabel(sale.paymentStatus)}
                               </Badge>
                               <Dialog>
                                 <DialogTrigger asChild>

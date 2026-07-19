@@ -1,4 +1,4 @@
-﻿import { cn } from "@/lib/utils";
+import { cn } from "@/lib/utils";
 import { getRoleLabel } from "@/lib/ui-copy";
 import { getCurrentUser } from "@/app/auth-actions";
 import { SidebarAccountActions } from "@/components/dashboard/sidebar-account-actions";
@@ -26,7 +26,12 @@ function isRestrictedSidebarItem(item: SidebarItem | RestrictedSidebarItem): ite
 
 export async function Sidebar({ isMobile }: SidebarProps = {}) {
   const user = await getCurrentUser();
+  const isProduction = process.env.NODE_ENV === "production";
   const roleLabel = getRoleLabel(user?.role);
+  const displayedEmail =
+    user?.role === "ALIADO_AVANTI" && user.email === "visitas.alcanos@appmototool.com"
+      ? "supervisor.contrato@appmototool.com"
+      : user?.email || "No conectado";
 
   const advisorSidebarItems: SidebarItem[] = [
     {
@@ -71,7 +76,7 @@ export async function Sidebar({ isMobile }: SidebarProps = {}) {
 
   const defaultSidebarItems: RestrictedSidebarItem[] = [
     {
-      title: user?.role === "ALIADO_AVANTI" ? "Validación en Campo" : "Dashboard",
+      title: user?.role === "ALIADO_AVANTI" ? "Validación Supervisor" : "Dashboard",
       href: user?.role === "ALIADO_AVANTI" ? "/avanti/dashboard" : "/overview",
       iconName: "LayoutDashboard",
       roles: ['ADMIN', 'OPERADOR', 'OFICIAL_CUMPLIMIENTO', 'ALIADO_AVANTI', 'COMERCIO', 'ASESOR', 'ASESOR_COMERCIAL']
@@ -89,7 +94,7 @@ export async function Sidebar({ isMobile }: SidebarProps = {}) {
       roles: ['ADMIN', 'OFICIAL_CUMPLIMIENTO']
     },
     {
-      title: "Control Alcanos",
+      title: "Control Supervisor del Contrato",
       href: "/admin/avanti",
       iconName: "ClipboardList",
       roles: ['ADMIN']
@@ -104,7 +109,7 @@ export async function Sidebar({ isMobile }: SidebarProps = {}) {
       title: "Ventas",
       href: "/sales",
       iconName: "ReceiptText",
-      roles: ['ADMIN', 'COMERCIO', 'OPERADOR']
+      roles: ['ADMIN', 'COMERCIO', 'OPERADOR', 'GESTOR_FINANCIERO']
     },
     {
       title: "Portal Cliente",
@@ -174,6 +179,9 @@ export async function Sidebar({ isMobile }: SidebarProps = {}) {
       </div>
       <nav className="min-h-0 flex-1 overflow-y-auto overscroll-contain space-y-1 p-4">
         {sidebarItems.map((item) => {
+          if (isProduction && item.href === "/b2c") {
+            return null;
+          }
           if (
             isRestrictedSidebarItem(item) &&
             user &&
@@ -198,7 +206,7 @@ export async function Sidebar({ isMobile }: SidebarProps = {}) {
         <div className="flex items-center">
           <div className="ml-3 overflow-hidden">
             <p className="text-base font-semibold text-sidebar-foreground truncate">{roleLabel}</p>
-            <p className="text-sm text-sidebar-foreground/85 truncate" title={user?.email}>{user?.email || 'No conectado'}</p>
+            <p className="text-sm text-sidebar-foreground/85 truncate" title={displayedEmail}>{displayedEmail}</p>
           </div>
         </div>
       </div>
@@ -206,4 +214,3 @@ export async function Sidebar({ isMobile }: SidebarProps = {}) {
     </div>
   );
 }
-

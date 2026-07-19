@@ -69,9 +69,9 @@ export default async function AdminAvantiPage() {
   return (
     <div className="space-y-6">
       <div>
-        <h2 className="text-3xl font-bold tracking-tight text-foreground">Control Alcanos</h2>
+        <h2 className="text-3xl font-bold tracking-tight text-foreground">Control Supervisor del Contrato</h2>
         <p className="mt-2 text-sm text-muted-foreground">
-          Audite el estado de las visitas realizadas por Alcanos y revise sus hallazgos.
+          Audite el estado de las validaciones realizadas por el supervisor y revise sus observaciones.
         </p>
       </div>
 
@@ -104,12 +104,12 @@ export default async function AdminAvantiPage() {
 
       <Card>
         <CardHeader>
-          <CardTitle>Estado de revisiones Alcanos</CardTitle>
+          <CardTitle>Estado de validaciones del supervisor</CardTitle>
         </CardHeader>
         <CardContent>
           {visits.length === 0 ? (
             <div className="rounded-xl border border-dashed border-border bg-muted/20 p-6 text-sm text-muted-foreground">
-              Aún no hay comercios enviados a la etapa de validación en campo.
+              Aun no hay comercios enviados a la etapa de validacion del supervisor de contrato.
             </div>
           ) : (
             <>
@@ -152,7 +152,7 @@ export default async function AdminAvantiPage() {
                     <TableRow>
                       <TableHead>Comercio</TableHead>
                       <TableHead>NIT</TableHead>
-                      <TableHead>Estado de visita</TableHead>
+                      <TableHead>Estado de validación</TableHead>
                       <TableHead>Última actualización</TableHead>
                       <TableHead>Detalle</TableHead>
                     </TableRow>
@@ -196,4 +196,3 @@ export default async function AdminAvantiPage() {
     </div>
   );
 }
-

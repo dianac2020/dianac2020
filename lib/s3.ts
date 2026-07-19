@@ -179,7 +179,14 @@ export async function downloadS3ObjectFromUrl(url: string) {
   };
 }
 
-export async function createS3PresignedDownloadFromUrl(url: string, expiresIn = 900) {
+export async function createS3PresignedDownloadFromUrl(
+  url: string,
+  options?: {
+    expiresIn?: number;
+    responseContentDisposition?: string;
+    responseContentType?: string;
+  },
+) {
   const key = getS3ObjectKeyFromUrl(url);
   if (!key) {
     return null;
@@ -187,12 +194,15 @@ export async function createS3PresignedDownloadFromUrl(url: string, expiresIn = 
 
   const client = getS3Client();
   const { bucket } = getS3Config();
+  const expiresIn = options?.expiresIn ?? 900;
 
   return getSignedUrl(
     client,
     new GetObjectCommand({
       Bucket: bucket,
       Key: key,
+      ResponseContentDisposition: options?.responseContentDisposition,
+      ResponseContentType: options?.responseContentType,
     }),
     { expiresIn },
   );

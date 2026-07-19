@@ -4,20 +4,24 @@ import type { MouseEvent, ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { Bell, Menu } from "lucide-react";
 import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet";
-import { getPageTitle } from "@/lib/ui-copy";
+import { getPageTitle, getPortalTitle } from "@/lib/ui-copy";
 import { useCallback, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import Image from "next/image";
 
 export function Topbar({
   sidebarComponent,
+  userRole,
 }: {
   sidebarComponent: ReactNode;
+  userRole: string;
 }) {
   const router = useRouter();
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
   const pageTitle = getPageTitle(pathname);
+  const portalTitle = getPortalTitle(userRole);
+  const headerTitle = pageTitle === "Comercio Aliado" ? portalTitle : pageTitle;
 
   const handleSheetLinkClickCapture = useCallback(
     (e: MouseEvent) => {
@@ -52,7 +56,7 @@ export function Topbar({
             {sidebarComponent}
           </SheetContent>
         </Sheet>
-        <h1 className="text-lg lg:text-xl font-semibold text-foreground truncate">{pageTitle}</h1>
+        <h1 className="text-lg lg:text-xl font-semibold text-foreground truncate">{headerTitle}</h1>
       </div>
       <div className="flex items-center space-x-2 lg:space-x-4">
         <Button variant="ghost" size="icon" className="text-muted-foreground hover:text-primary">

@@ -1,6 +1,6 @@
 import { getCurrentUser } from "@/app/auth-actions";
 import prisma from "@/lib/prisma";
-import { downloadS3ObjectFromUrl } from "@/lib/s3";
+import { createS3PresignedDownloadFromUrl, getS3ObjectKeyFromUrl } from "@/lib/s3";
 import {
   ADVISOR_DIRECTORY_ACTION_KEY,
   ADVISOR_GENERAL_DOCUMENTS_ACTION_KEY,
@@ -71,17 +71,19 @@ export async function GET(
       return Response.redirect(new URL(url, request.url).toString(), 302);
     }
 
-    const s3Object = await downloadS3ObjectFromUrl(document.url);
-    if (s3Object) {
+    if (getS3ObjectKeyFromUrl(url)) {
       const fileName = document.fileName ?? "documento";
-      return new Response(new Uint8Array(s3Object.bytes), {
-        status: 200,
-        headers: {
-          "Content-Type": document.contentType ?? s3Object.contentType,
-          "Content-Disposition": buildContentDisposition(fileName),
-          "Cache-Control": "private, no-store",
-        },
+      const signedUrl = await createS3PresignedDownloadFromUrl(url, {
+        expiresIn: 1200,
+        responseContentDisposition: buildContentDisposition(fileName),
+        responseContentType: document.contentType ?? undefined,
       });
+
+      if (!signedUrl) {
+        return new Response("No se pudo generar una URL firmada para el documento", { status: 502 });
+      }
+
+      return Response.redirect(signedUrl, 302);
     }
 
     try {

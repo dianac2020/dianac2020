@@ -19,16 +19,33 @@ export default async function ApprovalsPage() {
     redirect("/overview");
   }
 
-  const commerces = await prisma.commerce.findMany({
-    where: {
-      status: COMMERCE_INITIAL_STATUS,
-      onboardingStep: COMMERCE_STAGE_LEGAL_VALIDATION,
-    },
-    include: {
-      attachments: true,
-    },
-    orderBy: { updatedAt: "desc" },
-  });
+  const [commerces, resentCommerces] = await Promise.all([
+    prisma.commerce.findMany({
+      where: {
+        status: COMMERCE_INITIAL_STATUS,
+        onboardingStep: COMMERCE_STAGE_LEGAL_VALIDATION,
+      },
+      include: {
+        attachments: true,
+      },
+      orderBy: { updatedAt: "desc" },
+    }),
+    prisma.commerce.findMany({
+      where: {
+        status: COMMERCE_INITIAL_STATUS,
+        onboardingStep: COMMERCE_STAGE_LEGAL_VALIDATION,
+        rejectedAt: { not: null },
+      },
+      select: {
+        id: true,
+        businessName: true,
+        nit: true,
+        updatedAt: true,
+      },
+      orderBy: { updatedAt: "desc" },
+      take: 3,
+    }),
+  ]);
 
   const commercesWithAccessUrls = await Promise.all(
     commerces.map(async (commerce) => ({
@@ -42,11 +59,31 @@ export default async function ApprovalsPage() {
     })),
   );
 
+  const resentCommerceIds = new Set(resentCommerces.map((commerce) => commerce.id));
+
   return (
     <div className="space-y-6">
       <h2 className="text-3xl font-bold tracking-tight text-foreground">
         {user.role === "OFICIAL_CUMPLIMIENTO" ? "Validación Jurídica" : "Aprobaciones"}
       </h2>
+
+      {user.role === "OFICIAL_CUMPLIMIENTO" && resentCommerces.length > 0 && (
+        <Card className="border-amber-200 bg-amber-50/70">
+          <CardHeader className="pb-3">
+            <CardTitle className="text-amber-950">
+              {resentCommerces.length === 1
+                ? "Se reenvió 1 comercio para nueva revisión jurídica"
+                : `Se reenviaron ${resentCommerces.length} comercios para nueva revisión jurídica`}
+            </CardTitle>
+          </CardHeader>
+          {resentCommerces.length > 1 ? (
+            <CardContent>
+              <p className="text-sm text-amber-950/80">Los expedientes corregidos por el asesor ya regresaron a tu bandeja.</p>
+            </CardContent>
+          ) : null}
+        </Card>
+      )}
+
       <Card>
         <CardHeader>
           <CardTitle>
@@ -67,7 +104,14 @@ export default async function ApprovalsPage() {
               <div key={c.id} className="rounded-xl border border-border bg-background p-4 shadow-sm">
                 <div className="flex items-start justify-between gap-3">
                   <div className="min-w-0">
-                    <div className="font-semibold text-foreground truncate">{c.businessName}</div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <div className="font-semibold text-foreground truncate">{c.businessName}</div>
+                      {resentCommerceIds.has(c.id) ? (
+                        <Badge variant="outline" className="border-amber-200 bg-amber-50 text-amber-700">
+                          Reenvio
+                        </Badge>
+                      ) : null}
+                    </div>
                     <div className="mt-1 text-sm text-muted-foreground font-mono truncate">{c.nit}</div>
                   </div>
                   <Badge variant="outline" className="text-muted-foreground shrink-0">
@@ -86,11 +130,12 @@ export default async function ApprovalsPage() {
                     businessName={c.businessName}
                     nit={c.nit}
                     legalRep={c.legalRep}
+                    legalRepEmail={c.legalRepEmail}
                     businessLine={c.businessLine}
                     redescuentoLabel={formatRedescuentoPercent(Number(c.redescuentoPct))}
                     attachments={c.attachments.map((attachment) => ({
                       type: attachment.type,
-                      url: attachment.url,
+                      accessUrl: attachment.url,
                     }))}
                     rejectionReason={c.rejectionReason}
                     onboardingStep={c.onboardingStep}
@@ -115,7 +160,16 @@ export default async function ApprovalsPage() {
               <TableBody>
                 {commercesWithAccessUrls.map((c) => (
                   <TableRow key={c.id}>
-                    <TableCell className="font-medium">{c.businessName}</TableCell>
+                    <TableCell>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="font-medium">{c.businessName}</span>
+                        {resentCommerceIds.has(c.id) ? (
+                          <Badge variant="outline" className="border-amber-200 bg-amber-50 text-amber-700">
+                            Reenvio
+                          </Badge>
+                        ) : null}
+                      </div>
+                    </TableCell>
                     <TableCell className="font-mono text-sm">{c.nit}</TableCell>
                     <TableCell>
                       <Badge variant="secondary">{getCommerceStageLabel(c.onboardingStep, c.status)}</Badge>
@@ -127,11 +181,12 @@ export default async function ApprovalsPage() {
                         businessName={c.businessName}
                         nit={c.nit}
                         legalRep={c.legalRep}
+                        legalRepEmail={c.legalRepEmail}
                         businessLine={c.businessLine}
                         redescuentoLabel={formatRedescuentoPercent(Number(c.redescuentoPct))}
                         attachments={c.attachments.map((attachment) => ({
                           type: attachment.type,
-                          url: attachment.url,
+                          accessUrl: attachment.url,
                         }))}
                         rejectionReason={c.rejectionReason}
                         onboardingStep={c.onboardingStep}

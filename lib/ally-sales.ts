@@ -12,8 +12,10 @@ export type SaleTraceStep = {
 };
 
 export function getSaleSupportSummary(evidences: SaleEvidenceSummary[]) {
-  const clientIdPhoto = evidences.find((e) => e.type === "CLIENT_PHOTO") ?? null;
-  const productPhoto = evidences.find((e) => e.type === "PRODUCT_DELIVERY_PHOTO") ?? null;
+  const clientIdPhoto =
+    evidences.find((e) => e.type === "CLIENT_ID_DOCUMENT" || e.type === "CLIENT_PHOTO") ?? null;
+  const productPhoto =
+    evidences.find((e) => e.type === "PRODUCT_DELIVERY_EVIDENCE" || e.type === "PRODUCT_DELIVERY_PHOTO") ?? null;
   const hasGps = productPhoto?.gpsLat != null && productPhoto?.gpsLong != null;
 
   return {

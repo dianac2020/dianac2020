@@ -1,7 +1,7 @@
 import { getCurrentUser } from "@/app/auth-actions";
 import { resolveCommerceAttachmentAccess } from "@/lib/commerce-attachment-url";
 import prisma from "@/lib/prisma";
-import { downloadS3ObjectFromUrl } from "@/lib/s3";
+import { createS3PresignedDownloadFromUrl } from "@/lib/s3";
 
 export const runtime = "nodejs";
 
@@ -55,21 +55,29 @@ export async function GET(
   }
 
   try {
-    const s3Object = await downloadS3ObjectFromUrl(access.url);
-    if (!s3Object) {
-      return new Response("No se pudo recuperar el contrato almacenado en AWS S3", { status: 502 });
+    const requestUrl = new URL(request.url);
+    const shouldDownload = requestUrl.searchParams.get("download") === "1";
+    const fileName = getFileNameFromUrl(access.url);
+    const contentDisposition = shouldDownload
+      ? `attachment; filename*=UTF-8''${encodeURIComponent(fileName)}`
+      : buildContentDisposition(fileName);
+
+    const signedUrl = await createS3PresignedDownloadFromUrl(access.url, {
+      expiresIn: 1200,
+      responseContentDisposition: contentDisposition,
+      responseContentType: "application/pdf",
+    });
+
+    if (!signedUrl) {
+      return new Response("No se pudo generar una URL firmada para el contrato almacenado en AWS S3", {
+        status: 502,
+      });
     }
 
-    const fileName = getFileNameFromUrl(access.url);
-    return new Response(new Uint8Array(s3Object.bytes), {
-      status: 200,
-      headers: {
-        "Content-Type": s3Object.contentType,
-        "Content-Disposition": buildContentDisposition(fileName),
-        "Cache-Control": "private, no-store",
-      },
-    });
+    return Response.redirect(signedUrl, 302);
   } catch {
-    return new Response("No se pudo recuperar el contrato almacenado en AWS S3", { status: 502 });
+    return new Response("No se pudo generar una URL firmada para el contrato almacenado en AWS S3", {
+      status: 502,
+    });
   }
 }

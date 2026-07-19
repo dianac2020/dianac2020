@@ -5,10 +5,14 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Badge } from "@/components/ui/badge";
 import { CommerceOnboardingDialog } from "@/components/commerces/commerce-onboarding-dialog";
 import { AdvisorCommerceOnboardingDialog } from "@/components/commerces/advisor-commerce-onboarding-dialog";
+import { AdvisorCommerceCorrectionDialog } from "@/components/commerces/advisor-commerce-correction-dialog";
 import { CommerceAdminActions } from "@/components/commerces/commerce-admin-actions";
 import { getCurrentUser } from "@/app/auth-actions";
 import { redirect } from "next/navigation";
 import {
+  COMMERCE_STAGE_LEGAL_CORRECTION_REQUIRED,
+  COMMERCE_STATUS_CHANGES_REQUIRED,
+  getCommerceStageBadgeClassName,
   formatRedescuentoPercent,
   getCommerceStageLabel,
   getCommerceStatusLabel,
@@ -49,6 +53,14 @@ export default async function CommercesPage({
     },
     orderBy: { createdAt: "desc" },
   });
+
+  const commercesWithAccessUrls = commerces.map((commerce) => ({
+    ...commerce,
+    attachments: commerce.attachments.map((attachment) => ({
+      ...attachment,
+      url: `/api/commerce-attachments/${attachment.id}`,
+    })),
+  }));
 
   return (
     <div className="space-y-6">
@@ -110,7 +122,7 @@ export default async function CommercesPage({
           ) : (
             <>
               <div className="space-y-3 sm:hidden">
-                {commerces.map((c) => (
+                {commercesWithAccessUrls.map((c) => (
                   <div key={c.id} className="rounded-xl border border-border bg-background p-4 shadow-sm">
                     <div className="grid gap-3">
                       <div className="grid gap-1">
@@ -127,6 +139,8 @@ export default async function CommercesPage({
                           className={
                             c.status === "APPROVED" || c.status === "ACTIVE"
                               ? "bg-emerald-50 text-emerald-800 border-emerald-200"
+                              : c.status === COMMERCE_STATUS_CHANGES_REQUIRED
+                                ? "bg-sky-50 text-sky-800 border-sky-200"
                               : c.status === "REJECTED"
                                 ? "bg-rose-50 text-rose-800 border-rose-200"
                                 : "bg-amber-50 text-amber-900 border-amber-200"
@@ -134,7 +148,12 @@ export default async function CommercesPage({
                         >
                           {getCommerceStatusLabel(c.status)}
                         </Badge>
-                        <Badge variant="secondary">{getCommerceStageLabel(c.onboardingStep, c.status)}</Badge>
+                        <Badge
+                          variant="outline"
+                          className={getCommerceStageBadgeClassName(c.onboardingStep, c.status)}
+                        >
+                          {getCommerceStageLabel(c.onboardingStep, c.status)}
+                        </Badge>
                         {!isAdvisorRole(user.role) ? (
                           <>
                             <Badge variant="outline" className="text-muted-foreground">
@@ -146,6 +165,28 @@ export default async function CommercesPage({
                           </>
                         ) : null}
                       </div>
+                      {isAdvisorRole(user.role) &&
+                      c.status === COMMERCE_STATUS_CHANGES_REQUIRED &&
+                      c.onboardingStep === COMMERCE_STAGE_LEGAL_CORRECTION_REQUIRED ? (
+                        <div className="border-t border-border pt-3">
+                          <div className="mb-2 text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                            Acciones
+                          </div>
+                          <AdvisorCommerceCorrectionDialog
+                            commerceId={c.id}
+                            nit={c.nit}
+                            businessName={c.businessName}
+                            rejectionReason={c.rejectionReason}
+                            attachments={c.attachments.map((attachment) => ({
+                              type: attachment.type,
+                              url: commerces.find((commerce) => commerce.id === c.id)?.attachments.find((item) => item.id === attachment.id)?.url ?? attachment.url,
+                              accessUrl: attachment.url,
+                            }))}
+                            currentUserId={user.id}
+                            currentAdvisorCode={user.codigoAsesor ?? null}
+                          />
+                        </div>
+                      ) : null}
                       {!isAdvisorRole(user.role) ? (
                         <div className="border-t border-border pt-3">
                           <div className="mb-2 text-xs font-medium uppercase tracking-wide text-muted-foreground">
@@ -156,6 +197,7 @@ export default async function CommercesPage({
                             nit={c.nit}
                             businessName={c.businessName}
                             legalRep={c.legalRep}
+                            legalRepEmail={c.legalRepEmail}
                             businessLine={c.businessLine}
                             initialRedescuentoPct={Number(c.redescuentoPct)}
                             attachments={c.attachments.map((attachment) => ({
@@ -179,13 +221,14 @@ export default async function CommercesPage({
                   <TableHead>Comercio</TableHead>
                   <TableHead>Estado</TableHead>
                   <TableHead>Etapa</TableHead>
+                  {isAdvisorRole(user.role) && <TableHead>Acciones</TableHead>}
                   {!isAdvisorRole(user.role) && <TableHead>Redescuento</TableHead>}
                   {!isAdvisorRole(user.role) && <TableHead>Docs</TableHead>}
                   {!isAdvisorRole(user.role) && <TableHead className="text-center">Acciones</TableHead>}
                 </TableRow>
               </TableHeader>
                 <TableBody>
-                  {commerces.map((c) => (
+                  {commercesWithAccessUrls.map((c) => (
                     <TableRow key={c.id}>
                       <TableCell className="font-mono text-sm">{c.nit}</TableCell>
                       <TableCell className="font-medium">{c.businessName}</TableCell>
@@ -195,6 +238,8 @@ export default async function CommercesPage({
                           className={
                             c.status === "APPROVED" || c.status === "ACTIVE"
                               ? "bg-emerald-50 text-emerald-800 border-emerald-200"
+                              : c.status === COMMERCE_STATUS_CHANGES_REQUIRED
+                                ? "bg-sky-50 text-sky-800 border-sky-200"
                               : c.status === "REJECTED"
                                 ? "bg-rose-50 text-rose-800 border-rose-200"
                                 : "bg-amber-50 text-amber-900 border-amber-200"
@@ -204,8 +249,35 @@ export default async function CommercesPage({
                         </Badge>
                       </TableCell>
                       <TableCell>
-                        <Badge variant="secondary">{getCommerceStageLabel(c.onboardingStep, c.status)}</Badge>
+                        <Badge
+                          variant="outline"
+                          className={getCommerceStageBadgeClassName(c.onboardingStep, c.status)}
+                        >
+                          {getCommerceStageLabel(c.onboardingStep, c.status)}
+                        </Badge>
                       </TableCell>
+                      {isAdvisorRole(user.role) && (
+                        <TableCell>
+                          {c.status === COMMERCE_STATUS_CHANGES_REQUIRED &&
+                          c.onboardingStep === COMMERCE_STAGE_LEGAL_CORRECTION_REQUIRED ? (
+                            <AdvisorCommerceCorrectionDialog
+                              commerceId={c.id}
+                              nit={c.nit}
+                              businessName={c.businessName}
+                              rejectionReason={c.rejectionReason}
+                              attachments={c.attachments.map((attachment) => ({
+                                type: attachment.type,
+                                url: commerces.find((commerce) => commerce.id === c.id)?.attachments.find((item) => item.id === attachment.id)?.url ?? attachment.url,
+                                accessUrl: attachment.url,
+                              }))}
+                              currentUserId={user.id}
+                              currentAdvisorCode={user.codigoAsesor ?? null}
+                            />
+                          ) : (
+                            <span className="text-sm text-muted-foreground">—</span>
+                          )}
+                        </TableCell>
+                      )}
                       {!isAdvisorRole(user.role) && (
                         <TableCell>{formatRedescuentoPercent(Number(c.redescuentoPct))}</TableCell>
                       )}
@@ -218,6 +290,7 @@ export default async function CommercesPage({
                               nit={c.nit}
                               businessName={c.businessName}
                               legalRep={c.legalRep}
+                              legalRepEmail={c.legalRepEmail}
                               businessLine={c.businessLine}
                               initialRedescuentoPct={Number(c.redescuentoPct)}
                               attachments={c.attachments.map((attachment) => ({

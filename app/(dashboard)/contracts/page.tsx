@@ -18,6 +18,7 @@ import {
   COMMERCE_INITIAL_STATUS,
   COMMERCE_STAGE_COMPLETED,
   COMMERCE_STAGE_MANAGER_APPROVED,
+  COMMERCE_STATUS_APPROVED,
 } from "@/lib/commerce-flow";
 
 export default async function ContractsPage() {
@@ -34,7 +35,9 @@ export default async function ContractsPage() {
   const commerces = await prisma.commerce.findMany({
     where: {
       onboardingStep: COMMERCE_STAGE_MANAGER_APPROVED,
-      status: COMMERCE_INITIAL_STATUS,
+      status: {
+        in: [COMMERCE_INITIAL_STATUS, COMMERCE_STATUS_APPROVED],
+      },
       avantiStatus: AVANTI_STATUS_APPROVED,
     },
     select: {
@@ -42,10 +45,25 @@ export default async function ContractsPage() {
       businessName: true,
       nit: true,
       legalRep: true,
+      legalRepresentative: true,
+      legalRepEmail: true,
       businessLine: true,
       redescuentoPct: true,
       complianceReviewedAt: true,
       avantiNotes: true,
+      contractUrl: true,
+      contractSignatureStatus: true,
+      contractSignatureLinkToken: true,
+      contractSignatureEmailSentAt: true,
+      contractSignedAt: true,
+      contractSignedIp: true,
+      contractTermsAcceptedAt: true,
+      contractSignedFileName: true,
+      user: {
+        select: {
+          email: true,
+        },
+      },
     },
     orderBy: {
       updatedAt: "asc",
@@ -97,11 +115,21 @@ export default async function ContractsPage() {
         </CardHeader>
         <CardContent>
           <ContractsActivationBoard
-            commerces={commerces.map((commerce) => ({
+            commerces={commerces.map(({ user, ...commerce }) => ({
               ...commerce,
+              legalRep: commerce.legalRepresentative?.trim() || commerce.legalRep,
               redescuentoPct: Number(commerce.redescuentoPct),
               complianceReviewedAt: commerce.complianceReviewedAt?.toISOString() ?? null,
               avantiNotes: commerce.avantiNotes ?? null,
+              contractUrl: commerce.contractUrl ?? null,
+              contractSignatureStatus: commerce.contractSignatureStatus,
+              contractSignatureLinkToken: commerce.contractSignatureLinkToken ?? null,
+              contractSignatureEmailSentAt: commerce.contractSignatureEmailSentAt?.toISOString() ?? null,
+              contractSignedAt: commerce.contractSignedAt?.toISOString() ?? null,
+              contractSignedIp: commerce.contractSignedIp ?? null,
+              contractTermsAcceptedAt: commerce.contractTermsAcceptedAt?.toISOString() ?? null,
+              contractSignedFileName: commerce.contractSignedFileName ?? null,
+              commerceEmail: user?.email ?? null,
             }))}
           />
         </CardContent>

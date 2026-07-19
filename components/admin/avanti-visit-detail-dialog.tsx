@@ -1,4 +1,4 @@
-﻿"use client";
+"use client";
 
 import { Eye } from "lucide-react";
 import { getAvantiStatusLabel } from "@/lib/commerce-flow";
@@ -48,16 +48,16 @@ export function AvantiVisitDetailDialog({
           variant="ghost"
           size="icon-sm"
           className="h-8 w-8 text-muted-foreground hover:text-foreground"
-          aria-label={`Ver detalle de la visita de ${businessName}`}
+          aria-label={`Ver detalle de la validacion de ${businessName}`}
         >
           <Eye className="h-4 w-4" />
         </Button>
       </DialogTrigger>
       <DialogContent className="sm:max-w-2xl">
         <DialogHeader className="space-y-2">
-          <DialogTitle>Detalle de Visita Alcanos</DialogTitle>
+          <DialogTitle>Detalle Validacion Supervisor del Contrato</DialogTitle>
           <DialogDescription>
-            Revise la información registrada por el gestor durante la validación en campo.
+            Revise la informacion registrada durante la validacion del supervisor de contrato.
           </DialogDescription>
         </DialogHeader>
 
@@ -69,7 +69,7 @@ export function AvantiVisitDetailDialog({
               <p className="text-xs text-muted-foreground">{nit}</p>
             </div>
             <div>
-              <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Estado de visita</p>
+              <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Estado de validacion</p>
               <div className="mt-2">
                 <Badge variant="outline">{getAvantiStatusLabel(avantiStatus)}</Badge>
               </div>
@@ -98,16 +98,18 @@ export function AvantiVisitDetailDialog({
             </div>
             <div className="rounded-lg border border-border bg-muted/20 p-3">
               <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
-                Experiencia comprobada
+                Actividad autorizada
               </p>
               <p className="mt-2 text-sm font-medium text-foreground">{getBooleanLabel(verifiedExperience)}</p>
             </div>
           </div>
 
           <div className="rounded-xl border border-border bg-background p-4">
-            <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Observaciones</p>
+            <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+              Otras observaciones de la visita
+            </p>
             <p className="mt-2 whitespace-pre-wrap text-sm leading-6 text-foreground">
-              {notes?.trim() ? notes : "No se registraron observaciones para esta visita."}
+              {notes?.trim() ? notes : "No se registraron observaciones para esta validacion."}
             </p>
           </div>
         </div>

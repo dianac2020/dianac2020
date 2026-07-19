@@ -1,3 +1,5 @@
+import { getS3ObjectKeyFromUrl } from "@/lib/s3";
+
 const MOCK_PATH_PREFIXES = ["/mock-files/", "/mock-uploads/"] as const;
 
 function normalizeUrl(rawUrl: string) {
@@ -46,6 +48,10 @@ export function isMockStorageUrl(rawUrl: string) {
 export function isS3StorageUrl(rawUrl: string) {
   const normalizedUrl = normalizeUrl(rawUrl);
   const configuredBaseUrl = getConfiguredS3BaseUrl();
+
+  if (getS3ObjectKeyFromUrl(normalizedUrl)) {
+    return true;
+  }
 
   try {
     const parsed = new URL(normalizedUrl);

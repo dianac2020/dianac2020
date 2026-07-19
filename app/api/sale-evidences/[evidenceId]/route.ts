@@ -1,6 +1,6 @@
 import { getCurrentUser } from "@/app/auth-actions";
 import prisma from "@/lib/prisma";
-import { downloadS3ObjectFromUrl } from "@/lib/s3";
+import { createS3PresignedDownloadFromUrl, getS3ObjectKeyFromUrl } from "@/lib/s3";
 
 export const runtime = "nodejs";
 
@@ -56,18 +56,19 @@ export async function GET(
     return new Response("Acceso denegado", { status: 403 });
   }
 
-  const s3Object = await downloadS3ObjectFromUrl(evidence.url);
-  if (s3Object) {
+  if (getS3ObjectKeyFromUrl(evidence.url)) {
     const fallbackName = evidence.type === "CLIENT_PHOTO" ? "cedula.jpg" : "evidencia.jpg";
     const fileName = getFileNameFromUrl(evidence.url, fallbackName);
-    return new Response(new Uint8Array(s3Object.bytes), {
-      status: 200,
-      headers: {
-        "Content-Type": s3Object.contentType,
-        "Content-Disposition": buildContentDisposition(fileName),
-        "Cache-Control": "private, no-store",
-      },
+    const signedUrl = await createS3PresignedDownloadFromUrl(evidence.url, {
+      expiresIn: 1200,
+      responseContentDisposition: buildContentDisposition(fileName),
     });
+
+    if (!signedUrl) {
+      return new Response("No se pudo generar una URL firmada para la evidencia", { status: 502 });
+    }
+
+    return Response.redirect(signedUrl, 302);
   }
 
   if (evidence.url.startsWith("/")) {
@@ -76,4 +77,3 @@ export async function GET(
 
   return Response.redirect(evidence.url, 302);
 }
-

@@ -4,12 +4,16 @@ export const COMMERCE_INITIAL_STATUS = "PENDING";
 export const COMMERCE_STATUS_APPROVED = "APPROVED";
 export const COMMERCE_STATUS_REJECTED = "REJECTED";
 export const COMMERCE_STATUS_ACTIVE = "ACTIVE";
+export const COMMERCE_STATUS_CHANGES_REQUIRED = "CHANGES_REQUIRED";
 export const COMMERCE_STAGE_LEGAL_VALIDATION = "LEGAL_VALIDATION";
+export const COMMERCE_STAGE_LEGAL_CORRECTION_REQUIRED = "LEGAL_CORRECTION_REQUIRED";
 export const COMMERCE_STAGE_FIELD_VALIDATION = "FIELD_VALIDATION";
 export const COMMERCE_STAGE_MANAGER_APPROVED = "MANAGER_APPROVED";
 export const COMMERCE_STAGE_COMPLETED = "COMPLETED";
 export const COMPLIANCE_DECISION_APPROVED = "APPROVED";
 export const COMPLIANCE_DECISION_REJECTED = "REJECTED";
+export const COMPLIANCE_REJECTION_SUBSANABLE = "SUBSANABLE";
+export const COMPLIANCE_REJECTION_TERMINAL = "TERMINAL";
 export const AVANTI_STATUS_PENDING = "PENDING";
 export const AVANTI_STATUS_APPROVED = "APPROVED";
 export const AVANTI_STATUS_REJECTED = "REJECTED";
@@ -65,65 +69,98 @@ export function getCommerceStatusLabel(status: string) {
     case COMMERCE_STATUS_ACTIVE:
       return "Activo";
     case COMMERCE_STATUS_APPROVED:
-      return "Aprobado";
+      return "Listo para Contrato";
     case COMMERCE_STATUS_REJECTED:
       return "Rechazado";
+    case COMMERCE_STATUS_CHANGES_REQUIRED:
+      return "Requiere ajustes";
     default:
       return "Pendiente";
   }
 }
 
 export function getCommerceStageLabel(onboardingStep: string, status: string) {
+  if (status === COMMERCE_STATUS_CHANGES_REQUIRED) {
+    if (onboardingStep === COMMERCE_STAGE_LEGAL_CORRECTION_REQUIRED) {
+      return "Corrección Jurídica";
+    }
+
+    return "Ajustes Pendientes";
+  }
+
   if (status === COMMERCE_STATUS_REJECTED) {
     if (
       onboardingStep === COMMERCE_STAGE_FIELD_VALIDATION ||
       onboardingStep === COMMERCE_STAGE_MANAGER_APPROVED
     ) {
-      return "Validación en Campo";
+      return "Validacion Supervisor del Contrato";
     }
 
     return "Validación Jurídica";
   }
 
-  if (
-    status === COMMERCE_STATUS_APPROVED ||
-    status === COMMERCE_STATUS_ACTIVE ||
-    onboardingStep === COMMERCE_STAGE_MANAGER_APPROVED ||
-    onboardingStep === COMMERCE_STAGE_COMPLETED
-  ) {
+  if (status === COMMERCE_STATUS_APPROVED || onboardingStep === COMMERCE_STAGE_MANAGER_APPROVED) {
+    return "Listo para Contrato";
+  }
+
+  if (status === COMMERCE_STATUS_ACTIVE || onboardingStep === COMMERCE_STAGE_COMPLETED) {
     return "Creación de Contrato MF";
   }
 
   if (onboardingStep === COMMERCE_STAGE_FIELD_VALIDATION) {
-    return "Validación en Campo";
+    return "Validacion Supervisor del Contrato";
   }
 
   return "Validación Jurídica";
 }
 
+export function getCommerceStageBadgeClassName(onboardingStep: string, status: string) {
+  const label = getCommerceStageLabel(onboardingStep, status);
+
+  switch (label) {
+    case "Corrección Jurídica":
+      return "bg-amber-50 text-amber-700 border border-amber-200";
+    case "Validacion Supervisor del Contrato":
+      return "bg-teal-50 text-teal-700 border border-teal-200";
+    case "Listo para Contrato":
+      return "bg-indigo-50 text-indigo-700 border border-indigo-200";
+    case "Creación de Contrato MF":
+      return "bg-indigo-50 text-indigo-700 border border-indigo-200";
+    default:
+      return "bg-blue-50 text-blue-700 border border-blue-200";
+  }
+}
+
 export function getCommerceTrackingObservation(status: string, onboardingStep: string) {
+  if (status === COMMERCE_STATUS_CHANGES_REQUIRED) {
+    if (onboardingStep === COMMERCE_STAGE_LEGAL_CORRECTION_REQUIRED) {
+      return "Cumplimiento devolvió el expediente con observaciones subsanables. El asesor debe corregir los soportes y reenviar el caso para revisión jurídica.";
+    }
+
+    return "El expediente requiere ajustes antes de continuar con el flujo comercial.";
+  }
+
   if (status === COMMERCE_STATUS_REJECTED) {
     if (
       onboardingStep === COMMERCE_STAGE_FIELD_VALIDATION ||
       onboardingStep === COMMERCE_STAGE_MANAGER_APPROVED
     ) {
-      return "El comercio fue rechazado durante la visita de validación en campo realizada por Alcanos.";
+      return "El comercio fue rechazado durante la validacion del supervisor de contrato.";
     }
 
     return "El expediente fue rechazado en validación jurídica. Revise el motivo indicado por cumplimiento antes de volver a radicar.";
   }
 
-  if (
-    status === COMMERCE_STATUS_APPROVED ||
-    status === COMMERCE_STATUS_ACTIVE ||
-    onboardingStep === COMMERCE_STAGE_MANAGER_APPROVED ||
-    onboardingStep === COMMERCE_STAGE_COMPLETED
-  ) {
+  if (status === COMMERCE_STATUS_APPROVED || onboardingStep === COMMERCE_STAGE_MANAGER_APPROVED) {
+    return "El comercio quedo listo para contrato y pendiente de gestion contractual con MF.";
+  }
+
+  if (status === COMMERCE_STATUS_ACTIVE || onboardingStep === COMMERCE_STAGE_COMPLETED) {
     return "El comercio completó la validación jurídica y avanza a la creación de contrato y activación operativa con MF.";
   }
 
   if (onboardingStep === COMMERCE_STAGE_FIELD_VALIDATION) {
-    return "La validación jurídica fue aprobada. El expediente quedó pendiente para la validación en campo del flujo Alcanos.";
+    return "La validacion juridica fue aprobada. El expediente quedo pendiente para la validacion del supervisor de contrato.";
   }
 
   return "La radicación está en revisión jurídica inicial. Espere el concepto de Cumplimiento para avanzar a la siguiente etapa.";

@@ -3,6 +3,7 @@ import { getCurrentUser } from "@/app/auth-actions";
 import { TrackingAuditTable } from "@/app/(dashboard)/tracking/tracking-audit-table";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import {
+  getCommerceStageBadgeClassName,
   getCommerceStageLabel,
   getCommerceStatusLabel,
   getCommerceTrackingObservation,
@@ -48,8 +49,10 @@ export default async function TrackingPage() {
     id: commerce.id,
     nit: commerce.nit,
     businessName: commerce.businessName,
+    status: commerce.status,
     statusLabel: getCommerceStatusLabel(commerce.status),
     stageLabel: getCommerceStageLabel(commerce.onboardingStep, commerce.status),
+    stageBadgeClassName: getCommerceStageBadgeClassName(commerce.onboardingStep, commerce.status),
     observation: getCommerceTrackingObservation(commerce.status, commerce.onboardingStep),
   }));
 

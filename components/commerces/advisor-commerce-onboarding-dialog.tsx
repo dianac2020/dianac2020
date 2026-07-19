@@ -35,6 +35,8 @@ type FormState = {
   advisorCode: string;
   businessName: string;
   nit: string;
+  legalRepresentative: string;
+  legalRepEmail: string;
   businessLine: string;
   productToSell: string;
   redescuentoPct: string;
@@ -44,6 +46,8 @@ const EMPTY_FORM: FormState = {
   advisorCode: "",
   businessName: "",
   nit: "",
+  legalRepresentative: "",
+  legalRepEmail: "",
   businessLine: "",
   productToSell: "",
   redescuentoPct: COMMERCE_REDESCUENTO_OPTIONS[0]?.value ?? "0.01",
@@ -69,6 +73,8 @@ export function AdvisorCommerceOnboardingDialog({
     if (!form.advisorCode.trim()) missing.push("Codigo de Asesor");
     if (!form.businessName.trim()) missing.push("Razon Social");
     if (!form.nit.trim()) missing.push("NIT / Cedula");
+    if (!form.legalRepresentative.trim()) missing.push("Nombre del Representante Legal");
+    if (!form.legalRepEmail.trim()) missing.push("Correo Electronico del Representante Legal");
     if (!form.businessLine.trim()) missing.push("Actividad Economica");
     if (!form.productToSell.trim()) missing.push("Producto a Vender");
     return missing;
@@ -144,7 +150,9 @@ export function AdvisorCommerceOnboardingDialog({
       submission.set("advisorCode", form.advisorCode.trim());
       submission.set("nit", form.nit.trim());
       submission.set("businessName", form.businessName.trim());
-      submission.set("legalRep", form.businessName.trim());
+      submission.set("legalRepresentative", form.legalRepresentative.trim());
+      submission.set("legalRep", form.legalRepresentative.trim());
+      submission.set("legalRepEmail", form.legalRepEmail.trim());
       submission.set("businessLine", form.businessLine.trim());
       submission.set("redescuentoPct", form.redescuentoPct);
       submission.set("productToSell", form.productToSell.trim());
@@ -236,6 +244,29 @@ export function AdvisorCommerceOnboardingDialog({
                 value={form.businessName}
                 onChange={(event) => setForm((current) => ({ ...current, businessName: event.target.value }))}
                 placeholder="Nombre del comercio"
+                required
+              />
+            </div>
+            <div className="grid gap-2 md:col-span-2">
+              <Label htmlFor="legalRepresentative">Nombre del Representante Legal</Label>
+              <Input
+                id="legalRepresentative"
+                value={form.legalRepresentative}
+                onChange={(event) =>
+                  setForm((current) => ({ ...current, legalRepresentative: event.target.value }))
+                }
+                placeholder="Nombre completo del representante legal"
+                required
+              />
+            </div>
+            <div className="grid gap-2 md:col-span-2">
+              <Label htmlFor="legalRepEmail">Correo Electrónico del Representante Legal</Label>
+              <Input
+                id="legalRepEmail"
+                type="email"
+                value={form.legalRepEmail}
+                onChange={(event) => setForm((current) => ({ ...current, legalRepEmail: event.target.value }))}
+                placeholder="usuario@dominio.com"
                 required
               />
             </div>

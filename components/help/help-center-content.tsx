@@ -9,7 +9,6 @@ import {
   BookOpen,
   LayoutDashboard,
   MessageCircle,
-  Phone,
   ReceiptText,
   Search,
   Settings,
@@ -32,12 +31,6 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 
@@ -187,8 +180,11 @@ export function HelpCenterContent({
             const hasInteractiveModal = Boolean(article.modalBlocks?.length);
 
             return (
-              <Card key={article.slug} className="bg-card border-border hover:border-primary transition-all group overflow-hidden">
-                <CardHeader>
+              <Card
+                key={article.slug}
+                className="group flex h-full min-h-[320px] flex-col overflow-hidden border-border bg-card transition-all hover:border-primary"
+              >
+                <CardHeader className="flex flex-1 flex-col">
                   <div className="w-12 h-12 rounded-lg bg-background border border-border flex items-center justify-center mb-4 group-hover:border-primary/50 transition-colors">
                     <Icon className="h-6 w-6 text-primary" />
                   </div>
@@ -197,11 +193,11 @@ export function HelpCenterContent({
                       {article.title}
                     </CardTitle>
                   </div>
-                  <CardDescription className="text-muted-foreground mt-2 line-clamp-2">
+                  <CardDescription className="mt-2 min-h-[3rem] text-muted-foreground line-clamp-2">
                     {article.description}
                   </CardDescription>
                 </CardHeader>
-                <CardContent>
+                <CardContent className="mt-auto">
                   <div className="flex items-center space-x-2 text-xs text-muted-foreground mb-2">
                     <span className="px-2 py-1 rounded-full bg-background border border-border">
                       {article.category}
@@ -213,7 +209,7 @@ export function HelpCenterContent({
                     )}
                   </div>
                 </CardContent>
-                <CardFooter>
+                <CardFooter className="pt-0">
                   {hasInteractiveModal ? (
                     <Button
                       type="button"
@@ -246,7 +242,7 @@ export function HelpCenterContent({
               </h2>
               <p className="text-muted-foreground mb-6">
                 Como administrador, si detecta una contingencia crítica en la operación o una falla en el sistema que
-                requiera atención prioritaria, comuníquese directamente con los canales de asistencia inmediata.
+                requiera atención prioritaria, comuníquese directamente por el canal corporativo habilitado.
               </p>
               <div className="flex flex-col sm:flex-row justify-center gap-3">
                 <Button
@@ -257,40 +253,23 @@ export function HelpCenterContent({
                     Contactar por WhatsApp
                   </a>
                 </Button>
-                <Button
-                  asChild
-                  className="bg-sky-600 text-white hover:bg-sky-700"
-                >
-                  <a href="tel:+573001112233">
-                    Llamar a Soporte
-                  </a>
-                </Button>
               </div>
             </>
           ) : (
             <>
               <h2 className="text-2xl font-bold text-foreground mb-4">¿No encuentra lo que busca?</h2>
-              <p className="text-muted-foreground mb-6">Registre un ticket o contacte soporte para asistencia operativa.</p>
+              <p className="text-muted-foreground mb-6">
+                Registre un ticket o contacte soporte únicamente por WhatsApp corporativo para asistencia operativa.
+              </p>
               <div className="flex flex-wrap justify-center gap-4">
-                <DropdownMenu>
-                  <DropdownMenuTrigger asChild>
-                    <Button className="bg-primary text-primary-foreground hover:bg-primary/90">
-                      Contactar Soporte
-                    </Button>
-                  </DropdownMenuTrigger>
-                  <DropdownMenuContent align="center" className="w-64">
-                    <DropdownMenuItem
-                      onSelect={() => window.open("https://wa.me/573001112233", "_blank", "noopener,noreferrer")}
-                    >
-                      <MessageCircle className="h-4 w-4 text-green-600" />
-                      WhatsApp Soporte
-                    </DropdownMenuItem>
-                    <DropdownMenuItem onSelect={() => (window.location.href = "tel:+573001112233")}>
-                      <Phone className="h-4 w-4 text-sky-600" />
-                      Línea de Atención
-                    </DropdownMenuItem>
-                  </DropdownMenuContent>
-                </DropdownMenu>
+                <Button
+                  type="button"
+                  className="bg-primary text-primary-foreground hover:bg-primary/90"
+                  onClick={() => window.open("https://wa.me/573001112233", "_blank", "noopener,noreferrer")}
+                >
+                  <MessageCircle className="mr-2 h-4 w-4" />
+                  Contactar por WhatsApp
+                </Button>
                 <Button
                   type="button"
                   className="rounded-lg border-0 bg-emerald-600 px-4 py-2 text-sm font-medium text-white shadow-none transition-colors duration-200 hover:bg-emerald-700"
