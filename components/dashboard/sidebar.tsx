@@ -68,6 +68,11 @@ export async function Sidebar({ isMobile }: SidebarProps = {}) {
       iconName: "ReceiptText",
     },
     {
+      title: "Mis ventas",
+      href: "/my-sales",
+      iconName: "ClipboardList",
+    },
+    {
       title: "Ayuda y Soporte",
       href: "/help",
       iconName: "HelpCircle",

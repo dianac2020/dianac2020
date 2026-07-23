@@ -18,12 +18,14 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
 import {
   ADVISOR_OPTIONAL_RADICATION_DOCUMENTS,
   ADVISOR_RADICATION_DOCUMENTS,
   buildAdvisorCommerceUploadFolder,
   getCommerceDocumentUrl,
 } from "@/lib/commerce-flow";
+import { BANK_CERTIFICATION_ATTACHMENT_TYPE } from "@/lib/commerce-banking";
 import { uploadFileToS3 } from "@/lib/upload-to-s3";
 
 type CommerceAttachmentItem = {
@@ -34,7 +36,16 @@ type CommerceAttachmentItem = {
 
 type ReplacementFiles = Record<string, File | null>;
 
-const ALL_DOCUMENTS = [...ADVISOR_RADICATION_DOCUMENTS, ...ADVISOR_OPTIONAL_RADICATION_DOCUMENTS];
+const BANK_CERTIFICATION_DOCUMENT = {
+  key: BANK_CERTIFICATION_ATTACHMENT_TYPE,
+  label: "Certificación bancaria",
+} as const;
+
+const ALL_DOCUMENTS = [
+  ...ADVISOR_RADICATION_DOCUMENTS,
+  ...ADVISOR_OPTIONAL_RADICATION_DOCUMENTS,
+  BANK_CERTIFICATION_DOCUMENT,
+] as const;
 
 export function AdvisorCommerceCorrectionDialog({
   commerceId,
@@ -57,6 +68,7 @@ export function AdvisorCommerceCorrectionDialog({
   const [open, setOpen] = useState(false);
   const [loading, setLoading] = useState(false);
   const [replacementFiles, setReplacementFiles] = useState<ReplacementFiles>({});
+  const [advisorCorrectionNote, setAdvisorCorrectionNote] = useState("");
 
   function getCurrentDocumentUrl(documentKey: (typeof ALL_DOCUMENTS)[number]["key"]) {
     return getCommerceDocumentUrl(attachments, documentKey);
@@ -84,7 +96,7 @@ export function AdvisorCommerceCorrectionDialog({
 
   const missingMandatoryDocuments = useMemo(
     () =>
-      ADVISOR_RADICATION_DOCUMENTS.filter((document) => {
+      [...ADVISOR_RADICATION_DOCUMENTS, BANK_CERTIFICATION_DOCUMENT].filter((document) => {
         const currentUrl = getCommerceDocumentUrl(attachments, document.key);
         const replacementFile = replacementFiles[document.key];
         return !currentUrl && !replacementFile;
@@ -93,15 +105,22 @@ export function AdvisorCommerceCorrectionDialog({
   );
 
   const normalizedObservation = rejectionReason?.trim() ?? "";
+  const normalizedAdvisorCorrectionNote = advisorCorrectionNote.trim();
 
   function resetState() {
     setReplacementFiles({});
+    setAdvisorCorrectionNote("");
     setLoading(false);
   }
 
   async function handleSubmit() {
     if (selectedReplacementCount === 0) {
       toast.error("Seleccione al menos un soporte para reemplazar antes de reenviar el expediente");
+      return;
+    }
+
+    if (normalizedAdvisorCorrectionNote.length < 10) {
+      toast.error("Debe registrar una observación clara de la corrección antes de reenviar el expediente");
       return;
     }
 
@@ -148,6 +167,7 @@ export function AdvisorCommerceCorrectionDialog({
           submission.set(`${document.key}_URL`, resolvedUrl);
         }
       }
+      submission.set("advisorCorrectionNote", normalizedAdvisorCorrectionNote);
 
       const result = await uploadCommerceDocs(commerceId, submission);
       if (!result.success) {
@@ -282,6 +302,23 @@ export function AdvisorCommerceCorrectionDialog({
           </div>
         </div>
 
+        <div className="rounded-xl border border-border bg-background p-4">
+          <div className="grid gap-2">
+            <Label htmlFor={`advisor-correction-note-${commerceId}`}>Observaciones de la corrección</Label>
+            <Textarea
+              id={`advisor-correction-note-${commerceId}`}
+              value={advisorCorrectionNote}
+              onChange={(event) => setAdvisorCorrectionNote(event.target.value)}
+              placeholder="Ej. ya se subsanó la Cámara de Comercio y se adjuntó la versión vigente."
+              className="min-h-28"
+              disabled={loading}
+            />
+            <p className="text-xs text-muted-foreground">
+              Este campo es obligatorio y debe explicar qué documento o requisito ya fue subsanado.
+            </p>
+          </div>
+        </div>
+
         <DialogFooter className="gap-2 sm:justify-between">
           <div className="text-xs text-muted-foreground">
             Al reenviar, el expediente volverá a la bandeja de Aprobaciones del Oficial de Cumplimiento.
@@ -290,7 +327,11 @@ export function AdvisorCommerceCorrectionDialog({
             <Button type="button" variant="outline" onClick={() => setOpen(false)} disabled={loading}>
               Cancelar
             </Button>
-            <Button type="button" onClick={handleSubmit} disabled={loading || selectedReplacementCount === 0}>
+            <Button
+              type="button"
+              onClick={handleSubmit}
+              disabled={loading || selectedReplacementCount === 0 || normalizedAdvisorCorrectionNote.length < 10}
+            >
               <FileUp className="h-4 w-4" />
               {loading ? "Reenviando..." : "Reenviar a Validación Jurídica"}
             </Button>

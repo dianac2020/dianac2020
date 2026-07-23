@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useMemo, useState, useTransition } from "react";
+import { useEffect, useMemo, useRef, useState, useTransition } from "react";
+import * as XLSX from "xlsx";
 import { updateSaleOperationalState } from "@/app/actions";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -17,7 +18,8 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { getSalePortfolioStatus, getSaleSupportSummary } from "@/lib/ally-sales";
+import { getSaleSupportSummary } from "@/lib/ally-sales";
+import { getCommerceAccountTypeLabel } from "@/lib/commerce-banking";
 import { toast } from "sonner";
 
 type FinanceSale = {
@@ -34,6 +36,9 @@ type FinanceSale = {
     nit: string;
     avantiStatus: string;
     businessLine: string;
+    bankName: string | null;
+    bankAccountNumber: string | null;
+    bankAccountType: string | null;
     redescuentoPct: number;
     advisorOwner: { name: string; codigoAsesor: string | null } | null;
   };
@@ -82,17 +87,54 @@ function formatDate(value: string) {
 }
 
 const PAYMENT_STATUS_OPTIONS = [
-  "Pendiente de Radicación",
-  "Liquidación Interna",
-  "Pendiente de Transferencia",
-  "Pagada",
-  "En Mora",
-  "Pendiente de liquidación gasera",
-  "Liquidación interna realizada",
-  "Pendiente de transferencia",
-  "Pago registrado / Conciliado",
-  "En mora",
+  "Pendiente radicación",
+  "Radicado",
+  "Pendiente liquidación distribuidor",
+  "Pendiente pago distribuidor",
+  "Por pagar a comercio",
+  "Pagado a comercio",
 ] as const;
+
+function normalizePaymentStatus(status: string | null | undefined) {
+  const normalized = status?.trim();
+  if (!normalized) {
+    return "";
+  }
+
+  switch (normalized.toLowerCase()) {
+    case "pendiente_radicacion":
+    case "pendiente de radicación":
+    case "pendiente radicación":
+      return "Pendiente radicación";
+    case "liquidacion_interna":
+    case "liquidación interna":
+      return "Radicado";
+    case "liquidación interna realizada":
+      return "Pendiente pago distribuidor";
+    case "pendiente de liquidación gasera":
+    case "pendiente liquidación distribuidor":
+      return "Pendiente liquidación distribuidor";
+    case "pendiente_transferencia":
+    case "pendiente de transferencia":
+    case "pendiente de transferencia ":
+    case "pendiente pago distribuidor":
+      return "Pendiente pago distribuidor";
+    case "por pagar a comercio":
+      return "Por pagar a comercio";
+    case "pagada":
+    case "pago registrado / conciliado":
+    case "pagado a comercio":
+      return "Pagado a comercio";
+    case "en mora":
+      return "Pendiente pago distribuidor";
+    case "radicado":
+      return "Radicado";
+    default:
+      return PAYMENT_STATUS_OPTIONS.includes(normalized as (typeof PAYMENT_STATUS_OPTIONS)[number])
+        ? normalized
+        : "Pendiente radicación";
+  }
+}
 
 function getSupervisorLabel(avantiStatus: string) {
   return avantiStatus === "APPROVED" || avantiStatus === "REJECTED"
@@ -108,22 +150,27 @@ function getAdvisorLabel(advisor: FinanceSale["commerce"]["advisorOwner"]) {
 }
 
 function getInitialPaymentStatus(sale: FinanceSale) {
-  if (sale.paymentStatus?.trim()) {
-    return sale.paymentStatus;
+  const normalizedStoredStatus = normalizePaymentStatus(sale.paymentStatus);
+  if (normalizedStoredStatus) {
+    return normalizedStoredStatus;
   }
-  const status = getSalePortfolioStatus(sale.evidences, Boolean(sale.client));
-  return status.tone === "success" ? "Pago registrado / Conciliado" : "Pendiente de liquidación gasera";
+  const supports = getSaleSupportSummary(sale.evidences);
+  const hasSupports = Boolean(supports.clientIdPhoto) && Boolean(supports.productPhoto);
+  return hasSupports ? "Radicado" : "Pendiente radicación";
 }
 
 function getPaymentStatusBadgeClass(status: string) {
   switch (status) {
-    case "Pago registrado / Conciliado":
+    case "Pagado a comercio":
       return "border-green-200 bg-green-100 text-green-800";
-    case "En mora":
-      return "border-red-200 bg-red-100 text-red-800";
-    case "Pendiente de transferencia":
-    case "Liquidación interna realizada":
-      return "border-amber-200 bg-amber-100 text-amber-800";
+    case "Por pagar a comercio":
+      return "border-blue-200 bg-blue-100 text-blue-800";
+    case "Pendiente pago distribuidor":
+      return "border-orange-200 bg-orange-100 text-orange-800";
+    case "Pendiente liquidación distribuidor":
+      return "border-violet-200 bg-violet-100 text-violet-800";
+    case "Radicado":
+      return "border-cyan-200 bg-cyan-100 text-cyan-800";
     default:
       return "border-amber-200 bg-amber-100 text-amber-800";
   }
@@ -183,17 +230,51 @@ function getUnitValue(sale: FinanceSale) {
   return quantity > 0 ? sale.saleValue / quantity : sale.saleValue;
 }
 
-function getFinancialDeductions(sale: FinanceSale) {
-  const intermediation = sale.saleValue * 0.1;
-  const alcanosFinancial = sale.saleValue * 0.05;
-  return intermediation + alcanosFinancial;
+const IVA_RATE = 0.19;
+const DEFAULT_ALCANOS_REDESCUENTO_PCT = 0.03;
+
+function sanitizePercentInput(value: string) {
+  const normalized = value.replace(",", ".").trim();
+  const parsed = Number(normalized);
+  if (!Number.isFinite(parsed) || parsed < 0) {
+    return DEFAULT_ALCANOS_REDESCUENTO_PCT;
+  }
+  return parsed / 100;
 }
 
-function getNetTransferValue(sale: FinanceSale) {
-  const redescuento = sale.saleValue * sale.commerce.redescuentoPct;
-  const deductions = getFinancialDeductions(sale);
-  return sale.saleValue - redescuento - deductions;
+function getRedescuentoValue(saleValue: number, redescuentoPct: number) {
+  return saleValue * redescuentoPct;
 }
+
+function getRedescuentoIvaValue(redescuentoValue: number) {
+  return redescuentoValue * IVA_RATE;
+}
+
+function getTotalRedescuentoValue(saleValue: number, redescuentoPct: number) {
+  const redescuentoValue = getRedescuentoValue(saleValue, redescuentoPct);
+  const ivaValue = getRedescuentoIvaValue(redescuentoValue);
+  return redescuentoValue + ivaValue;
+}
+
+function getTransferValue(saleValue: number, redescuentoPct: number) {
+  return saleValue - getTotalRedescuentoValue(saleValue, redescuentoPct);
+}
+
+function getBusinessUtilityValue(saleValue: number, commercePct: number, alcanosPct: number) {
+  return (
+    getTotalRedescuentoValue(saleValue, commercePct) - getTotalRedescuentoValue(saleValue, alcanosPct)
+  );
+}
+
+const commerceBlockHeadClassName =
+  "bg-slate-50/90 text-right text-xs font-semibold uppercase tracking-wide text-slate-600";
+const commerceBlockCellClassName = "align-middle bg-slate-50/55 py-4";
+const alcanosBlockHeadClassName =
+  "bg-emerald-50/90 text-right text-xs font-semibold uppercase tracking-wide text-emerald-700";
+const alcanosBlockCellClassName = "align-middle bg-emerald-50/55 py-4";
+const closingBlockHeadClassName =
+  "bg-amber-50/90 text-center text-xs font-semibold uppercase tracking-wide text-amber-700";
+const closingBlockCellClassName = "align-middle bg-amber-50/45 py-4";
 
 export function FinanceSalesOverview({
   sales,
@@ -209,16 +290,42 @@ export function FinanceSalesOverview({
   const [dateFrom, setDateFrom] = useState<string>("");
   const [dateTo, setDateTo] = useState<string>("");
   const [paymentStatuses, setPaymentStatuses] = useState<Record<string, string>>({});
-  const [paymentScheduleDates, setPaymentScheduleDates] = useState<Record<string, string>>({});
+  const [paymentScheduledDates, setPaymentScheduledDates] = useState<Record<string, string>>({});
+  const [paymentPaidDates, setPaymentPaidDates] = useState<Record<string, string>>({});
+  const [alcanosRedescuentoInputs, setAlcanosRedescuentoInputs] = useState<Record<string, string>>({});
   const [isSaving, startSaving] = useTransition();
+  const dateFromRef = useRef<HTMLInputElement | null>(null);
+  const dateToRef = useRef<HTMLInputElement | null>(null);
+
+  function syncDateFrom(value: string) {
+    setDateFrom(value);
+  }
+
+  function syncDateTo(value: string) {
+    setDateTo(value);
+  }
+
+  function getResolvedPaymentStatus(sale: FinanceSale) {
+    return paymentStatuses[sale.id] || getInitialPaymentStatus(sale);
+  }
 
   useEffect(() => {
     setPaymentStatuses((current) =>
       Object.fromEntries(sales.map((sale) => [sale.id, current[sale.id] || getInitialPaymentStatus(sale)])),
     );
-    setPaymentScheduleDates((current) =>
+    setPaymentScheduledDates((current) =>
       Object.fromEntries(
-        sales.map((sale) => [sale.id, current[sale.id] || formatDateInput(sale.paymentPaidAt || sale.paymentScheduledAt)]),
+        sales.map((sale) => [sale.id, current[sale.id] || formatDateInput(sale.paymentScheduledAt)]),
+      ),
+    );
+    setPaymentPaidDates((current) =>
+      Object.fromEntries(
+        sales.map((sale) => [sale.id, current[sale.id] || formatDateInput(sale.paymentPaidAt)]),
+      ),
+    );
+    setAlcanosRedescuentoInputs((current) =>
+      Object.fromEntries(
+        sales.map((sale) => [sale.id, current[sale.id] || String(DEFAULT_ALCANOS_REDESCUENTO_PCT * 100)]),
       ),
     );
   }, [sales]);
@@ -254,15 +361,13 @@ export function FinanceSalesOverview({
     return Array.from(unique).sort((a, b) => a.localeCompare(b, "es"));
   }, [sales]);
 
-  const filteredSales = useMemo(() => {
+  const periodScopedSales = useMemo(() => {
     return sales.filter((sale) => {
       const matchesCommerce = selectedCommerce === "ALL" || sale.commerce.nit === selectedCommerce;
       const advisorName = sale.commerce.advisorOwner?.name ?? "Sin asesor";
       const matchesAdvisor = selectedAdvisor === "ALL" || advisorName === selectedAdvisor;
       const supervisorLabel = getSupervisorLabel(sale.commerce.avantiStatus);
       const matchesSupervisor = selectedSupervisor === "ALL" || supervisorLabel === selectedSupervisor;
-      const operationalStatus = paymentStatuses[sale.id] || getInitialPaymentStatus(sale);
-      const matchesStatus = selectedStatus === "ALL" || operationalStatus === selectedStatus;
       const saleDate = new Date(sale.createdAt);
       const matchesFrom = !dateFrom || saleDate >= new Date(`${dateFrom}T00:00:00`);
       const matchesTo = !dateTo || saleDate <= new Date(`${dateTo}T23:59:59`);
@@ -270,7 +375,6 @@ export function FinanceSalesOverview({
         matchesCommerce &&
         matchesAdvisor &&
         matchesSupervisor &&
-        matchesStatus &&
         matchesFrom &&
         matchesTo
       );
@@ -280,17 +384,110 @@ export function FinanceSalesOverview({
     selectedAdvisor,
     selectedCommerce,
     selectedSupervisor,
-    selectedStatus,
     dateFrom,
     dateTo,
-    paymentStatuses,
   ]);
+
+  const filteredSales = useMemo(() => {
+    return periodScopedSales.filter((sale) => {
+      const operationalStatus = getResolvedPaymentStatus(sale);
+      return selectedStatus === "ALL" || operationalStatus === selectedStatus;
+    });
+  }, [periodScopedSales, selectedStatus, paymentStatuses]);
+
+  const consolidatedPaymentRows = useMemo(() => {
+    const grouped = new Map<
+      string,
+      {
+        businessName: string;
+        nit: string;
+        bankName: string | null;
+        bankAccountNumber: string | null;
+        bankAccountType: string | null;
+        totalTransferValue: number;
+        salesCount: number;
+      }
+    >();
+
+    for (const sale of periodScopedSales) {
+      if (getResolvedPaymentStatus(sale) !== "Por pagar a comercio") {
+        continue;
+      }
+
+      const current = grouped.get(sale.commerce.nit) ?? {
+        businessName: sale.commerce.businessName,
+        nit: sale.commerce.nit,
+        bankName: sale.commerce.bankName,
+        bankAccountNumber: sale.commerce.bankAccountNumber,
+        bankAccountType: sale.commerce.bankAccountType,
+        totalTransferValue: 0,
+        salesCount: 0,
+      };
+
+      current.totalTransferValue += getTransferValue(sale.saleValue, sale.commerce.redescuentoPct);
+      current.salesCount += 1;
+      grouped.set(sale.commerce.nit, current);
+    }
+
+    return Array.from(grouped.values()).sort((a, b) => a.businessName.localeCompare(b.businessName, "es"));
+  }, [periodScopedSales, paymentStatuses]);
+
+  function handleGenerateMassPaymentFile() {
+    const effectiveDateFrom = dateFrom || dateFromRef.current?.value || "";
+    const effectiveDateTo = dateTo || dateToRef.current?.value || "";
+    if (!effectiveDateFrom || !effectiveDateTo) {
+      toast.error("Seleccione Fecha Desde y Fecha Hasta para generar el archivo plano");
+      return;
+    }
+
+    if (consolidatedPaymentRows.length === 0) {
+      toast.error("No hay ventas en estado 'Por pagar a comercio' dentro del período seleccionado");
+      return;
+    }
+
+    const missingBankingData = consolidatedPaymentRows.filter(
+      (row) => !row.bankName || !row.bankAccountNumber || !row.bankAccountType,
+    );
+    if (missingBankingData.length > 0) {
+      toast.error(
+        `Faltan datos bancarios obligatorios en: ${missingBankingData
+          .slice(0, 3)
+          .map((row) => row.businessName)
+          .join(", ")}${missingBankingData.length > 3 ? "..." : ""}`,
+      );
+      return;
+    }
+
+    const rows = consolidatedPaymentRows.map((row) => ({
+      "Nombre del Comercio": row.businessName,
+      NIT: row.nit,
+      Banco: row.bankName,
+      "Número de Cuenta": row.bankAccountNumber,
+      "Tipo de Cuenta": getCommerceAccountTypeLabel(row.bankAccountType),
+      "Valor Neto Consolidado a Transferir": Math.round(row.totalTransferValue),
+    }));
+
+    const worksheet = XLSX.utils.json_to_sheet(rows);
+    worksheet["!cols"] = [
+      { wch: 35 },
+      { wch: 16 },
+      { wch: 22 },
+      { wch: 22 },
+      { wch: 18 },
+      { wch: 22 },
+    ];
+
+    const workbook = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(workbook, worksheet, "Pagos");
+    XLSX.writeFile(workbook, `archivo-plano-pagos-${effectiveDateFrom}-a-${effectiveDateTo}.xlsx`);
+    toast.success("Archivo plano generado correctamente");
+  }
 
   const totals = useMemo(() => {
     return filteredSales.reduce(
       (acc, sale) => {
         acc.gross += sale.saleValue;
-        acc.net += getNetTransferValue(sale);
+        acc.net += getTransferValue(sale.saleValue, sale.commerce.redescuentoPct);
         acc.transactions += 1;
         return acc;
       },
@@ -298,12 +495,18 @@ export function FinanceSalesOverview({
     );
   }, [filteredSales]);
 
-  function persistOperationalState(saleId: string, paymentStatus: string, paymentDate: string) {
+  function persistOperationalState(
+    saleId: string,
+    paymentStatus: string,
+    paymentScheduledDate: string,
+    paymentPaidDate: string,
+  ) {
     startSaving(async () => {
       const result = await updateSaleOperationalState({
         saleId,
         paymentStatus,
-        paymentDate: paymentDate || null,
+        paymentScheduledDate: paymentScheduledDate || null,
+        paymentPaidDate: paymentPaidDate || null,
       });
 
       if (!result.success) {
@@ -355,6 +558,9 @@ export function FinanceSalesOverview({
         <CardHeader className="space-y-4">
           <div>
             <CardTitle>Control financiero</CardTitle>
+            <p className="mt-2 text-sm text-muted-foreground">
+              Visualice la liquidación contigua del comercio y de Alcanos en una misma fila, con cálculo inmediato de utilidad del negocio.
+            </p>
           </div>
 
           <div className="grid gap-4 md:grid-cols-4 xl:grid-cols-6">
@@ -429,14 +635,43 @@ export function FinanceSalesOverview({
 
             <div className="grid gap-2">
               <Label>Fecha Desde</Label>
-              <Input type="date" value={dateFrom} onChange={(event) => setDateFrom(event.target.value)} />
+              <Input
+                ref={dateFromRef}
+                type="date"
+                value={dateFrom}
+                onChange={(event) => syncDateFrom(event.target.value)}
+                onInput={(event) => syncDateFrom((event.target as HTMLInputElement).value)}
+              />
             </div>
 
             <div className="grid gap-2">
               <Label>Fecha Hasta</Label>
-              <Input type="date" value={dateTo} onChange={(event) => setDateTo(event.target.value)} />
+              <Input
+                ref={dateToRef}
+                type="date"
+                value={dateTo}
+                onChange={(event) => syncDateTo(event.target.value)}
+                onInput={(event) => syncDateTo((event.target as HTMLInputElement).value)}
+              />
             </div>
           </div>
+
+          {viewerLabel === "Gestor Financiero" && (
+            <div className="flex flex-col gap-3 rounded-xl border border-emerald-100 bg-emerald-50/50 p-4 lg:flex-row lg:items-center lg:justify-between">
+              <div>
+                <p className="text-sm font-semibold text-emerald-800">Transferencias masivas a comercios</p>
+                <p className="text-sm text-emerald-700">
+                  Consolida por comercio las ventas en estado <span className="font-semibold">Por pagar a comercio</span> dentro del período filtrado.
+                </p>
+                <p className="mt-1 text-xs text-emerald-700">
+                  {consolidatedPaymentRows.length} comercios consolidados
+                </p>
+              </div>
+              <Button type="button" onClick={handleGenerateMassPaymentFile} className="lg:min-w-[240px]">
+                Generar archivo plano (.xlsx)
+              </Button>
+            </div>
+          )}
         </CardHeader>
         <CardContent>
           {filteredSales.length === 0 ? (
@@ -445,36 +680,77 @@ export function FinanceSalesOverview({
             </div>
           ) : (
             <div className="w-full overflow-x-auto">
-              <Table className="min-w-[2900px]">
+              <Table className="min-w-[3820px]">
                 <TableHeader>
                   <TableRow>
-                    <TableHead className="min-w-[170px]">Fecha de Radicación</TableHead>
+                    <TableHead colSpan={8} className="bg-background text-left text-xs font-semibold uppercase tracking-wide text-slate-600">
+                      Identificación y trazabilidad
+                    </TableHead>
+                    <TableHead colSpan={6} className="min-w-[1080px] bg-slate-50 text-center text-xs font-semibold uppercase tracking-wide text-slate-600">
+                      Subtabla Comercio
+                    </TableHead>
+                    <TableHead colSpan={6} className="min-w-[1180px] bg-emerald-50 text-center text-xs font-semibold uppercase tracking-wide text-emerald-700">
+                      Subtabla Alcanos
+                    </TableHead>
+                    <TableHead colSpan={5} className="min-w-[1180px] bg-amber-50 text-center text-xs font-semibold uppercase tracking-wide text-amber-700">
+                      Cierre Operativo
+                    </TableHead>
+                  </TableRow>
+                  <TableRow>
+                    <TableHead className="sticky left-0 z-30 min-w-[170px] bg-background">ID Transacción</TableHead>
+                    <TableHead className="sticky left-[170px] z-30 min-w-[170px] bg-background">Fecha</TableHead>
                     <TableHead className="min-w-[260px]">Comercio / Asesor</TableHead>
                     <TableHead className="min-w-[180px]">Supervisor</TableHead>
-                    <TableHead className="min-w-[220px]">Nombre del Cliente</TableHead>
+                    <TableHead className="min-w-[220px]">Cliente</TableHead>
                     <TableHead className="min-w-[170px]">Documento</TableHead>
                     <TableHead className="min-w-[170px]">Cuenta Contrato</TableHead>
-                    <TableHead className="min-w-[170px]">Código Interno Factura / Venta</TableHead>
                     <TableHead className="min-w-[240px]">Resumen de Compra</TableHead>
-                    <TableHead className="min-w-[170px] text-right">Valor Total de la Venta</TableHead>
-                    <TableHead className="min-w-[200px]">Soportes</TableHead>
-                    <TableHead className="min-w-[190px]">% Descuento Alcanos</TableHead>
-                    <TableHead className="min-w-[210px] text-right">Deducciones Aplicadas</TableHead>
-                    <TableHead className="min-w-[210px] text-right">Valor Esperado</TableHead>
-                    <TableHead className="min-w-[250px]">Estado de Pago</TableHead>
-                    <TableHead className="min-w-[220px]">Fecha de Pago Programada / Realizada</TableHead>
+                    <TableHead className={`min-w-[170px] ${commerceBlockHeadClassName}`}>Valor venta</TableHead>
+                    <TableHead className={`min-w-[150px] ${commerceBlockHeadClassName}`}>% redescuento</TableHead>
+                    <TableHead className={`min-w-[190px] ${commerceBlockHeadClassName}`}>Valor redescuento</TableHead>
+                    <TableHead className={`min-w-[170px] ${commerceBlockHeadClassName}`}>IVA</TableHead>
+                    <TableHead className={`min-w-[190px] ${commerceBlockHeadClassName}`}>Total redescuento</TableHead>
+                    <TableHead className={`min-w-[190px] ${commerceBlockHeadClassName}`}>Valor a transferir</TableHead>
+                    <TableHead className={`min-w-[170px] ${alcanosBlockHeadClassName}`}>Valor venta</TableHead>
+                    <TableHead className={`min-w-[180px] ${alcanosBlockHeadClassName}`}>% redescuento</TableHead>
+                    <TableHead className={`min-w-[210px] ${alcanosBlockHeadClassName}`}>Valor redescuento Alcanos</TableHead>
+                    <TableHead className={`min-w-[170px] ${alcanosBlockHeadClassName}`}>IVA Alcanos</TableHead>
+                    <TableHead className={`min-w-[220px] ${alcanosBlockHeadClassName}`}>Total con IVA de Alcanos</TableHead>
+                    <TableHead className={`min-w-[190px] ${alcanosBlockHeadClassName}`}>Valor a recibir</TableHead>
+                    <TableHead className={`min-w-[200px] ${closingBlockHeadClassName}`}>Utilidad negocio</TableHead>
+                    <TableHead className={`min-w-[200px] ${closingBlockHeadClassName}`}>Soportes</TableHead>
+                    <TableHead className={`min-w-[250px] ${closingBlockHeadClassName}`}>Estado de Pago</TableHead>
+                    <TableHead className={`min-w-[220px] ${closingBlockHeadClassName}`}>Fecha de pago programada</TableHead>
+                    <TableHead className={`min-w-[220px] ${closingBlockHeadClassName}`}>Fecha de pago realizado</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
                   {filteredSales.map((sale) => {
                     const paymentStatus = paymentStatuses[sale.id] || getInitialPaymentStatus(sale);
                     const supports = getSaleSupportSummary(sale.evidences);
-                    const deductions = getFinancialDeductions(sale);
-                    const netTransfer = getNetTransferValue(sale);
                     const supervisorLabel = getSupervisorLabel(sale.commerce.avantiStatus);
+                    const commerceRedescuentoValue = getRedescuentoValue(sale.saleValue, sale.commerce.redescuentoPct);
+                    const commerceIvaValue = getRedescuentoIvaValue(commerceRedescuentoValue);
+                    const commerceTotalRedescuento = commerceRedescuentoValue + commerceIvaValue;
+                    const commerceTransferValue = sale.saleValue - commerceTotalRedescuento;
+                    const alcanzosPct = sanitizePercentInput(alcanosRedescuentoInputs[sale.id] || "3");
+                    const alcanosRedescuentoValue = getRedescuentoValue(sale.saleValue, alcanzosPct);
+                    const alcanosIvaValue = getRedescuentoIvaValue(alcanosRedescuentoValue);
+                    const alcanosTotalWithIva = alcanosRedescuentoValue + alcanosIvaValue;
+                    const alcanosReceiveValue = sale.saleValue - alcanosTotalWithIva;
+                    const businessUtility = getBusinessUtilityValue(
+                      sale.saleValue,
+                      sale.commerce.redescuentoPct,
+                      alcanzosPct,
+                    );
                     return (
                       <TableRow key={sale.id}>
-                        <TableCell className="align-middle py-4 text-sm text-muted-foreground">{formatDate(sale.createdAt)}</TableCell>
+                        <TableCell className="sticky left-0 z-20 align-middle bg-background py-4 text-sm font-medium text-foreground">
+                          {buildTransactionCode(sale.id)}
+                        </TableCell>
+                        <TableCell className="sticky left-[170px] z-20 align-middle bg-background py-4 text-sm text-muted-foreground">
+                          {formatDate(sale.createdAt)}
+                        </TableCell>
                         <TableCell className="align-middle py-4">
                           <div className="font-medium text-foreground">{sale.commerce.businessName}</div>
                           <div className="text-xs text-muted-foreground">NIT {sale.commerce.nit}</div>
@@ -494,17 +770,65 @@ export function FinanceSalesOverview({
                         <TableCell className="align-middle py-4 text-sm text-muted-foreground">
                           {sale.client.contractAccount?.trim() || "No registrada"}
                         </TableCell>
-                        <TableCell className="align-middle py-4 text-sm font-medium text-foreground">
-                          {buildTransactionCode(sale.id)}
-                        </TableCell>
                         <TableCell className="align-middle py-4">
                           <div className="font-medium text-foreground">{buildProductSummary(sale)}</div>
                           <div className="text-xs text-muted-foreground">{buildProductDescription(sale)}</div>
                         </TableCell>
-                        <TableCell className="align-middle py-4 text-right text-base font-semibold text-foreground">
+                        <TableCell className={`${commerceBlockCellClassName} text-right text-base font-semibold text-foreground`}>
                           {formatCurrency(sale.saleValue)}
                         </TableCell>
-                        <TableCell className="align-middle py-4">
+                        <TableCell className={`${commerceBlockCellClassName} text-right text-sm font-medium text-foreground`}>
+                          {formatPercent(sale.commerce.redescuentoPct)}
+                        </TableCell>
+                        <TableCell className={`${commerceBlockCellClassName} text-right text-sm text-slate-700`}>
+                          {formatCurrency(commerceRedescuentoValue)}
+                        </TableCell>
+                        <TableCell className={`${commerceBlockCellClassName} text-right text-sm text-slate-700`}>
+                          {formatCurrency(commerceIvaValue)}
+                        </TableCell>
+                        <TableCell className={`${commerceBlockCellClassName} border-r border-slate-200 text-right text-base font-semibold text-foreground`}>
+                          {formatCurrency(commerceTotalRedescuento)}
+                        </TableCell>
+                        <TableCell className={`${commerceBlockCellClassName} border-r border-slate-300 text-right text-base font-bold text-emerald-700`}>
+                          {formatCurrency(commerceTransferValue)}
+                        </TableCell>
+                        <TableCell className={`${alcanosBlockCellClassName} text-right text-base font-semibold text-foreground`}>
+                          {formatCurrency(sale.saleValue)}
+                        </TableCell>
+                        <TableCell className={alcanosBlockCellClassName}>
+                          <div className="flex w-[150px] items-center gap-2">
+                            <Input
+                              type="number"
+                              min="0"
+                              step="0.1"
+                              value={alcanosRedescuentoInputs[sale.id] || "3"}
+                              onChange={(event) =>
+                                setAlcanosRedescuentoInputs((current) => ({
+                                  ...current,
+                                  [sale.id]: event.target.value,
+                                }))
+                              }
+                              className="h-9 text-right"
+                            />
+                            <span className="text-xs text-muted-foreground">%</span>
+                          </div>
+                        </TableCell>
+                        <TableCell className={`${alcanosBlockCellClassName} text-right text-sm text-slate-700`}>
+                          {formatCurrency(alcanosRedescuentoValue)}
+                        </TableCell>
+                        <TableCell className={`${alcanosBlockCellClassName} text-right text-sm text-slate-700`}>
+                          {formatCurrency(alcanosIvaValue)}
+                        </TableCell>
+                        <TableCell className={`${alcanosBlockCellClassName} border-r border-emerald-200 text-right text-base font-semibold text-foreground`}>
+                          {formatCurrency(alcanosTotalWithIva)}
+                        </TableCell>
+                        <TableCell className={`${alcanosBlockCellClassName} border-r border-emerald-300 text-right text-base font-bold text-blue-700`}>
+                          {formatCurrency(alcanosReceiveValue)}
+                        </TableCell>
+                        <TableCell className={`${closingBlockCellClassName} text-right text-base font-bold text-amber-700`}>
+                          {formatCurrency(businessUtility)}
+                        </TableCell>
+                        <TableCell className={closingBlockCellClassName}>
                           <Dialog>
                             <DialogTrigger asChild>
                               <Button type="button" variant="outline" size="sm">
@@ -560,16 +884,7 @@ export function FinanceSalesOverview({
                             </DialogContent>
                           </Dialog>
                         </TableCell>
-                        <TableCell className="align-middle py-4 text-sm font-medium text-foreground">
-                          {formatPercent(sale.commerce.redescuentoPct)}
-                        </TableCell>
-                        <TableCell className="align-middle py-4 text-right text-sm text-slate-700">
-                          {formatCurrency(deductions)}
-                        </TableCell>
-                        <TableCell className="align-middle py-4 text-right text-base font-bold text-foreground">
-                          {formatCurrency(netTransfer)}
-                        </TableCell>
-                        <TableCell className="align-middle py-4">
+                        <TableCell className={closingBlockCellClassName}>
                           <div className="flex min-w-[220px] flex-col gap-3">
                             <Select
                               value={paymentStatus}
@@ -578,7 +893,12 @@ export function FinanceSalesOverview({
                                   ...current,
                                   [sale.id]: value,
                                 }));
-                                persistOperationalState(sale.id, value, paymentScheduleDates[sale.id] || "");
+                                persistOperationalState(
+                                  sale.id,
+                                  value,
+                                  paymentScheduledDates[sale.id] || "",
+                                  paymentPaidDates[sale.id] || "",
+                                );
                               }}
                               disabled={isSaving}
                             >
@@ -595,42 +915,59 @@ export function FinanceSalesOverview({
                                 ))}
                               </SelectContent>
                             </Select>
-                            <Badge
-                              variant="outline"
-                              className={`inline-flex w-fit rounded-full px-3 py-1 text-center text-xs font-bold ${getPaymentStatusBadgeClass(paymentStatus)}`}
-                            >
-                              {paymentStatus}
-                            </Badge>
                           </div>
                         </TableCell>
-                        <TableCell className="align-middle py-4">
-                          <div className="flex min-w-[190px] flex-col justify-center gap-3">
+                        <TableCell className={closingBlockCellClassName}>
+                          <div className="flex min-w-[200px] flex-col justify-center gap-2">
                             <Input
                               type="date"
-                              value={paymentScheduleDates[sale.id] || ""}
-                              onChange={(event) => {
-                                setPaymentStatuses((current) => ({
-                                  ...current,
-                                }));
-                                setPaymentScheduleDates((current) => ({
+                              value={paymentScheduledDates[sale.id] || ""}
+                              onChange={(event) =>
+                                setPaymentScheduledDates((current) => ({
                                   ...current,
                                   [sale.id]: event.target.value,
-                                }));
-                              }}
+                                }))
+                              }
                               onBlur={(event) =>
                                 persistOperationalState(
                                   sale.id,
                                   paymentStatuses[sale.id] || getInitialPaymentStatus(sale),
                                   event.target.value,
+                                  paymentPaidDates[sale.id] || "",
                                 )
                               }
                               disabled={isSaving}
-                              className="h-9 w-[180px] rounded-md border border-slate-200 bg-white px-3 text-sm text-slate-700 shadow-none"
+                              className="h-9 w-[190px] rounded-md border border-slate-200 bg-white px-3 text-sm text-slate-700 shadow-none"
                             />
                             <span className="text-xs text-muted-foreground">
-                              {paymentScheduleDates[sale.id]
-                                ? `Programada para ${paymentScheduleDates[sale.id]}`
-                                : "Sin fecha programada"}
+                              {paymentScheduledDates[sale.id] || "Sin programar"}
+                            </span>
+                          </div>
+                        </TableCell>
+                        <TableCell className={closingBlockCellClassName}>
+                          <div className="flex min-w-[200px] flex-col justify-center gap-2">
+                            <Input
+                              type="date"
+                              value={paymentPaidDates[sale.id] || ""}
+                              onChange={(event) =>
+                                setPaymentPaidDates((current) => ({
+                                  ...current,
+                                  [sale.id]: event.target.value,
+                                }))
+                              }
+                              onBlur={(event) =>
+                                persistOperationalState(
+                                  sale.id,
+                                  paymentStatuses[sale.id] || getInitialPaymentStatus(sale),
+                                  paymentScheduledDates[sale.id] || "",
+                                  event.target.value,
+                                )
+                              }
+                              disabled={isSaving}
+                              className="h-9 w-[190px] rounded-md border border-slate-200 bg-white px-3 text-sm text-slate-700 shadow-none"
+                            />
+                            <span className="text-xs text-muted-foreground">
+                              {paymentPaidDates[sale.id] || "Sin registrar"}
                             </span>
                           </div>
                         </TableCell>

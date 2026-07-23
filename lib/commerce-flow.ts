@@ -1,4 +1,5 @@
 import { ADVISOR_DOCUMENT_DEFINITIONS, type AdvisorDocumentKey } from "@/lib/advisor-module";
+import { BANK_CERTIFICATION_ATTACHMENT_TYPE } from "@/lib/commerce-banking";
 
 export const COMMERCE_INITIAL_STATUS = "PENDING";
 export const COMMERCE_STATUS_APPROVED = "APPROVED";
@@ -28,7 +29,9 @@ export const ADVISOR_OPTIONAL_RADICATION_DOCUMENTS = ADVISOR_DOCUMENT_DEFINITION
 
 export const LEGACY_COMMERCE_DOCUMENT_TYPES = ["RUT", "CCB", "FINANCIAL_STATES"] as const;
 
-const COMMERCE_DOCUMENT_TYPE_ALIASES: Record<AdvisorDocumentKey, string[]> = {
+export type CommerceDocumentKey = AdvisorDocumentKey | typeof BANK_CERTIFICATION_ATTACHMENT_TYPE;
+
+const COMMERCE_DOCUMENT_TYPE_ALIASES: Record<CommerceDocumentKey, string[]> = {
   CAMARA_COMERCIO: ["CAMARA_COMERCIO", "CCB"],
   RUT: ["RUT"],
   DECLARACION_JURAMENTADA: ["DECLARACION_JURAMENTADA"],
@@ -36,6 +39,7 @@ const COMMERCE_DOCUMENT_TYPE_ALIASES: Record<AdvisorDocumentKey, string[]> = {
   CEDULA_REPRESENTANTE: ["CEDULA_REPRESENTANTE"],
   ESTADOS_FINANCIEROS: ["ESTADOS_FINANCIEROS", "FINANCIAL_STATES"],
   FOTO_FACHADA: ["FOTO_FACHADA", "FACADE_PHOTO"],
+  BANK_CERTIFICATION: [BANK_CERTIFICATION_ATTACHMENT_TYPE],
 };
 
 export const COMMERCE_REDESCUENTO_OPTIONS = Array.from({ length: 19 }, (_, index) => {
@@ -186,15 +190,21 @@ export function isValidCommerceRedescuento(value: number) {
 }
 
 export function getCommerceRequiredDocuments() {
-  return ADVISOR_RADICATION_DOCUMENTS.map((document) => ({
-    key: document.key,
-    label: document.label,
-  }));
+  return [
+    ...ADVISOR_RADICATION_DOCUMENTS.map((document) => ({
+      key: document.key,
+      label: document.label,
+    })),
+    {
+      key: BANK_CERTIFICATION_ATTACHMENT_TYPE,
+      label: "Certificación bancaria",
+    },
+  ] satisfies Array<{ key: CommerceDocumentKey; label: string }>;
 }
 
 export function getCommerceDocumentUrl(
   attachments: Array<{ type: string; url: string }>,
-  documentKey: AdvisorDocumentKey,
+  documentKey: CommerceDocumentKey,
 ) {
   const aliases = COMMERCE_DOCUMENT_TYPE_ALIASES[documentKey];
   return attachments.find((attachment) => aliases.includes(attachment.type))?.url ?? null;

@@ -5,16 +5,49 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { toast } from "sonner";
 import { createSale } from "@/app/actions";
 import { uploadFileToS3 } from "@/lib/upload-to-s3";
 import { Badge } from "@/components/ui/badge";
 import { Plus, Trash2 } from "lucide-react";
+import { SALE_BUSINESS_LINE_OPTIONS } from "@/lib/sale-business-lines";
+import {
+  buildSaleSupportInputName,
+  getRequiredSaleSupportDefinitions,
+  getSaleRadicationRule,
+  type SaleSupportKey,
+  validateSaleItems,
+} from "@/lib/sale-radication";
 
 type CommerceOption = {
   id: string;
   businessName: string;
 };
+
+function createEmptyItem() {
+  return {
+    id: crypto.randomUUID(),
+    businessLine: "",
+    description: "",
+    reference: "",
+    itemIdentifier: "",
+    quantity: "1",
+    unitValue: "",
+  };
+}
+
+const saleCurrencyFormatter = new Intl.NumberFormat("es-CO", {
+  style: "currency",
+  currency: "COP",
+  maximumFractionDigits: 0,
+});
 
 export function SaleForm({
   role,
@@ -25,6 +58,7 @@ export function SaleForm({
   commerceId?: string;
   commerces: CommerceOption[];
 }) {
+  const isNonProduction = process.env.NODE_ENV !== "production";
   const [loading, setLoading] = useState(false);
   const formRef = useRef<HTMLFormElement>(null);
   const gpsCaptureInFlightRef = useRef(false);
@@ -32,23 +66,20 @@ export function SaleForm({
   const [gpsLat, setGpsLat] = useState<string>("");
   const [gpsLong, setGpsLong] = useState<string>("");
   const [gpsAccuracy, setGpsAccuracy] = useState<string>("");
+  const [gpsError, setGpsError] = useState<string>("");
   const [items, setItems] = useState<
     Array<{
       id: string;
       businessLine: string;
       description: string;
+      reference: string;
+      itemIdentifier: string;
       quantity: string;
       unitValue: string;
     }>
-  >([
-    {
-      id: crypto.randomUUID(),
-      businessLine: "",
-      description: "",
-      quantity: "1",
-      unitValue: "",
-    },
-  ]);
+  >([createEmptyItem()]);
+  const [supportFiles, setSupportFiles] = useState<Partial<Record<SaleSupportKey, File | null>>>({});
+  const supportInputRefs = useRef<Partial<Record<SaleSupportKey, HTMLInputElement | null>>>({});
 
   async function uploadEvidence(file: File, folder: string) {
     return uploadFileToS3(file, folder);
@@ -63,9 +94,44 @@ export function SaleForm({
           Number.isFinite(quantity) && quantity > 0 && Number.isFinite(unitValue) && unitValue > 0
             ? quantity * unitValue
             : 0;
-        return { ...item, quantityNumber: quantity, unitValueNumber: unitValue, totalValue };
+        return {
+          ...item,
+          quantityNumber: quantity,
+          unitValueNumber: unitValue,
+          totalValue,
+        };
       }),
     [items],
+  );
+
+  const selectedBusinessLines = useMemo(
+    () => items.map((item) => item.businessLine).filter((value) => value.trim().length > 0),
+    [items],
+  );
+
+  const requiredSupportDefinitions = useMemo(
+    () => getRequiredSaleSupportDefinitions(selectedBusinessLines),
+    [selectedBusinessLines],
+  );
+
+  const requiredSupportKeys = useMemo(
+    () => requiredSupportDefinitions.map((definition) => definition.key),
+    [requiredSupportDefinitions],
+  );
+
+  const itemValidation = useMemo(
+    () =>
+      validateSaleItems(
+        computedItems.map((item) => ({
+          businessLine: item.businessLine.trim(),
+          description: item.description.trim(),
+          reference: item.reference.trim(),
+          itemIdentifier: item.itemIdentifier.trim(),
+          quantity: item.quantityNumber,
+          unitValue: item.unitValueNumber,
+        })),
+      ),
+    [computedItems],
   );
 
   const saleTotal = useMemo(
@@ -73,8 +139,23 @@ export function SaleForm({
     [computedItems],
   );
 
+  const gpsIsRequired = requiredSupportDefinitions.some((definition) => definition.requiresGps);
+  const hasAllRequiredSupports = requiredSupportDefinitions.every((definition) =>
+    Boolean(supportFiles[definition.key]?.name),
+  );
+  const isSubmitEnabled =
+    requiredSupportDefinitions.length > 0 &&
+    hasAllRequiredSupports &&
+    itemValidation.success &&
+    (!gpsIsRequired || Boolean(gpsLat && gpsLong));
+
   function captureGpsInBackground() {
-    if (!("geolocation" in navigator) || gpsCaptureInFlightRef.current || (gpsLat && gpsLong)) {
+    if (gpsCaptureInFlightRef.current || (gpsLat && gpsLong)) {
+      return;
+    }
+
+    if (!("geolocation" in navigator)) {
+      setGpsError("Este navegador no soporta geolocalización.");
       return;
     }
 
@@ -90,21 +171,82 @@ export function SaleForm({
         setGpsLat(String(pos.coords.latitude));
         setGpsLong(String(pos.coords.longitude));
         setGpsAccuracy(String(pos.coords.accuracy));
+        setGpsError("");
         gpsCaptureInFlightRef.current = false;
       },
-      () => {
+      (error) => {
         setGpsLat("");
         setGpsLong("");
         setGpsAccuracy("");
+        setGpsError(error.message || "No fue posible capturar la geolocalización en este navegador.");
         gpsCaptureInFlightRef.current = false;
       },
       { enableHighAccuracy: true, timeout: 4000, maximumAge: 60000 }
     );
   }
 
+  function setLocalTestCoordinates() {
+    if (!isNonProduction) {
+      return;
+    }
+
+    setGpsLat("4.710989");
+    setGpsLong("-74.072092");
+    setGpsAccuracy("15");
+    setGpsError("Modo local: se aplicaron coordenadas de prueba para validar la radicación.");
+  }
+
   useEffect(() => {
     captureGpsInBackground();
   }, []);
+
+  useEffect(() => {
+    setSupportFiles((current) => {
+      const nextEntries = Object.entries(current).filter(([key]) =>
+        requiredSupportKeys.includes(key as SaleSupportKey),
+      );
+
+      if (nextEntries.length === Object.keys(current).length) {
+        return current;
+      }
+
+      for (const key of Object.keys(current) as SaleSupportKey[]) {
+        if (!requiredSupportKeys.includes(key)) {
+          const input = supportInputRefs.current[key];
+          if (input) {
+            input.value = "";
+          }
+        }
+      }
+
+      return Object.fromEntries(nextEntries) as Partial<Record<SaleSupportKey, File | null>>;
+    });
+  }, [requiredSupportKeys]);
+
+  function updateItemField(
+    itemId: string,
+    field: "description" | "reference" | "itemIdentifier" | "quantity" | "unitValue",
+    value: string,
+  ) {
+    setItems((current) =>
+      current.map((row) => (row.id === itemId ? { ...row, [field]: value } : row)),
+    );
+  }
+
+  function updateItemBusinessLine(itemId: string, businessLine: string) {
+    setItems((current) =>
+      current.map((row) =>
+        row.id === itemId
+          ? {
+              ...row,
+              businessLine,
+              reference: "",
+              itemIdentifier: "",
+            }
+          : row,
+      ),
+    );
+  }
 
   async function handleSubmit(formData: FormData) {
     setLoading(true);
@@ -112,59 +254,83 @@ export function SaleForm({
     formData.set("gpsLong", gpsLong);
     formData.set("gpsAccuracy", gpsAccuracy);
 
-    const clientPhoto = formData.get("clientPhoto") as File | null;
-    const deliveryPhoto = formData.get("deliveryPhoto") as File | null;
+    const clientCity = (formData.get("clientCity") as string | null)?.trim();
+    const clientDepartment = (formData.get("clientDepartment") as string | null)?.trim();
 
     try {
-      if (!clientPhoto?.name || !deliveryPhoto?.name) {
+      if (!clientCity || !clientDepartment) {
         setLoading(false);
-        toast.error("Debe cargar evidencia del cliente y de entrega");
+        toast.error("Debe completar Ciudad y Departamento del cliente");
+        return;
+      }
+
+      if (!itemValidation.success) {
+        setLoading(false);
+        toast.error(itemValidation.error);
+        return;
+      }
+
+      if (requiredSupportDefinitions.length === 0) {
+        setLoading(false);
+        toast.error("Seleccione una línea de negocio válida para habilitar los soportes");
+        return;
+      }
+
+      const supportFilesToUpload = requiredSupportDefinitions.map((definition) => {
+        const file = formData.get(buildSaleSupportInputName(definition.key)) as File | null;
+        return { definition, file };
+      });
+
+      const missingSupport = supportFilesToUpload.find(({ file }) => !file?.name);
+      if (missingSupport) {
+        setLoading(false);
+        toast.error(`Debe cargar ${missingSupport.definition.label.toLowerCase()}`);
         return;
       }
 
       const maxBytes = 10 * 1024 * 1024;
-      if (clientPhoto.size > maxBytes || deliveryPhoto.size > maxBytes) {
+      const oversizedSupport = supportFilesToUpload.find(({ file }) => (file?.size ?? 0) > maxBytes);
+      if (oversizedSupport) {
         setLoading(false);
-        toast.error("Las fotos deben pesar máximo 10MB cada una");
+        toast.error("Cada soporte debe pesar máximo 10MB");
         return;
       }
 
-      const hasInvalidItems = computedItems.some(
-        (item) =>
-          !item.businessLine.trim() ||
-          !item.description.trim() ||
-          !Number.isInteger(item.quantityNumber) ||
-          item.quantityNumber <= 0 ||
-          !Number.isFinite(item.unitValueNumber) ||
-          item.unitValueNumber <= 0,
-      );
-      if (hasInvalidItems) {
-        setLoading(false);
-        toast.error("Complete correctamente cada fila del detalle de productos");
-        return;
-      }
-
-      if (!gpsLat || !gpsLong) {
+      if (gpsIsRequired && (!gpsLat || !gpsLong)) {
         setLoading(false);
         toast.error("Debe permitir la captura de geolocalización para la entrega");
         return;
       }
 
-      const [clientPhotoUpload, deliveryPhotoUpload] = await Promise.all([
-        uploadEvidence(clientPhoto, "sales/client"),
-        uploadEvidence(deliveryPhoto, "sales/delivery"),
-      ]);
+      const uploadedSupports = await Promise.all(
+        supportFilesToUpload.map(async ({ definition, file }) => ({
+          key: definition.key,
+          upload: await uploadEvidence(file as File, definition.folder),
+        })),
+      );
 
-      formData.delete("clientPhoto");
-      formData.delete("deliveryPhoto");
-      formData.set("clientPhotoUrl", clientPhotoUpload.url);
-      formData.set("deliveryPhotoUrl", deliveryPhotoUpload.url);
-      formData.set("itemsJson", JSON.stringify(computedItems.map((item) => ({
-        businessLine: item.businessLine.trim(),
-        description: item.description.trim(),
-        quantity: item.quantityNumber,
-        unitValue: item.unitValueNumber,
-      }))));
+      for (const definition of requiredSupportDefinitions) {
+        formData.delete(buildSaleSupportInputName(definition.key));
+      }
+
+      formData.set(
+        "supportDocumentsJson",
+        JSON.stringify(Object.fromEntries(uploadedSupports.map(({ key, upload }) => [key, upload.url]))),
+      );
+      formData.set(
+        "itemsJson",
+        JSON.stringify(
+          itemValidation.items.map((item) => ({
+            businessLine: item.businessLine,
+            description: item.description,
+            reference: item.reference,
+            itemIdentifier: item.itemIdentifier,
+            itemIdentifierLabel: item.itemIdentifierLabel,
+            quantity: item.quantity,
+            unitValue: item.unitValue,
+          })),
+        ),
+      );
       formData.set("saleValue", String(saleTotal));
       formData.set("productId", "");
       formData.set("serial", "");
@@ -174,21 +340,24 @@ export function SaleForm({
 
       if (result.success) {
         formRef.current?.reset();
-        setItems([
-          {
-            id: crypto.randomUUID(),
-            businessLine: "",
-            description: "",
-            quantity: "1",
-            unitValue: "",
-          },
-        ]);
+        setItems([createEmptyItem()]);
+        setSupportFiles({});
+        for (const input of Object.values(supportInputRefs.current)) {
+          if (input) {
+            input.value = "";
+          }
+        }
         setGpsLat("");
         setGpsLong("");
         setGpsAccuracy("");
+        setGpsError("");
         gpsCaptureInFlightRef.current = false;
         gpsLastAttemptAtRef.current = 0;
-        toast.success("Venta radicada y disponible para control operativo");
+        toast.success(
+          result.operationCode
+            ? `Venta radicada con ID ${result.operationCode} y disponible para control operativo`
+            : "Venta radicada y disponible para control operativo",
+        );
         return;
       }
 
@@ -242,6 +411,14 @@ export function SaleForm({
                 <Input id="clientAddress" name="clientAddress" required />
               </div>
               <div className="grid gap-2 md:col-span-1">
+                <Label htmlFor="clientCity">Ciudad</Label>
+                <Input id="clientCity" name="clientCity" required />
+              </div>
+              <div className="grid gap-2 md:col-span-1">
+                <Label htmlFor="clientDepartment">Departamento</Label>
+                <Input id="clientDepartment" name="clientDepartment" required />
+              </div>
+              <div className="grid gap-2 md:col-span-1">
                 <Label htmlFor="contractAccount">Cuenta Contrato</Label>
                 <Input id="contractAccount" name="contractAccount" required />
               </div>
@@ -249,7 +426,7 @@ export function SaleForm({
                 <Label htmlFor="clientPhone">Teléfono Celular</Label>
                 <Input id="clientPhone" name="clientPhone" required />
               </div>
-              <div className="grid gap-2 md:col-span-2">
+              <div className="grid gap-2 md:col-span-1">
                 <Label htmlFor="clientEmail">Correo Electrónico</Label>
                 <Input id="clientEmail" name="clientEmail" type="email" required />
               </div>
@@ -267,18 +444,7 @@ export function SaleForm({
               <Button
                 type="button"
                 variant="outline"
-                onClick={() =>
-                  setItems((current) => [
-                    ...current,
-                    {
-                      id: crypto.randomUUID(),
-                      businessLine: "",
-                      description: "",
-                      quantity: "1",
-                      unitValue: "",
-                    },
-                  ])
-                }
+                onClick={() => setItems((current) => [...current, createEmptyItem()])}
               >
                 <Plus className="mr-2 h-4 w-4" />
                 Añadir fila
@@ -286,99 +452,100 @@ export function SaleForm({
             </div>
 
             <div className="space-y-3">
-              <div className="hidden grid-cols-[2fr_3fr_1fr_1.5fr_1.5fr_auto] items-center gap-3 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold uppercase tracking-wide text-slate-500 md:grid">
-                <div>Línea de Negocio</div>
-                <div className="px-3 text-left">Descripción</div>
-                <div className="px-3 text-left">Cantidad</div>
-                <div className="px-3 text-left">Valor Unitario</div>
-                <div className="px-3 text-left">Valor Total</div>
-                <div className="w-10"></div>
-              </div>
-
               {computedItems.map((item) => (
-                <div
-                  key={item.id}
-                  className="grid gap-3 rounded-xl border border-border p-3 md:grid-cols-[2fr_3fr_1fr_1.5fr_1.5fr_auto] md:items-center"
-                >
-                  <div className="grid gap-2">
-                    <Label className="md:hidden">Línea de Negocio</Label>
-                    <Input
-                      value={item.businessLine}
-                      onChange={(event) =>
-                        setItems((current) =>
-                          current.map((row) =>
-                            row.id === item.id ? { ...row, businessLine: event.target.value } : row,
-                          ),
-                        )
-                      }
-                      placeholder="Ej. Electrodomésticos"
-                    />
+                <div key={item.id} className="rounded-xl border border-border p-4">
+                  <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div className="grid min-w-[260px] flex-1 gap-2">
+                      <Label>Línea de Negocio</Label>
+                      <Select value={item.businessLine} onValueChange={(value) => updateItemBusinessLine(item.id, value)}>
+                        <SelectTrigger>
+                          <SelectValue placeholder="Seleccione la línea" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {SALE_BUSINESS_LINE_OPTIONS.map((option) => (
+                            <SelectItem key={option.value} value={option.value}>
+                              {option.label}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      {item.businessLine ? <Badge variant="outline">{item.businessLine}</Badge> : null}
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon"
+                        disabled={items.length === 1}
+                        onClick={() =>
+                          setItems((current) =>
+                            current.length === 1 ? current : current.filter((row) => row.id !== item.id),
+                          )
+                        }
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </Button>
+                    </div>
                   </div>
-                  <div className="grid gap-2">
-                    <Label className="md:hidden">Descripción</Label>
-                    <Input
-                      value={item.description}
-                      onChange={(event) =>
-                        setItems((current) =>
-                          current.map((row) =>
-                            row.id === item.id ? { ...row, description: event.target.value } : row,
-                          ),
-                        )
-                      }
-                      placeholder="Marca, modelo o características"
-                    />
-                  </div>
-                  <div className="grid gap-2">
-                    <Label className="md:hidden">Cantidad</Label>
-                    <Input
-                      className="text-center"
-                      value={item.quantity}
-                      inputMode="numeric"
-                      onChange={(event) =>
-                        setItems((current) =>
-                          current.map((row) =>
-                            row.id === item.id ? { ...row, quantity: event.target.value } : row,
-                          ),
-                        )
-                      }
-                    />
-                  </div>
-                  <div className="grid gap-2">
-                    <Label className="md:hidden">Valor Unitario</Label>
-                    <Input
-                      className="text-right"
-                      value={item.unitValue}
-                      inputMode="decimal"
-                      onChange={(event) =>
-                        setItems((current) =>
-                          current.map((row) =>
-                            row.id === item.id ? { ...row, unitValue: event.target.value } : row,
-                          ),
-                        )
-                      }
-                    />
-                  </div>
-                  <div className="flex h-10 items-center rounded-md border border-slate-200 bg-slate-50 px-3 text-right text-sm font-semibold text-slate-700">
-                    <span className="ml-auto">
-                    {new Intl.NumberFormat("es-CO", {
-                      style: "currency",
-                      currency: "COP",
-                      maximumFractionDigits: 0,
-                    }).format(item.totalValue)}
-                    </span>
-                  </div>
-                  <div className="flex justify-end">
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="icon"
-                      disabled={items.length === 1}
-                      onClick={() =>
-                        setItems((current) => (current.length === 1 ? current : current.filter((row) => row.id !== item.id)))
-                      }
-                    >
-                      <Trash2 className="h-4 w-4" />
-                    </Button>
+
+                  <div className="mt-4 grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+                    <div className="grid gap-2 md:col-span-2 xl:col-span-1">
+                      <Label>Descripción</Label>
+                      <Input
+                        value={item.description}
+                        onChange={(event) => updateItemField(item.id, "description", event.target.value)}
+                        placeholder="Describa el producto, equipo o material"
+                      />
+                    </div>
+
+                    {getSaleRadicationRule(item.businessLine)?.requiresReference ? (
+                      <div className="grid gap-2">
+                        <Label>Referencia</Label>
+                        <Input
+                          value={item.reference}
+                          onChange={(event) => updateItemField(item.id, "reference", event.target.value)}
+                          placeholder="Referencia del producto"
+                        />
+                      </div>
+                    ) : null}
+
+                    {getSaleRadicationRule(item.businessLine)?.identifierLabel ? (
+                      <div className="grid gap-2">
+                        <Label>{getSaleRadicationRule(item.businessLine)?.identifierLabel}</Label>
+                        <Input
+                          value={item.itemIdentifier}
+                          onChange={(event) => updateItemField(item.id, "itemIdentifier", event.target.value)}
+                          placeholder={getSaleRadicationRule(item.businessLine)?.identifierLabel || ""}
+                        />
+                      </div>
+                    ) : null}
+
+                    <div className="grid gap-2">
+                      <Label>Cantidad</Label>
+                      <Input
+                        className="text-center"
+                        value={item.quantity}
+                        inputMode="numeric"
+                        onChange={(event) => updateItemField(item.id, "quantity", event.target.value)}
+                      />
+                    </div>
+
+                    <div className="grid gap-2">
+                      <Label>Valor Unitario</Label>
+                      <Input
+                        className="text-right"
+                        value={item.unitValue}
+                        inputMode="decimal"
+                        onChange={(event) => updateItemField(item.id, "unitValue", event.target.value)}
+                      />
+                    </div>
+
+                    <div className="grid gap-2">
+                      <Label>Valor Total</Label>
+                      <div className="flex h-10 items-center rounded-md border border-slate-200 bg-slate-50 px-3 text-right text-sm font-semibold text-slate-700">
+                        <span className="ml-auto">{saleCurrencyFormatter.format(item.totalValue)}</span>
+                      </div>
+                    </div>
                   </div>
                 </div>
               ))}
@@ -423,49 +590,106 @@ export function SaleForm({
             <div className="mb-4">
               <h3 className="text-base font-semibold text-foreground">Sección C. Soportes Digitales Obligatorios</h3>
               <p className="text-sm text-muted-foreground">
-                Cargue el documento de identidad del cliente y el soporte fotográfico de la entrega.
+                Los soportes cambian automáticamente según la línea de negocio seleccionada en la Sección B.
               </p>
             </div>
 
-            <div className="mb-4 flex flex-wrap items-center gap-2">
-              <Badge
-                variant="outline"
-                className={
-                  gpsLat && gpsLong
-                    ? "border-emerald-200 bg-emerald-50 text-emerald-700"
-                    : "border-amber-200 bg-amber-50 text-amber-700"
-                }
-              >
-                {gpsLat && gpsLong ? "Geolocalización capturada" : "Geolocalización pendiente"}
-              </Badge>
-              <span className="text-xs text-muted-foreground">
-                {gpsLat && gpsLong
-                  ? `Lat ${gpsLat} | Long ${gpsLong}${gpsAccuracy ? ` | Precisión ${gpsAccuracy} m` : ""}`
-                  : "Permita la ubicación del navegador para registrar la entrega física."}
-              </span>
-            </div>
+            {gpsIsRequired ? (
+              <div className="mb-4 flex flex-wrap items-center gap-2">
+                <Badge
+                  variant="outline"
+                  className={
+                    gpsLat && gpsLong
+                      ? "border-emerald-200 bg-emerald-50 text-emerald-700"
+                      : "border-amber-200 bg-amber-50 text-amber-700"
+                  }
+                >
+                  {gpsLat && gpsLong ? "Geolocalización capturada" : "Geolocalización pendiente"}
+                </Badge>
+                <span className="text-xs text-muted-foreground">
+                  {gpsLat && gpsLong
+                    ? `Lat ${gpsLat} | Long ${gpsLong}${gpsAccuracy ? ` | Precisión ${gpsAccuracy} m` : ""}`
+                    : "Permita la ubicación del navegador para registrar la entrega física."}
+                </span>
+              </div>
+            ) : null}
 
-            <div className="grid gap-4 md:grid-cols-2">
-              <div className="grid gap-2">
-                <Label htmlFor="clientPhoto">Documento de identidad del cliente</Label>
-                <Input id="clientPhoto" name="clientPhoto" type="file" accept="image/*,application/pdf" required />
+            {gpsIsRequired && (gpsError || isNonProduction) && (
+              <div className="mb-4 rounded-xl border border-border bg-background p-3">
+                {gpsError ? (
+                  <p className="text-xs text-amber-700">{gpsError}</p>
+                ) : (
+                  <p className="text-xs text-muted-foreground">
+                    Si la captura automática falla en local, puede reintentar o usar coordenadas de prueba.
+                  </p>
+                )}
+                <div className="mt-3 flex flex-wrap gap-2">
+                  <Button type="button" variant="outline" size="sm" onClick={captureGpsInBackground}>
+                    Reintentar geolocalización
+                  </Button>
+                  {isNonProduction && (
+                    <Button type="button" variant="secondary" size="sm" onClick={setLocalTestCoordinates}>
+                      Usar coordenadas de prueba local
+                    </Button>
+                  )}
+                </div>
               </div>
-              <div className="grid gap-2">
-                <Label htmlFor="deliveryPhoto">Registro fotográfico de la entrega física</Label>
-                <Input id="deliveryPhoto" name="deliveryPhoto" type="file" accept="image/*" required />
+            )}
+
+            {requiredSupportDefinitions.length === 0 ? (
+              <div className="rounded-xl border border-dashed border-border bg-background p-4 text-sm text-muted-foreground">
+                Seleccione una línea de negocio en la Sección B para habilitar los soportes obligatorios.
               </div>
-            </div>
+            ) : (
+              <div className="grid gap-4 md:grid-cols-2">
+                {requiredSupportDefinitions.map((definition) => {
+                  const inputName = buildSaleSupportInputName(definition.key);
+
+                  return (
+                    <div key={definition.key} className="grid gap-2">
+                      <Label htmlFor={inputName}>{definition.label}</Label>
+                      <Input
+                        id={inputName}
+                        name={inputName}
+                        type="file"
+                        accept={definition.accept}
+                        required
+                        ref={(element) => {
+                          supportInputRefs.current[definition.key] = element;
+                        }}
+                        onChange={(event) =>
+                          setSupportFiles((current) => ({
+                            ...current,
+                            [definition.key]: event.target.files?.[0] ?? null,
+                          }))
+                        }
+                      />
+                      <p className="text-xs text-muted-foreground">
+                        {supportFiles[definition.key]?.name || "Aún no se ha seleccionado archivo"}
+                      </p>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
           </div>
 
           <div className="flex justify-center pt-2">
-            <Button
-              type="submit"
-              disabled={loading}
-              size="lg"
-              className="min-w-[240px] bg-primary px-8 font-semibold shadow-sm hover:bg-primary/90"
-            >
-              {loading ? "Radicando..." : "Radicar Venta"}
-            </Button>
+            <div className="grid justify-items-center gap-2">
+              <Button
+                type="submit"
+                disabled={loading || !isSubmitEnabled}
+                size="lg"
+                className="min-w-[240px] bg-primary px-8 font-semibold shadow-sm hover:bg-primary/90"
+              >
+                {loading ? "Radicando..." : "Radicar Venta"}
+              </Button>
+              {!isSubmitEnabled ? (
+                <p className="text-center text-xs text-muted-foreground">
+                  Complete la línea de negocio, el detalle dinámico, los soportes obligatorios y la geolocalización cuando aplique.
+                </p>
+              ) : null}
+            </div>
           </div>
         </form>
       </CardContent>

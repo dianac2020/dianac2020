@@ -29,15 +29,25 @@ import {
   ADVISOR_RADICATION_DOCUMENTS,
   COMMERCE_REDESCUENTO_OPTIONS,
 } from "@/lib/commerce-flow";
+import {
+  BANK_CERTIFICATION_ATTACHMENT_TYPE,
+  COMMERCE_ACCOUNT_TYPE_OPTIONS,
+  COMMERCE_BANK_OPTIONS,
+} from "@/lib/commerce-banking";
 
 type Step = 1 | 2;
 
 type CommerceDraft = {
   nit: string;
   businessName: string;
+  city: string;
+  department: string;
   legalRepresentative: string;
   legalRepEmail: string;
   businessLine: string;
+  bankName: string;
+  bankAccountNumber: string;
+  bankAccountType: string;
   redescuentoPct: string;
 };
 
@@ -51,6 +61,8 @@ export function CommerceOnboardingDialog() {
   const [loading, setLoading] = useState(false);
   const [draft, setDraft] = useState<CommerceDraft | null>(null);
   const [redescuentoPct, setRedescuentoPct] = useState(COMMERCE_REDESCUENTO_OPTIONS[0]?.value ?? "0.01");
+  const [bankName, setBankName] = useState("");
+  const [bankAccountType, setBankAccountType] = useState("");
 
   const title = useMemo(() => {
     if (step === 1) return "Registro de Comercio";
@@ -60,12 +72,23 @@ export function CommerceOnboardingDialog() {
   function handleCreate(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const formData = new FormData(event.currentTarget);
+    const nextBankName = bankName.trim();
+    const nextAccountType = bankAccountType.trim();
+    if (!nextBankName || !nextAccountType) {
+      toast.error("Debe completar la entidad bancaria y el tipo de cuenta antes de continuar");
+      return;
+    }
     setDraft({
       nit: ((formData.get("nit") as string | null) ?? "").trim(),
       businessName: ((formData.get("businessName") as string | null) ?? "").trim(),
+      city: ((formData.get("city") as string | null) ?? "").trim(),
+      department: ((formData.get("department") as string | null) ?? "").trim(),
       legalRepresentative: ((formData.get("legalRepresentative") as string | null) ?? "").trim(),
       legalRepEmail: ((formData.get("legalRepEmail") as string | null) ?? "").trim(),
       businessLine: ((formData.get("businessLine") as string | null) ?? "").trim(),
+      bankName: nextBankName,
+      bankAccountNumber: ((formData.get("bankAccountNumber") as string | null) ?? "").trim(),
+      bankAccountType: nextAccountType,
       redescuentoPct,
     });
     setStep(2);
@@ -93,6 +116,19 @@ export function CommerceOnboardingDialog() {
           files.push({ key: document.key, file });
         }
       }
+
+      const bankCertification = formData.get(BANK_CERTIFICATION_ATTACHMENT_TYPE) as File | null;
+      if (!bankCertification?.name) {
+        setLoading(false);
+        toast.error("Debe cargar la certificación bancaria en PDF");
+        return;
+      }
+      if (!bankCertification.name.toLowerCase().endsWith(".pdf")) {
+        setLoading(false);
+        toast.error("La certificación bancaria debe estar en formato PDF");
+        return;
+      }
+      files.push({ key: BANK_CERTIFICATION_ATTACHMENT_TYPE, file: bankCertification });
 
       const maxBytes = 10 * 1024 * 1024;
       for (const { file } of files) {
@@ -124,10 +160,15 @@ export function CommerceOnboardingDialog() {
       const submission = new FormData();
       submission.set("nit", draft.nit);
       submission.set("businessName", draft.businessName);
+      submission.set("city", draft.city);
+      submission.set("department", draft.department);
       submission.set("legalRepresentative", draft.legalRepresentative);
       submission.set("legalRep", draft.legalRepresentative);
       submission.set("legalRepEmail", draft.legalRepEmail);
       submission.set("businessLine", draft.businessLine);
+      submission.set("bankName", draft.bankName);
+      submission.set("bankAccountNumber", draft.bankAccountNumber);
+      submission.set("bankAccountType", draft.bankAccountType);
       submission.set("redescuentoPct", draft.redescuentoPct);
       for (const { key, url } of uploads) {
         submission.set(`${key}_URL`, url);
@@ -162,6 +203,8 @@ export function CommerceOnboardingDialog() {
           setDraft(null);
           setLoading(false);
           setRedescuentoPct(COMMERCE_REDESCUENTO_OPTIONS[0]?.value ?? "0.01");
+          setBankName("");
+          setBankAccountType("");
         }
       }}
     >
@@ -194,6 +237,18 @@ export function CommerceOnboardingDialog() {
                 <Input id="businessName" name="businessName" className="col-span-3" required />
               </div>
               <div className="grid grid-cols-4 items-center gap-4">
+                <Label htmlFor="city" className="text-right">
+                  Ciudad
+                </Label>
+                <Input id="city" name="city" className="col-span-3" required />
+              </div>
+              <div className="grid grid-cols-4 items-center gap-4">
+                <Label htmlFor="department" className="text-right">
+                  Departamento
+                </Label>
+                <Input id="department" name="department" className="col-span-3" required />
+              </div>
+              <div className="grid grid-cols-4 items-center gap-4">
                 <Label htmlFor="legalRepresentative" className="text-right">
                   Nombre del Representante Legal
                 </Label>
@@ -217,6 +272,57 @@ export function CommerceOnboardingDialog() {
                   Actividad
                 </Label>
                 <Input id="businessLine" name="businessLine" className="col-span-3" required />
+              </div>
+              <div className="grid grid-cols-4 items-center gap-4">
+                <Label htmlFor="bankName" className="text-right">
+                  Banco
+                </Label>
+                <div className="col-span-3">
+                  <Select value={bankName} onValueChange={setBankName}>
+                    <SelectTrigger id="bankName" className="w-full">
+                      <SelectValue placeholder="Seleccione la entidad bancaria" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {COMMERCE_BANK_OPTIONS.map((bank) => (
+                        <SelectItem key={bank} value={bank}>
+                          {bank}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+              </div>
+              <div className="grid grid-cols-4 items-center gap-4">
+                <Label htmlFor="bankAccountNumber" className="text-right">
+                  N. Cuenta
+                </Label>
+                <Input
+                  id="bankAccountNumber"
+                  name="bankAccountNumber"
+                  inputMode="numeric"
+                  pattern="[0-9]+"
+                  className="col-span-3"
+                  required
+                />
+              </div>
+              <div className="grid grid-cols-4 items-center gap-4">
+                <Label htmlFor="bankAccountType" className="text-right">
+                  Tipo cuenta
+                </Label>
+                <div className="col-span-3">
+                  <Select value={bankAccountType} onValueChange={setBankAccountType}>
+                    <SelectTrigger id="bankAccountType" className="w-full">
+                      <SelectValue placeholder="Seleccione el tipo de cuenta" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {COMMERCE_ACCOUNT_TYPE_OPTIONS.map((option) => (
+                        <SelectItem key={option.value} value={option.value}>
+                          {option.label}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
               </div>
               <div className="grid grid-cols-4 items-center gap-4">
                 <Label htmlFor="redescuentoPct" className="text-right">
@@ -264,6 +370,16 @@ export function CommerceOnboardingDialog() {
                   />
                 </div>
               ))}
+              <div className="grid gap-2">
+                <Label htmlFor={BANK_CERTIFICATION_ATTACHMENT_TYPE}>Certificación bancaria (PDF)</Label>
+                <Input
+                  id={BANK_CERTIFICATION_ATTACHMENT_TYPE}
+                  name={BANK_CERTIFICATION_ATTACHMENT_TYPE}
+                  type="file"
+                  accept=".pdf,application/pdf"
+                  required
+                />
+              </div>
             </div>
             <DialogFooter className="gap-2 sm:gap-0">
               <Button
@@ -278,6 +394,9 @@ export function CommerceOnboardingDialog() {
                 {loading ? "Cargando..." : "Finalizar"}
               </Button>
             </DialogFooter>
+            <p className="text-xs text-muted-foreground">
+              Además del expediente jurídico, debe adjuntar la certificación bancaria obligatoria en formato PDF.
+            </p>
           </form>
         )}
       </DialogContent>

@@ -3,6 +3,7 @@ import { getCurrentUser } from "@/app/auth-actions";
 import { redirect } from "next/navigation";
 import { CommerceSalesPanel } from "@/components/sales/commerce-sales-panel";
 import { FinanceSalesOverview } from "@/components/sales/finance-sales-overview";
+import { getCommerceSalesPortalData } from "@/lib/commerce-sales";
 
 export default async function SalesPage() {
   const user = await getCurrentUser();
@@ -17,85 +18,16 @@ export default async function SalesPage() {
       redirect("/login");
     }
 
-    const [commerce, sales] = await Promise.all([
-      prisma.commerce.findUnique({
-        where: { id: commerceId },
-        select: {
-          id: true,
-          businessName: true,
-        },
-      }),
-      prisma.sale.findMany({
-        where: { commerceId },
-        select: {
-          id: true,
-          createdAt: true,
-          saleValue: true,
-          installments: true,
-          serial: true,
-          paymentStatus: true,
-          paymentScheduledAt: true,
-          paymentPaidAt: true,
-          client: {
-            select: {
-              fullName: true,
-              cc: true,
-              address: true,
-              phone: true,
-              email: true,
-              contractAccount: true,
-            },
-          },
-          product: {
-            select: {
-              name: true,
-            },
-          },
-          lineItems: true,
-          evidences: {
-            select: {
-              id: true,
-              type: true,
-              url: true,
-              gpsLat: true,
-              gpsLong: true,
-            },
-          },
-        },
-        orderBy: { createdAt: "desc" },
-      }),
-    ]);
-
-    if (!commerce) {
+    const commerceData = await getCommerceSalesPortalData(commerceId);
+    if (!commerceData) {
       redirect("/login");
     }
 
     return (
       <CommerceSalesPanel
-        commerceName={commerce.businessName}
-        commerceId={commerce.id}
-        sales={sales.map((sale) => ({
-          id: sale.id,
-          createdAt: sale.createdAt.toISOString(),
-          saleValue: Number(sale.saleValue),
-          installments: sale.installments,
-          serial: sale.serial,
-          paymentStatus: sale.paymentStatus,
-          paymentScheduledAt: sale.paymentScheduledAt?.toISOString() ?? null,
-          paymentPaidAt: sale.paymentPaidAt?.toISOString() ?? null,
-          client: sale.client,
-          product: sale.product,
-          lineItems: sale.lineItems.map((item) => ({
-            ...item,
-            unitValue: Number(item.unitValue),
-            totalValue: Number(item.totalValue),
-          })),
-          evidences: sale.evidences.map((evidence) => ({
-            ...evidence,
-            gpsLat: evidence.gpsLat ? Number(evidence.gpsLat) : null,
-            gpsLong: evidence.gpsLong ? Number(evidence.gpsLong) : null,
-          })),
-        }))}
+        commerceName={commerceData.commerceName}
+        commerceId={commerceData.commerceId}
+        sales={commerceData.sales}
       />
     );
   }
@@ -117,6 +49,9 @@ export default async function SalesPage() {
             nit: true,
             avantiStatus: true,
             businessLine: true,
+            bankName: true,
+            bankAccountNumber: true,
+            bankAccountType: true,
             redescuentoPct: true,
             advisorOwner: {
               select: {
@@ -157,6 +92,7 @@ export default async function SalesPage() {
 
     return (
       <FinanceSalesOverview
+        viewerLabel="Gestor Financiero"
         sales={sales.map((sale) => ({
           id: sale.id,
           createdAt: sale.createdAt.toISOString(),
@@ -203,6 +139,9 @@ export default async function SalesPage() {
           nit: true,
           avantiStatus: true,
           businessLine: true,
+          bankName: true,
+          bankAccountNumber: true,
+          bankAccountType: true,
           redescuentoPct: true,
           advisorOwner: {
             select: {

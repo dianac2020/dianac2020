@@ -81,10 +81,15 @@ model Commerce {
   commerceCode             String?
   advisorOwnerId           String?
   businessName             String
+  city                     String?
+  department               String?
   legalRep                 String
   legalRepresentative      String?
   legalRepEmail            String?
   businessLine             String
+  bankName                 String?
+  bankAccountNumber        String?
+  bankAccountType          String?
   redescuentoPct           Decimal
   status                   String    @default("PENDING")
   onboardingStep           String    @default("LEGAL_VALIDATION")
@@ -109,6 +114,7 @@ model Commerce {
   avantiVerifiedRep        Boolean   @default(false)
   avantiVerifiedExperience Boolean   @default(false)
   avantiNotes              String?
+  advisorCorrectionNote    String?
   avantiStatus             String    @default("PENDING")
   createdAt                DateTime  @default(now())
   updatedAt                DateTime  @updatedAt
@@ -140,6 +146,8 @@ model Client {
   fullName    String
   birthDate   DateTime?
   address     String?
+  city        String?
+  department  String?
   phone       String?
   email       String?
   contractAccount String?
@@ -163,6 +171,7 @@ model Product {
 
 model Sale {
   id               String   @id @default(uuid())
+  operationCode    String?  @unique
   commerceId       String
   commerce         Commerce @relation(fields: [commerceId], references: [id], onDelete: Cascade)
   clientId         String
@@ -199,6 +208,9 @@ model SaleLineItem {
   sale         Sale     @relation(fields: [saleId], references: [id], onDelete: Cascade)
   businessLine String
   description  String
+  reference    String?
+  itemIdentifier String?
+  itemIdentifierLabel String?
   quantity     Int
   unitValue    Decimal
   totalValue   Decimal

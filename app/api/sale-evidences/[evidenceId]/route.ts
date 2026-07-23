@@ -50,6 +50,7 @@ export async function GET(
   const canAccess =
     user.role === "ADMIN" ||
     user.role === "OPERADOR" ||
+    user.role === "GESTOR_FINANCIERO" ||
     (user.role === "COMERCIO" && user.commerceId && evidence.sale?.commerceId === user.commerceId);
 
   if (!canAccess) {

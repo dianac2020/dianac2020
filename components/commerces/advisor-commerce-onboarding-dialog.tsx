@@ -30,15 +30,25 @@ import {
   COMMERCE_REDESCUENTO_OPTIONS,
 } from "@/lib/commerce-flow";
 import { uploadFileToS3 } from "@/lib/upload-to-s3";
+import {
+  BANK_CERTIFICATION_ATTACHMENT_TYPE,
+  COMMERCE_ACCOUNT_TYPE_OPTIONS,
+  COMMERCE_BANK_OPTIONS,
+} from "@/lib/commerce-banking";
 
 type FormState = {
   advisorCode: string;
   businessName: string;
   nit: string;
+  city: string;
+  department: string;
   legalRepresentative: string;
   legalRepEmail: string;
   businessLine: string;
   productToSell: string;
+  bankName: string;
+  bankAccountNumber: string;
+  bankAccountType: string;
   redescuentoPct: string;
 };
 
@@ -46,10 +56,15 @@ const EMPTY_FORM: FormState = {
   advisorCode: "",
   businessName: "",
   nit: "",
+  city: "",
+  department: "",
   legalRepresentative: "",
   legalRepEmail: "",
   businessLine: "",
   productToSell: "",
+  bankName: "",
+  bankAccountNumber: "",
+  bankAccountType: "",
   redescuentoPct: COMMERCE_REDESCUENTO_OPTIONS[0]?.value ?? "0.01",
 };
 
@@ -73,17 +88,27 @@ export function AdvisorCommerceOnboardingDialog({
     if (!form.advisorCode.trim()) missing.push("Codigo de Asesor");
     if (!form.businessName.trim()) missing.push("Razon Social");
     if (!form.nit.trim()) missing.push("NIT / Cedula");
+    if (!form.city.trim()) missing.push("Ciudad");
+    if (!form.department.trim()) missing.push("Departamento");
     if (!form.legalRepresentative.trim()) missing.push("Nombre del Representante Legal");
     if (!form.legalRepEmail.trim()) missing.push("Correo Electronico del Representante Legal");
     if (!form.businessLine.trim()) missing.push("Actividad Economica");
     if (!form.productToSell.trim()) missing.push("Producto a Vender");
+    if (!form.bankName.trim()) missing.push("Entidad Bancaria");
+    if (!form.bankAccountNumber.trim()) missing.push("Número de Cuenta");
+    if (!form.bankAccountType.trim()) missing.push("Tipo de Cuenta");
     return missing;
   }, [form]);
 
-  const missingDocuments = useMemo(
-    () => ADVISOR_RADICATION_DOCUMENTS.filter((document) => !files[document.key]),
-    [files],
-  );
+  const missingDocuments = useMemo(() => {
+    const missing: string[] = ADVISOR_RADICATION_DOCUMENTS.filter(
+      (document) => !files[document.key],
+    ).map((document) => document.label);
+    if (!files[BANK_CERTIFICATION_ATTACHMENT_TYPE]) {
+      missing.push("Certificación bancaria");
+    }
+    return missing;
+  }, [files]);
 
   const canSubmit = missingFields.length === 0 && missingDocuments.length === 0 && !loading;
 
@@ -102,7 +127,7 @@ export function AdvisorCommerceOnboardingDialog({
     if (!canSubmit) {
       const pending = [
         ...missingFields,
-        ...missingDocuments.map((document) => document.label),
+        ...missingDocuments,
       ];
       toast.error(`Faltan requisitos obligatorios: ${pending.join(", ")}`);
       return;
@@ -117,10 +142,19 @@ export function AdvisorCommerceOnboardingDialog({
       );
 
       const uploads = await Promise.all(
-        ADVISOR_RADICATION_DOCUMENTS.map(async (document) => {
+        [...ADVISOR_RADICATION_DOCUMENTS, {
+          key: BANK_CERTIFICATION_ATTACHMENT_TYPE,
+          label: "Certificación bancaria",
+        }].map(async (document) => {
           const file = files[document.key];
           if (!file) {
             throw new Error(`Falta cargar ${document.label}`);
+          }
+          if (
+            document.key === BANK_CERTIFICATION_ATTACHMENT_TYPE &&
+            !file.name.toLowerCase().endsWith(".pdf")
+          ) {
+            throw new Error("La certificación bancaria debe cargarse en formato PDF");
           }
 
           const upload = await uploadFileToS3(file, `${uploadFolder}/${document.key}`);
@@ -150,12 +184,17 @@ export function AdvisorCommerceOnboardingDialog({
       submission.set("advisorCode", form.advisorCode.trim());
       submission.set("nit", form.nit.trim());
       submission.set("businessName", form.businessName.trim());
+      submission.set("city", form.city.trim());
+      submission.set("department", form.department.trim());
       submission.set("legalRepresentative", form.legalRepresentative.trim());
       submission.set("legalRep", form.legalRepresentative.trim());
       submission.set("legalRepEmail", form.legalRepEmail.trim());
       submission.set("businessLine", form.businessLine.trim());
       submission.set("redescuentoPct", form.redescuentoPct);
       submission.set("productToSell", form.productToSell.trim());
+      submission.set("bankName", form.bankName.trim());
+      submission.set("bankAccountNumber", form.bankAccountNumber.trim());
+      submission.set("bankAccountType", form.bankAccountType.trim());
 
       for (const upload of uploads) {
         submission.set(`${upload.key}_URL`, upload.url);
@@ -247,6 +286,26 @@ export function AdvisorCommerceOnboardingDialog({
                 required
               />
             </div>
+            <div className="grid gap-2">
+              <Label htmlFor="city">Ciudad</Label>
+              <Input
+                id="city"
+                value={form.city}
+                onChange={(event) => setForm((current) => ({ ...current, city: event.target.value }))}
+                placeholder="Ciudad del comercio"
+                required
+              />
+            </div>
+            <div className="grid gap-2">
+              <Label htmlFor="department">Departamento</Label>
+              <Input
+                id="department"
+                value={form.department}
+                onChange={(event) => setForm((current) => ({ ...current, department: event.target.value }))}
+                placeholder="Departamento del comercio"
+                required
+              />
+            </div>
             <div className="grid gap-2 md:col-span-2">
               <Label htmlFor="legalRepresentative">Nombre del Representante Legal</Label>
               <Input
@@ -308,6 +367,58 @@ export function AdvisorCommerceOnboardingDialog({
                 </SelectContent>
               </Select>
             </div>
+            <div className="grid gap-2">
+              <Label htmlFor="bankName">Entidad bancaria</Label>
+              <Select
+                value={form.bankName}
+                onValueChange={(value) => setForm((current) => ({ ...current, bankName: value }))}
+              >
+                <SelectTrigger id="bankName" className="w-full">
+                  <SelectValue placeholder="Seleccione el banco" />
+                </SelectTrigger>
+                <SelectContent>
+                  {COMMERCE_BANK_OPTIONS.map((bank) => (
+                    <SelectItem key={bank} value={bank}>
+                      {bank}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="grid gap-2">
+              <Label htmlFor="bankAccountType">Tipo de cuenta</Label>
+              <Select
+                value={form.bankAccountType}
+                onValueChange={(value) => setForm((current) => ({ ...current, bankAccountType: value }))}
+              >
+                <SelectTrigger id="bankAccountType" className="w-full">
+                  <SelectValue placeholder="Seleccione el tipo de cuenta" />
+                </SelectTrigger>
+                <SelectContent>
+                  {COMMERCE_ACCOUNT_TYPE_OPTIONS.map((option) => (
+                    <SelectItem key={option.value} value={option.value}>
+                      {option.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="grid gap-2 md:col-span-2">
+              <Label htmlFor="bankAccountNumber">Número de cuenta</Label>
+              <Input
+                id="bankAccountNumber"
+                value={form.bankAccountNumber}
+                inputMode="numeric"
+                onChange={(event) =>
+                  setForm((current) => ({
+                    ...current,
+                    bankAccountNumber: event.target.value.replace(/[^\d]/g, ""),
+                  }))
+                }
+                placeholder="Solo números"
+                required
+              />
+            </div>
           </div>
 
           <div className="rounded-xl border border-border bg-muted/20 p-4">
@@ -316,7 +427,7 @@ export function AdvisorCommerceOnboardingDialog({
               Documentación obligatoria para radicación
             </div>
             <p className="mt-1 text-sm text-muted-foreground">
-              Debe completar los 6 soportes antes de habilitar el envío final.
+              Debe completar los 6 soportes jurídicos y la certificación bancaria antes de habilitar el envío final.
             </p>
 
             <div className="mt-4 grid gap-4 md:grid-cols-2">
@@ -343,6 +454,26 @@ export function AdvisorCommerceOnboardingDialog({
                   </div>
                 );
               })}
+              <div className="grid gap-2 rounded-lg border border-border bg-background p-3">
+                <Label htmlFor={BANK_CERTIFICATION_ATTACHMENT_TYPE}>Certificación bancaria (PDF)</Label>
+                <Input
+                  id={BANK_CERTIFICATION_ATTACHMENT_TYPE}
+                  type="file"
+                  accept=".pdf,application/pdf"
+                  required
+                  onChange={(event) =>
+                    setFiles((current) => ({
+                      ...current,
+                      [BANK_CERTIFICATION_ATTACHMENT_TYPE]: event.target.files?.[0] ?? null,
+                    }))
+                  }
+                />
+                <p className="text-xs text-muted-foreground">
+                  {files[BANK_CERTIFICATION_ATTACHMENT_TYPE]
+                    ? `Archivo listo: ${files[BANK_CERTIFICATION_ATTACHMENT_TYPE]?.name}`
+                    : "Archivo pendiente por seleccionar."}
+                </p>
+              </div>
             </div>
 
             {ADVISOR_OPTIONAL_RADICATION_DOCUMENTS.length > 0 && (
@@ -381,14 +512,15 @@ export function AdvisorCommerceOnboardingDialog({
 
           {!canSubmit && (
             <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
-              Complete los campos requeridos y adjunte los 6 documentos obligatorios para habilitar
+              Complete los campos requeridos y adjunte los 6 documentos jurídicos más la certificación bancaria para habilitar
+              {" "}
               el botón <span className="font-semibold">Enviar Radicación</span>.
             </div>
           )}
 
           <DialogFooter className="gap-2 sm:justify-between">
             <div className="text-sm text-muted-foreground">
-              {ADVISOR_RADICATION_DOCUMENTS.length - missingDocuments.length}/{ADVISOR_RADICATION_DOCUMENTS.length} documentos listos
+              {ADVISOR_RADICATION_DOCUMENTS.length + 1 - missingDocuments.length}/{ADVISOR_RADICATION_DOCUMENTS.length + 1} documentos listos
             </div>
             <Button type="submit" disabled={!canSubmit}>
               {loading ? "Subiendo a S3 y enviando..." : "Enviar Radicación"}

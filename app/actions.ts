@@ -1,8 +1,10 @@
 'use server'
 
+import type { Prisma } from "@prisma/client";
 import prisma from "@/lib/prisma";
 import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
+import { after } from "next/server";
 import { hash } from "bcryptjs";
 import { getCurrentUser } from "@/app/auth-actions";
 import crypto from "node:crypto";
@@ -48,6 +50,11 @@ import {
   isValidCommerceRedescuento,
 } from "@/lib/commerce-flow";
 import {
+  BANK_CERTIFICATION_ATTACHMENT_TYPE,
+  COMMERCE_ACCOUNT_TYPE_OPTIONS,
+  COMMERCE_BANK_OPTIONS,
+} from "@/lib/commerce-banking";
+import {
   ADVISOR_COMPATIBLE_ROLES,
   includesAllowedRole,
   isAdvisorRole,
@@ -56,6 +63,16 @@ import { validateCommerceStorageUrl } from "@/lib/commerce-attachment-url";
 import { uploadBufferToS3 } from "@/lib/s3";
 import { resolveLocalSupportTicket, saveLocalSupportTicket } from "@/lib/support-ticket-storage";
 import { advisorRegistrationSchema } from "@/lib/advisor-validation";
+import {
+  buildSaleOperationCode,
+  getSaleBusinessLinePrefix,
+} from "@/lib/sale-business-lines";
+import { buildSaleReceiptEmailHtml } from "@/lib/sale-receipt-email";
+import {
+  type SaleSupportKey,
+  validateSaleItems,
+  validateSaleSupportPayload,
+} from "@/lib/sale-radication";
 
 type AdvisorPersonalDocumentKey = "ASESOR_CEDULA" | "ASESOR_HOJA_VIDA";
 
@@ -184,11 +201,20 @@ async function getRequestIpAddress() {
   return realIp?.trim() || "IP no disponible";
 }
 
+function getMailingServiceConfig() {
+  return {
+    apiKey: process.env.RESEND_API_KEY?.trim() || "",
+    from: process.env.RESEND_FROM_EMAIL?.trim() || "",
+  };
+}
+
 async function sendEmailViaResend(input: { to: string; subject: string; html: string }) {
-  const apiKey = process.env.RESEND_API_KEY?.trim();
-  const from = process.env.RESEND_FROM_EMAIL?.trim();
+  const { apiKey, from } = getMailingServiceConfig();
   if (!apiKey || !from) {
-    return { ok: false as const, error: "Servicio de correo no configurado" };
+    return {
+      ok: false as const,
+      error: "Servicio de correo no configurado: faltan RESEND_API_KEY o RESEND_FROM_EMAIL",
+    };
   }
 
   try {
@@ -204,6 +230,7 @@ async function sendEmailViaResend(input: { to: string; subject: string; html: st
         subject: input.subject,
         html: input.html,
       }),
+      signal: AbortSignal.timeout(10000),
     });
 
     if (!response.ok) {
@@ -216,6 +243,168 @@ async function sendEmailViaResend(input: { to: string; subject: string; html: st
   } catch (error) {
     console.error("Error enviando correo (Resend)", error);
     return { ok: false as const, error: "No se pudo enviar el correo" };
+  }
+}
+
+function getAppBaseUrl() {
+  const explicitBaseUrl =
+    process.env.APP_BASE_URL?.trim() ||
+    process.env.NEXT_PUBLIC_APP_BASE_URL?.trim() ||
+    process.env.NEXT_PUBLIC_SITE_URL?.trim();
+
+  if (explicitBaseUrl) {
+    return explicitBaseUrl.replace(/\/+$/, "");
+  }
+
+  if (process.env.VERCEL_URL?.trim()) {
+    return `https://${process.env.VERCEL_URL.trim()}`;
+  }
+
+  return "http://localhost:3000";
+}
+
+function getEmailLogoUrl() {
+  const explicitLogoUrl = process.env.EMAIL_LOGO_URL?.trim();
+  if (explicitLogoUrl) {
+    return explicitLogoUrl;
+  }
+
+  return new URL("/Logo_Real.png", getAppBaseUrl()).toString();
+}
+
+function isPrismaUniqueConstraintError(error: unknown) {
+  return (
+    typeof error === "object" &&
+    error !== null &&
+    "code" in error &&
+    (error as { code?: string }).code === "P2002"
+  );
+}
+
+async function buildNextSaleOperationCode(
+  tx: Prisma.TransactionClient,
+  businessLine: string,
+) {
+  const prefix = getSaleBusinessLinePrefix(businessLine);
+  if (!prefix) {
+    throw new Error("La línea de negocio no es válida para generar el ID de la operación");
+  }
+
+  const codePrefix = `${prefix}-`;
+  const lastSale = await tx.sale.findFirst({
+    where: {
+      operationCode: {
+        startsWith: codePrefix,
+      },
+    },
+    orderBy: {
+      operationCode: "desc",
+    },
+    select: {
+      operationCode: true,
+    },
+  });
+
+  const lastSequence = lastSale?.operationCode
+    ? Number(lastSale.operationCode.split("-")[1] ?? "0")
+    : 0;
+
+  return buildSaleOperationCode(prefix, lastSequence + 1);
+}
+
+async function sendSaleReceiptEmail(input: {
+  to: string;
+  operationCode: string;
+  operationDate: string;
+  saleTotal: number;
+  installments: number;
+  serial: string | null;
+  commerce: {
+    businessName: string;
+    nit: string;
+    city: string | null;
+    department: string | null;
+  };
+  client: {
+    fullName: string;
+    cc: string;
+    phone: string | null;
+    email: string;
+    address: string | null;
+    city: string | null;
+    department: string | null;
+  };
+  items: Array<{
+    businessLine: string;
+    description: string;
+    reference: string | null;
+    itemIdentifier: string | null;
+    itemIdentifierLabel: string | null;
+    quantity: number;
+    unitValue: number;
+    totalValue: number;
+  }>;
+}) {
+  const logoUrl = getEmailLogoUrl();
+  const html = buildSaleReceiptEmailHtml({
+    operationDate: input.operationDate,
+    operationCode: input.operationCode,
+    logoUrl,
+    commerce: input.commerce,
+    client: {
+      fullName: input.client.fullName,
+      documentNumber: input.client.cc,
+      phone: input.client.phone,
+      email: input.client.email,
+      address: input.client.address,
+      city: input.client.city,
+      department: input.client.department,
+    },
+    sale: {
+      installments: input.installments,
+      totalValue: input.saleTotal,
+    },
+    items: input.items.map((item, index) => ({
+      itemNumber: index + 1,
+      description: item.description,
+      reference: item.reference || "No aplica",
+      identifier: item.itemIdentifier || "No aplica",
+      identifierLabel: item.itemIdentifierLabel || "Serial",
+      quantity: item.quantity,
+      unitValue: item.unitValue,
+      totalValue: item.totalValue,
+    })),
+  });
+
+  const result = await sendEmailViaResend({
+    to: input.to,
+    subject: `Mototool | Constancia electrónica ${input.operationCode}`,
+    html,
+  });
+
+  if (!result.ok) {
+    console.error("No se pudo enviar la constancia electrónica de la venta", {
+      operationCode: input.operationCode,
+      to: input.to,
+      error: result.error,
+    });
+  }
+}
+
+function triggerSaleReceiptEmail(input: Parameters<typeof sendSaleReceiptEmail>[0]) {
+  const runSend = async () => {
+    await sendSaleReceiptEmail(input);
+  };
+
+  try {
+    after(runSend);
+  } catch (error) {
+    console.error("No se pudo programar el envío asíncrono de la constancia electrónica", {
+      operationCode: input.operationCode,
+      to: input.to,
+      error,
+    });
+    void runSend();
   }
 }
 
@@ -324,6 +513,7 @@ const COMPLIANCE_REJECTION_ATTACHMENT_TYPE = "COMPLIANCE_REJECTION_COMMUNICADO";
 const COMMERCE_ATTACHMENT_LABELS = new Map<string, string>([
   ...ADVISOR_RADICATION_DOCUMENTS.map((document) => [document.key, document.label] as const),
   ...ADVISOR_OPTIONAL_RADICATION_DOCUMENTS.map((document) => [document.key, document.label] as const),
+  [BANK_CERTIFICATION_ATTACHMENT_TYPE, "Certificacion bancaria"],
 ]);
 
 function buildComplianceAttachmentUrl(url: string, label: string) {
@@ -346,13 +536,26 @@ function buildCommerceAttachments(formData: FormData) {
   const hasAdvisorRadicationPayload = advisorRadicationAttachments.some((attachment) => attachment.url);
 
   if (advisorRadicationAttachments.every((attachment) => attachment.url)) {
+    const bankCertificationUrl =
+      (formData.get(`${BANK_CERTIFICATION_ATTACHMENT_TYPE}_URL`) as string | null)?.trim() ?? "";
+    if (!bankCertificationUrl) {
+      return {
+        success: false as const,
+        error: "Debe cargar la certificacion bancaria en formato PDF",
+      };
+    }
+
     const optionalAdvisorAttachments = ADVISOR_OPTIONAL_RADICATION_DOCUMENTS.map((document) => ({
       type: document.key,
       url: (formData.get(`${document.key}_URL`) as string | null)?.trim() ?? "",
     })).filter((attachment) => attachment.url);
 
     const validatedAttachments: CommerceAttachmentInput[] = [];
-    for (const attachment of [...advisorRadicationAttachments, ...optionalAdvisorAttachments]) {
+    for (const attachment of [
+      ...advisorRadicationAttachments,
+      ...optionalAdvisorAttachments,
+      { type: BANK_CERTIFICATION_ATTACHMENT_TYPE, url: bankCertificationUrl },
+    ]) {
       const validation = validateCommerceStorageUrl(
         attachment.url,
         COMMERCE_ATTACHMENT_LABELS.get(attachment.type)?.toLowerCase() || "el documento del comercio",
@@ -419,6 +622,8 @@ export async function createCommerce(formData: FormData) {
 
   const nit = (formData.get("nit") as string | null)?.trim();
   const businessName = (formData.get("businessName") as string | null)?.trim();
+  const city = (formData.get("city") as string | null)?.trim();
+  const department = (formData.get("department") as string | null)?.trim();
   const legalRep =
     (formData.get("legalRepresentative") as string | null)?.trim() ||
     (formData.get("legalRep") as string | null)?.trim();
@@ -427,14 +632,41 @@ export async function createCommerce(formData: FormData) {
   const productToSell = (formData.get("productToSell") as string | null)?.trim();
   const redescuentoPctRaw = (formData.get("redescuentoPct") as string | null)?.trim() || DEFAULT_COMMERCE_REDESCUENTO;
   const advisorCode = (formData.get("advisorCode") as string | null)?.trim();
+  const bankName = (formData.get("bankName") as string | null)?.trim();
+  const bankAccountNumber = (formData.get("bankAccountNumber") as string | null)?.trim();
+  const bankAccountType = (formData.get("bankAccountType") as string | null)?.trim().toUpperCase();
   const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+  const numericBankAccountPattern = /^\d+$/;
 
-  if (!nit || !businessName || !businessLine || !redescuentoPctRaw || !legalRepEmail) {
+  if (
+    !nit ||
+    !businessName ||
+    !city ||
+    !department ||
+    !businessLine ||
+    !redescuentoPctRaw ||
+    !legalRepEmail ||
+    !bankName ||
+    !bankAccountNumber ||
+    !bankAccountType
+  ) {
     return { success: false, error: "Todos los campos son requeridos" };
   }
 
   if (!emailPattern.test(legalRepEmail)) {
     return { success: false, error: "Debe registrar un correo electrónico válido para el representante legal" };
+  }
+
+  if (!COMMERCE_BANK_OPTIONS.includes(bankName as (typeof COMMERCE_BANK_OPTIONS)[number])) {
+    return { success: false, error: "Debe seleccionar una entidad bancaria válida" };
+  }
+
+  if (!numericBankAccountPattern.test(bankAccountNumber)) {
+    return { success: false, error: "El numero de cuenta solo puede contener digitos" };
+  }
+
+  if (!COMMERCE_ACCOUNT_TYPE_OPTIONS.some((option) => option.value === bankAccountType)) {
+    return { success: false, error: "Debe seleccionar un tipo de cuenta válido" };
   }
 
   if (isAdvisorRole(auth.user.role) && !advisorCode) {
@@ -489,10 +721,15 @@ export async function createCommerce(formData: FormData) {
         advisorOwnerId: isAdvisorRole(auth.user.role) ? auth.user.id : null,
         nit,
         businessName,
+        city,
+        department,
         legalRep: legalRep || "Pendiente por validar",
         legalRepresentative: legalRep || null,
         legalRepEmail,
         businessLine: productToSell ? `${businessLine} | Producto: ${productToSell}` : businessLine,
+        bankName,
+        bankAccountNumber,
+        bankAccountType,
         redescuentoPct,
         status: COMMERCE_INITIAL_STATUS,
         onboardingStep: COMMERCE_STAGE_LEGAL_VALIDATION,
@@ -535,6 +772,7 @@ export async function uploadCommerceDocs(commerceId: string, formData: FormData)
   const auth = await requireUser(["ADMIN", "OPERADOR", ...ADVISOR_COMPATIBLE_ROLES]);
   if (!auth.ok) return { success: false, error: auth.error };
   const attachmentsResult = buildCommerceAttachments(formData);
+  const advisorCorrectionNote = (formData.get("advisorCorrectionNote") as string | null)?.trim() ?? "";
   if (!attachmentsResult.success) {
     return { success: false, error: attachmentsResult.error };
   }
@@ -576,6 +814,13 @@ export async function uploadCommerceDocs(commerceId: string, formData: FormData)
       commerce.status === COMMERCE_STATUS_CHANGES_REQUIRED &&
       commerce.onboardingStep === COMMERCE_STAGE_LEGAL_CORRECTION_REQUIRED;
 
+    if (isCorrectionResubmission && advisorCorrectionNote.length < 10) {
+      return {
+        success: false,
+        error: "Debe registrar una observación clara de la corrección antes de reenviar el expediente",
+      };
+    }
+
     await prisma.$transaction([
       prisma.commerceAttachment.deleteMany({
         where: {
@@ -613,6 +858,7 @@ export async function uploadCommerceDocs(commerceId: string, formData: FormData)
           avantiVerifiedRep: false,
           avantiVerifiedExperience: false,
           avantiNotes: null,
+          advisorCorrectionNote: isCorrectionResubmission ? advisorCorrectionNote : null,
           avantiStatus: AVANTI_STATUS_PENDING,
         },
       }),
@@ -856,7 +1102,7 @@ export async function submitAvantiVisit(input: {
   ) {
     return {
       success: false,
-      error: "Para aprobar debe validar local, representante legal y actividad autorizada para financiar por Alcanos",
+      error: "Para aprobar debe validar local, capacidad operativa adecuada y actividad autorizada para financiar por el canon",
     };
   }
 
@@ -926,10 +1172,13 @@ export async function createSale(formData: FormData) {
   const clientCc = (formData.get("clientCc") as string | null)?.trim();
   const clientName = (formData.get("clientName") as string | null)?.trim();
   const clientAddress = (formData.get("clientAddress") as string | null)?.trim();
+  const clientCity = (formData.get("clientCity") as string | null)?.trim();
+  const clientDepartment = (formData.get("clientDepartment") as string | null)?.trim();
   const clientPhone = (formData.get("clientPhone") as string | null)?.trim();
   const clientEmail = (formData.get("clientEmail") as string | null)?.trim().toLowerCase();
   const contractAccount = (formData.get("contractAccount") as string | null)?.trim();
   const itemsRaw = (formData.get("itemsJson") as string | null)?.trim();
+  const supportDocumentsRaw = (formData.get("supportDocumentsJson") as string | null)?.trim();
   const productId = (formData.get("productId") as string | null)?.trim() || null;
   const saleValueRaw = (formData.get("saleValue") as string | null)?.trim();
   const installmentsRaw = (formData.get("installments") as string | null)?.trim();
@@ -943,7 +1192,17 @@ export async function createSale(formData: FormData) {
   const gpsLongRaw = (formData.get("gpsLong") as string | null)?.trim();
   const gpsAccuracyRaw = (formData.get("gpsAccuracy") as string | null)?.trim();
 
-  if (!clientCc || !clientName || !clientAddress || !clientPhone || !clientEmail || !contractAccount || !installmentsRaw) {
+  if (
+    !clientCc ||
+    !clientName ||
+    !clientAddress ||
+    !clientCity ||
+    !clientDepartment ||
+    !clientPhone ||
+    !clientEmail ||
+    !contractAccount ||
+    !installmentsRaw
+  ) {
     return { success: false, error: "Complete los campos requeridos" };
   }
 
@@ -955,10 +1214,6 @@ export async function createSale(formData: FormData) {
   const clientPhotoFinalUrl = clientPhotoUrl || (clientPhoto?.name ? `/mock-files/${clientPhoto.name}` : "");
   const deliveryPhotoFinalUrl = deliveryPhotoUrl || (deliveryPhoto?.name ? `/mock-files/${deliveryPhoto.name}` : "");
 
-  if (!clientPhotoFinalUrl || !deliveryPhotoFinalUrl) {
-    return { success: false, error: "Debe cargar evidencia del cliente y de entrega" };
-  }
-
   const gpsLatCandidate = gpsLatRaw ? Number(gpsLatRaw) : null;
   const gpsLongCandidate = gpsLongRaw ? Number(gpsLongRaw) : null;
   const gpsAccuracyCandidate = gpsAccuracyRaw ? Number(gpsAccuracyRaw) : null;
@@ -969,16 +1224,13 @@ export async function createSale(formData: FormData) {
 
   const installments = Number(installmentsRaw);
   if (!Number.isInteger(installments) || installments <= 0) return { success: false, error: "Cuotas inválidas" };
-  if (gpsLat == null || gpsLong == null) {
-    return {
-      success: false,
-      error: "Debe capturar la geolocalización de la entrega para registrar la venta",
-    };
-  }
 
   type SaleItemInput = {
     businessLine: string;
     description: string;
+    reference?: string | null;
+    itemIdentifier?: string | null;
+    itemIdentifierLabel?: string | null;
     quantity: number;
     unitValue: number;
   };
@@ -992,10 +1244,22 @@ export async function createSale(formData: FormData) {
           .map((item) => ({
             businessLine: typeof item?.businessLine === "string" ? item.businessLine.trim() : "",
             description: typeof item?.description === "string" ? item.description.trim() : "",
+            reference: typeof item?.reference === "string" ? item.reference.trim() : null,
+            itemIdentifier: typeof item?.itemIdentifier === "string" ? item.itemIdentifier.trim() : null,
+            itemIdentifierLabel:
+              typeof item?.itemIdentifierLabel === "string" ? item.itemIdentifierLabel.trim() : null,
             quantity: Number(item?.quantity),
             unitValue: Number(item?.unitValue),
           }))
-          .filter((item) => item.businessLine || item.description || item.quantity || item.unitValue);
+          .filter(
+            (item) =>
+              item.businessLine ||
+              item.description ||
+              item.reference ||
+              item.itemIdentifier ||
+              item.quantity ||
+              item.unitValue,
+          );
       }
     } catch {
       return { success: false, error: "La estructura de productos de la venta es inválida" };
@@ -1014,39 +1278,60 @@ export async function createSale(formData: FormData) {
       {
         businessLine: "Producto registrado",
         description: serial ? `Producto legacy | Serial: ${serial}` : "Producto legacy",
+        reference: null,
+        itemIdentifier: serial,
+        itemIdentifierLabel: serial ? "Serial" : null,
         quantity: 1,
         unitValue: legacySaleValue,
       },
     ];
   }
 
-  const normalizedItems = parsedItems.map((item) => ({
-    businessLine: item.businessLine,
-    description: item.description,
-    quantity: Math.trunc(item.quantity),
-    unitValue: item.unitValue,
-    totalValue: Math.trunc(item.quantity) * item.unitValue,
-  }));
-
-  const hasInvalidItem = normalizedItems.some(
-    (item) =>
-      !item.businessLine ||
-      !item.description ||
-      !Number.isInteger(item.quantity) ||
-      item.quantity <= 0 ||
-      !Number.isFinite(item.unitValue) ||
-      item.unitValue <= 0 ||
-      !Number.isFinite(item.totalValue) ||
-      item.totalValue <= 0,
+  const validatedItems = validateSaleItems(
+    parsedItems.map((item) => ({
+      businessLine: item.businessLine,
+      description: item.description,
+      reference: item.reference ?? null,
+      itemIdentifier: item.itemIdentifier ?? null,
+      quantity: Math.trunc(item.quantity),
+      unitValue: item.unitValue,
+    })),
   );
-  if (hasInvalidItem) {
-    return { success: false, error: "Cada fila de producto debe tener línea, descripción, cantidad y valor válidos" };
+  if (!validatedItems.success) {
+    return { success: false, error: validatedItems.error };
   }
 
+  const normalizedItems = validatedItems.items;
   const saleValue = normalizedItems.reduce((sum, item) => sum + item.totalValue, 0);
   if (!Number.isFinite(saleValue) || saleValue <= 0) {
     return { success: false, error: "El valor total de la venta es inválido" };
   }
+
+  let parsedSupportUrls: Partial<Record<SaleSupportKey, string | null>> = {};
+  if (supportDocumentsRaw) {
+    try {
+      const candidate = JSON.parse(supportDocumentsRaw);
+      if (candidate && typeof candidate === "object" && !Array.isArray(candidate)) {
+        parsedSupportUrls = candidate as Partial<Record<SaleSupportKey, string | null>>;
+      }
+    } catch {
+      return { success: false, error: "La estructura de soportes de la venta es inválida" };
+    }
+  } else {
+    parsedSupportUrls = {
+      clientDocument: clientPhotoFinalUrl || null,
+      deliveryPhoto: deliveryPhotoFinalUrl || null,
+    };
+  }
+
+  const supportValidation = validateSaleSupportPayload({
+    businessLines: normalizedItems.map((item) => item.businessLine),
+    supportUrls: parsedSupportUrls,
+  });
+  if (!supportValidation.success) {
+    return { success: false, error: supportValidation.error };
+  }
+
 
   try {
     let product = null;
@@ -1056,11 +1341,35 @@ export async function createSale(formData: FormData) {
       if (product.requiresSerial && !serial) return { success: false, error: "El producto requiere serial" };
     }
 
+    const requiresGpsEvidence = supportValidation.evidences.some((evidence) => evidence.requiresGps);
+    if (requiresGpsEvidence && (gpsLat == null || gpsLong == null)) {
+      return {
+        success: false,
+        error: "Debe capturar la geolocalización de la entrega para registrar la venta",
+      };
+    }
+
+    const commerce = await prisma.commerce.findUnique({
+      where: { id: commerceId },
+      select: {
+        businessName: true,
+        nit: true,
+        city: true,
+        department: true,
+      },
+    });
+
+    if (!commerce) {
+      return { success: false, error: "No se encontró el comercio asociado a la venta" };
+    }
+
     const client = await prisma.client.upsert({
       where: { cc: clientCc },
       update: {
         fullName: clientName,
         address: clientAddress,
+        city: clientCity,
+        department: clientDepartment,
         phone: clientPhone,
         email: clientEmail,
         contractAccount,
@@ -1069,52 +1378,110 @@ export async function createSale(formData: FormData) {
         cc: clientCc,
         fullName: clientName,
         address: clientAddress,
+        city: clientCity,
+        department: clientDepartment,
         phone: clientPhone,
         email: clientEmail,
         contractAccount,
       },
     });
 
-    await prisma.sale.create({
-      data: {
-        commerceId,
-        clientId: client.id,
-        productId: product?.id ?? null,
-        saleValue,
-        installments,
-        serial,
-        paymentStatus: "PENDIENTE_RADICACION",
-        lineItems: {
-          create: normalizedItems.map((item) => ({
-            businessLine: item.businessLine,
-            description: item.description,
-            quantity: item.quantity,
-            unitValue: item.unitValue,
-            totalValue: item.totalValue,
-          })),
-        },
-        evidences: {
-          create: [
-            {
-              type: "CLIENT_ID_DOCUMENT",
-              url: clientPhotoFinalUrl,
+    const primaryBusinessLine = normalizedItems[0]?.businessLine ?? "";
+    const resolvedSerial =
+      normalizedItems.length === 1 ? normalizedItems[0]?.itemIdentifier ?? serial ?? null : null;
+    let createdSale:
+      | {
+          id: string;
+          operationCode: string | null;
+          createdAt: Date;
+        }
+      | null = null;
+
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      try {
+        createdSale = await prisma.$transaction(async (tx) => {
+          const operationCode = await buildNextSaleOperationCode(tx, primaryBusinessLine);
+
+          return tx.sale.create({
+            data: {
+              operationCode,
+              commerceId,
+              clientId: client.id,
+              productId: product?.id ?? null,
+              saleValue,
+              installments,
+              serial: resolvedSerial,
+              paymentStatus: "PENDIENTE_RADICACION",
+              lineItems: {
+                create: normalizedItems.map((item) => ({
+                  businessLine: item.businessLine,
+                  description: item.description,
+                  reference: item.reference,
+                  itemIdentifier: item.itemIdentifier,
+                  itemIdentifierLabel: item.itemIdentifierLabel,
+                  quantity: item.quantity,
+                  unitValue: item.unitValue,
+                  totalValue: item.totalValue,
+                })),
+              },
+              evidences: {
+                create: supportValidation.evidences.map((evidence) => ({
+                  type: evidence.evidenceType,
+                  url: evidence.url,
+                  gpsLat: evidence.requiresGps ? gpsLat : null,
+                  gpsLong: evidence.requiresGps ? gpsLong : null,
+                  gpsAccuracy: evidence.requiresGps ? gpsAccuracy : null,
+                })),
+              },
             },
-            {
-              type: "PRODUCT_DELIVERY_EVIDENCE",
-              url: deliveryPhotoFinalUrl,
-              gpsLat,
-              gpsLong,
-              gpsAccuracy,
+            select: {
+              id: true,
+              operationCode: true,
+              createdAt: true,
             },
-          ],
-        },
+          });
+        });
+        break;
+      } catch (error) {
+        if (attempt < 2 && isPrismaUniqueConstraintError(error)) {
+          continue;
+        }
+        throw error;
+      }
+    }
+
+    if (!createdSale?.operationCode) {
+      throw new Error("No se pudo generar el ID inteligente de la operación");
+    }
+    triggerSaleReceiptEmail({
+      to: clientEmail,
+      operationCode: createdSale.operationCode,
+      operationDate: createdSale.createdAt.toISOString(),
+      saleTotal: saleValue,
+      installments,
+      serial: resolvedSerial,
+      commerce: {
+        businessName: commerce.businessName,
+        nit: commerce.nit,
+        city: commerce.city,
+        department: commerce.department,
       },
+      client: {
+        fullName: client.fullName,
+        cc: client.cc,
+        phone: client.phone,
+        email: clientEmail,
+        address: client.address,
+        city: client.city,
+        department: client.department,
+      },
+      items: normalizedItems,
     });
 
     revalidatePath("/sales");
     revalidatePath("/overview");
     revalidatePath("/dashboard");
-    return { success: true };
+    return { success: true, operationCode: createdSale.operationCode };
   } catch {
     return { success: false, error: "Error al registrar venta" };
   }
@@ -1123,41 +1490,50 @@ export async function createSale(formData: FormData) {
 export async function updateSaleOperationalState(input: {
   saleId: string;
   paymentStatus: string;
-  paymentDate: string | null;
+  paymentScheduledDate: string | null;
+  paymentPaidDate: string | null;
 }) {
   const auth = await requireUser(["ADMIN", "OPERADOR", "GESTOR_FINANCIERO"]);
   if (!auth.ok) return { success: false as const, error: auth.error };
 
   const saleId = input.saleId.trim();
   const paymentStatus = input.paymentStatus.trim();
-  const paymentDate = input.paymentDate?.trim() || null;
+  const paymentScheduledDate = input.paymentScheduledDate?.trim() || null;
+  const paymentPaidDate = input.paymentPaidDate?.trim() || null;
 
   if (!saleId || !paymentStatus) {
     return { success: false as const, error: "Debe indicar la venta y el estado operativo" };
   }
 
   const allowedStatuses = [
-    "Pendiente de Radicación",
-    "Liquidación Interna",
-    "Pendiente de Transferencia",
-    "Pagada",
-    "En Mora",
-    "Pendiente de liquidación gasera",
-    "Liquidación interna realizada",
-    "Pago registrado / Conciliado",
+    "Pendiente radicación",
+    "Radicado",
+    "Pendiente liquidación distribuidor",
+    "Pendiente pago distribuidor",
+    "Por pagar a comercio",
+    "Pagado a comercio",
   ];
 
   if (!allowedStatuses.includes(paymentStatus)) {
     return { success: false as const, error: "El estado operativo no es válido" };
   }
 
-  let parsedPaymentDate: Date | null = null;
-  if (paymentDate) {
-    const candidate = new Date(`${paymentDate}T00:00:00`);
+  let parsedScheduledDate: Date | null = null;
+  if (paymentScheduledDate) {
+    const candidate = new Date(`${paymentScheduledDate}T00:00:00`);
+    if (Number.isNaN(candidate.getTime())) {
+      return { success: false as const, error: "La fecha programada no es válida" };
+    }
+    parsedScheduledDate = candidate;
+  }
+
+  let parsedPaidDate: Date | null = null;
+  if (paymentPaidDate) {
+    const candidate = new Date(`${paymentPaidDate}T00:00:00`);
     if (Number.isNaN(candidate.getTime())) {
       return { success: false as const, error: "La fecha de pago no es válida" };
     }
-    parsedPaymentDate = candidate;
+    parsedPaidDate = candidate;
   }
 
   try {
@@ -1165,11 +1541,8 @@ export async function updateSaleOperationalState(input: {
       where: { id: saleId },
       data: {
         paymentStatus,
-        paymentScheduledAt: parsedPaymentDate,
-        paymentPaidAt:
-          paymentStatus === "Pagada" || paymentStatus === "Pago registrado / Conciliado"
-            ? parsedPaymentDate
-            : null,
+        paymentScheduledAt: parsedScheduledDate,
+        paymentPaidAt: parsedPaidDate,
       },
     });
 

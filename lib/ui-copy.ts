@@ -6,6 +6,7 @@ export const PAGE_TITLES: Record<string, string> = {
   "/tracking": "Seguimiento",
   "/approvals": "Aprobaciones",
   "/sales": "Comercio Aliado",
+  "/my-sales": "Mis ventas",
   "/b2b": "Originación",
   "/b2c": "Portal Cliente",
   "/risk": "Riesgo",

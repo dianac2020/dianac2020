@@ -6,21 +6,84 @@ export type SaleEvidenceSummary = {
   gpsLong?: string | number | null;
 };
 
+export type SaleSupportLink = {
+  key: string;
+  label: string;
+  evidence: SaleEvidenceSummary;
+};
+
 export type SaleTraceStep = {
   label: string;
   done: boolean;
 };
 
+const SALE_SUPPORT_TYPE_CONFIG = [
+  {
+    key: "clientDocument",
+    label: "Documento de identidad del cliente",
+    types: ["CLIENT_ID_DOCUMENT", "CLIENT_PHOTO"],
+  },
+  {
+    key: "productPhoto",
+    label: "Foto del producto",
+    types: ["PRODUCT_PHOTO"],
+  },
+  {
+    key: "serialPhoto",
+    label: "Foto del serial",
+    types: ["PRODUCT_SERIAL_PHOTO"],
+  },
+  {
+    key: "plateOrSerialPhoto",
+    label: "Foto de la placa o serial",
+    types: ["PRODUCT_PLATE_OR_SERIAL_PHOTO"],
+  },
+  {
+    key: "deliveryPhoto",
+    label: "Foto de la entrega del producto en el lugar",
+    types: ["PRODUCT_DELIVERY_EVIDENCE", "PRODUCT_DELIVERY_PHOTO"],
+  },
+  {
+    key: "financingApproval",
+    label: "Soporte de aprobación de financiación",
+    types: ["FINANCING_APPROVAL_SUPPORT"],
+  },
+] as const;
+
+function findEvidenceByTypes(evidences: SaleEvidenceSummary[], types: readonly string[]) {
+  return evidences.find((evidence) => types.includes(evidence.type)) ?? null;
+}
+
+export function getSaleSupportLinks(evidences: SaleEvidenceSummary[]): SaleSupportLink[] {
+  return SALE_SUPPORT_TYPE_CONFIG.flatMap((config) => {
+    const evidence = findEvidenceByTypes(evidences, config.types);
+    if (!evidence) {
+      return [];
+    }
+
+    return [
+      {
+        key: config.key,
+        label: config.label,
+        evidence,
+      },
+    ];
+  });
+}
+
 export function getSaleSupportSummary(evidences: SaleEvidenceSummary[]) {
-  const clientIdPhoto =
-    evidences.find((e) => e.type === "CLIENT_ID_DOCUMENT" || e.type === "CLIENT_PHOTO") ?? null;
-  const productPhoto =
-    evidences.find((e) => e.type === "PRODUCT_DELIVERY_EVIDENCE" || e.type === "PRODUCT_DELIVERY_PHOTO") ?? null;
+  const supportLinks = getSaleSupportLinks(evidences);
+  const clientIdPhoto = supportLinks.find((support) => support.key === "clientDocument")?.evidence ?? null;
+  const productPhoto = supportLinks.find((support) => support.key === "deliveryPhoto")?.evidence ?? null;
+  const financingApproval =
+    supportLinks.find((support) => support.key === "financingApproval")?.evidence ?? null;
   const hasGps = productPhoto?.gpsLat != null && productPhoto?.gpsLong != null;
 
   return {
     clientIdPhoto,
     productPhoto,
+    financingApproval,
+    supportLinks,
     hasGps,
   };
 }
