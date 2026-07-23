@@ -7,7 +7,7 @@
     "build": "prisma generate --schema=prisma/schema.local.prisma && next build",
     "bootstrap-internal-users": "node scripts/bootstrap-internal-users.mjs",
     "prepare-commerce-codes": "node scripts/prepare-commerce-codes.mjs",
-    "vercel-build": "node scripts/prod-db-guard.mjs && npm run prepare-commerce-codes && prisma generate --schema=prisma/schema.prod.prisma && prisma db push --schema=prisma/schema.prod.prisma && npm run bootstrap-internal-users && next build",
+    "vercel-build": "node scripts/prod-db-guard.mjs && npm run prepare-commerce-codes && prisma generate --schema=prisma/schema.prod.prisma && node scripts/safe-prod-db-push.mjs && npm run bootstrap-internal-users && next build",
     "start": "next start",
     "lint": "eslint"
   },
