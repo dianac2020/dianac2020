@@ -48,6 +48,7 @@ export function ApprovalActions({
   redescuentoLabel,
   attachments,
   rejectionReason,
+  advisorCorrectionNote,
   onboardingStep,
   role,
 }: {
@@ -60,6 +61,7 @@ export function ApprovalActions({
   redescuentoLabel: string;
   attachments: Array<{ type: string; accessUrl: string }>;
   rejectionReason?: string | null;
+  advisorCorrectionNote?: string | null;
   onboardingStep: string;
   role: string;
 }) {
@@ -236,6 +238,15 @@ export function ApprovalActions({
             <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Redescuento</p>
             <p className="mt-1 text-sm text-foreground">{redescuentoLabel}</p>
           </div>
+        </div>
+
+        <div className="rounded-xl border border-sky-200 bg-sky-50/70 p-4">
+          <div className="text-xs font-medium uppercase tracking-wide text-sky-800">Anotación del Asesor</div>
+          <p className="mt-2 whitespace-pre-wrap text-sm leading-6 text-sky-950/90">
+            {advisorCorrectionNote?.trim()
+              ? advisorCorrectionNote
+              : "El asesor no registró una anotación adicional para este reenvío."}
+          </p>
         </div>
 
         <div className="rounded-xl border border-border bg-background p-4">

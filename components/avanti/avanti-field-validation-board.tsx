@@ -215,10 +215,11 @@ export function AvantiFieldValidationBoard({
                     />
                     <div>
                       <div className="text-sm font-medium text-foreground">
-                        Representante legal validado en sitio
+                        La capacidad operativa del comercio es adecuada
                       </div>
                       <div className="text-xs text-muted-foreground">
-                        Confirma la identidad y vigencia del representante legal a través de la validación de sus documentos de identidad.
+                        El comercio cuenta con las condiciones operativas para atender clientes financiados
+                        (infraestructura, inventario, personal o capacidad de prestación del servicio).
                       </div>
                     </div>
                   </label>
@@ -232,7 +233,7 @@ export function AvantiFieldValidationBoard({
                     />
                     <div>
                       <div className="text-sm font-medium text-foreground">
-                        La actividad se relaciona con las autorizadas para financiar por Alcanos
+                        La actividad se relaciona con la autorizada para financiar por el canon
                       </div>
                       <div className="text-xs text-muted-foreground">
                         Confirma que la actividad del comercio aplica dentro de las líneas autorizadas para financiación.
@@ -277,7 +278,7 @@ export function AvantiFieldValidationBoard({
                   }
                 >
                   <CheckCircle2 className="h-4 w-4" />
-                  {loadingAction === "approve" ? "Aprobando..." : "Aprobar"}
+                  {loadingAction === "approve" ? "Aprobando expediente..." : "Aprobar Expediente"}
                 </Button>
               </div>
             </div>

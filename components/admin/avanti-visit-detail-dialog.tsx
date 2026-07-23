@@ -92,13 +92,13 @@ export function AvantiVisitDetailDialog({
             </div>
             <div className="rounded-lg border border-border bg-muted/20 p-3">
               <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
-                Representante validado
+                Capacidad operativa adecuada
               </p>
               <p className="mt-2 text-sm font-medium text-foreground">{getBooleanLabel(verifiedRep)}</p>
             </div>
             <div className="rounded-lg border border-border bg-muted/20 p-3">
               <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
-                Actividad autorizada
+                Actividad autorizada por el canon
               </p>
               <p className="mt-2 text-sm font-medium text-foreground">{getBooleanLabel(verifiedExperience)}</p>
             </div>
@@ -117,4 +117,3 @@ export function AvantiVisitDetailDialog({
     </Dialog>
   );
 }
-

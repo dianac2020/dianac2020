@@ -3,6 +3,10 @@ import { getCurrentUser } from "@/app/auth-actions";
 import { TrackingAuditTable } from "@/app/(dashboard)/tracking/tracking-audit-table";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import {
+  AVANTI_STATUS_REJECTED,
+  COMMERCE_STAGE_FIELD_VALIDATION,
+  COMMERCE_STAGE_MANAGER_APPROVED,
+  COMMERCE_STATUS_REJECTED,
   getCommerceStageBadgeClassName,
   getCommerceStageLabel,
   getCommerceStatusLabel,
@@ -10,6 +14,34 @@ import {
 } from "@/lib/commerce-flow";
 import { isAdvisorRole } from "@/lib/role-access";
 import { redirect } from "next/navigation";
+
+function resolveTrackingObservation(input: {
+  status: string;
+  onboardingStep: string;
+  avantiStatus: string;
+  avantiNotes: string | null;
+  rejectionReason: string | null;
+}) {
+  const supervisorObservation = input.avantiNotes?.trim();
+  const complianceObservation = input.rejectionReason?.trim();
+  const wasRejectedBySupervisor =
+    input.status === COMMERCE_STATUS_REJECTED &&
+    input.avantiStatus === AVANTI_STATUS_REJECTED &&
+    (
+      input.onboardingStep === COMMERCE_STAGE_FIELD_VALIDATION ||
+      input.onboardingStep === COMMERCE_STAGE_MANAGER_APPROVED
+    );
+
+  if (wasRejectedBySupervisor) {
+    return supervisorObservation || "Rechazado por el supervisor. Sin observaciones adicionales.";
+  }
+
+  if (complianceObservation) {
+    return complianceObservation;
+  }
+
+  return getCommerceTrackingObservation(input.status, input.onboardingStep);
+}
 
 export default async function TrackingPage() {
   const user = await getCurrentUser();
@@ -39,6 +71,9 @@ export default async function TrackingPage() {
       businessName: true,
       status: true,
       onboardingStep: true,
+      rejectionReason: true,
+      avantiNotes: true,
+      avantiStatus: true,
     },
     orderBy: {
       createdAt: "desc",
@@ -53,7 +88,13 @@ export default async function TrackingPage() {
     statusLabel: getCommerceStatusLabel(commerce.status),
     stageLabel: getCommerceStageLabel(commerce.onboardingStep, commerce.status),
     stageBadgeClassName: getCommerceStageBadgeClassName(commerce.onboardingStep, commerce.status),
-    observation: getCommerceTrackingObservation(commerce.status, commerce.onboardingStep),
+    observation: resolveTrackingObservation({
+      status: commerce.status,
+      onboardingStep: commerce.onboardingStep,
+      avantiStatus: commerce.avantiStatus,
+      avantiNotes: commerce.avantiNotes,
+      rejectionReason: commerce.rejectionReason,
+    }),
   }));
 
   return (

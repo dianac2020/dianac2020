@@ -138,6 +138,7 @@ export default async function ApprovalsPage() {
                       accessUrl: attachment.url,
                     }))}
                     rejectionReason={c.rejectionReason}
+                    advisorCorrectionNote={c.advisorCorrectionNote}
                     onboardingStep={c.onboardingStep}
                     role={user.role}
                   />
@@ -189,6 +190,7 @@ export default async function ApprovalsPage() {
                           accessUrl: attachment.url,
                         }))}
                         rejectionReason={c.rejectionReason}
+                        advisorCorrectionNote={c.advisorCorrectionNote}
                         onboardingStep={c.onboardingStep}
                         role={user.role}
                       />
