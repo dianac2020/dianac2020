@@ -1,15 +1,51 @@
 import prisma from "@/lib/prisma";
 import { getCurrentUser } from "@/app/auth-actions";
 import { redirect } from "next/navigation";
+import { AdminGeneralSalesControl } from "@/components/sales/admin-general-sales-control";
 import { CommerceSalesPanel } from "@/components/sales/commerce-sales-panel";
 import { FinanceSalesOverview } from "@/components/sales/finance-sales-overview";
+import { getAdminGeneralSalesControlData } from "@/lib/admin-general-sales";
 import { getCommerceSalesPortalData } from "@/lib/commerce-sales";
 
-export default async function SalesPage() {
+export default async function SalesPage({
+  searchParams,
+}: {
+  searchParams?:
+    | Promise<{
+        commerceId?: string | string[];
+        businessLine?: string | string[];
+        status?: string | string[];
+        from?: string | string[];
+        to?: string | string[];
+        page?: string | string[];
+      }>
+    | {
+        commerceId?: string | string[];
+        businessLine?: string | string[];
+        status?: string | string[];
+        from?: string | string[];
+        to?: string | string[];
+        page?: string | string[];
+      };
+}) {
   const user = await getCurrentUser();
   if (!user) redirect("/login");
   if (!["ADMIN", "COMERCIO", "OPERADOR", "GESTOR_FINANCIERO"].includes(user.role)) {
     redirect("/overview");
+  }
+
+  const resolvedSearchParams = await searchParams;
+
+  function getSearchParamValue(value: string | string[] | undefined) {
+    return Array.isArray(value) ? value[0] : value;
+  }
+
+  function getPageValue(value: string | string[] | undefined) {
+    const page = Number(getSearchParamValue(value));
+    if (!Number.isFinite(page) || page < 1) {
+      return 1;
+    }
+    return Math.floor(page);
   }
 
   if (user.role === "COMERCIO") {
@@ -30,6 +66,20 @@ export default async function SalesPage() {
         sales={commerceData.sales}
       />
     );
+  }
+
+  if (user.role === "ADMIN") {
+    const adminSalesData = await getAdminGeneralSalesControlData({
+      commerceId: getSearchParamValue(resolvedSearchParams?.commerceId),
+      businessLine: getSearchParamValue(resolvedSearchParams?.businessLine),
+      status: getSearchParamValue(resolvedSearchParams?.status),
+      from: getSearchParamValue(resolvedSearchParams?.from),
+      to: getSearchParamValue(resolvedSearchParams?.to),
+      page: getPageValue(resolvedSearchParams?.page),
+      viewerRole: "ADMIN",
+    });
+
+    return <AdminGeneralSalesControl data={adminSalesData} />;
   }
 
   if (user.role === "GESTOR_FINANCIERO") {

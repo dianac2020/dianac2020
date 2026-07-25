@@ -19,12 +19,16 @@ import { Badge } from "@/components/ui/badge";
 import { Plus, Trash2 } from "lucide-react";
 import { SALE_BUSINESS_LINE_OPTIONS } from "@/lib/sale-business-lines";
 import {
+  buildSaleItemSupportInputName,
   buildSaleSupportInputName,
-  getRequiredSaleSupportDefinitions,
+  getGlobalSaleSupportDefinitions,
+  getItemSpecificSaleSupportDefinitions,
+  getNormalizedSaleBusinessLines,
   getSaleRadicationRule,
   type SaleSupportKey,
   validateSaleItems,
 } from "@/lib/sale-radication";
+
 
 type CommerceOption = {
   id: string;
@@ -78,8 +82,8 @@ export function SaleForm({
       unitValue: string;
     }>
   >([createEmptyItem()]);
-  const [supportFiles, setSupportFiles] = useState<Partial<Record<SaleSupportKey, File | null>>>({});
-  const supportInputRefs = useRef<Partial<Record<SaleSupportKey, HTMLInputElement | null>>>({});
+  const [supportFiles, setSupportFiles] = useState<Record<string, File | null>>({});
+  const supportInputRefs = useRef<Record<string, HTMLInputElement | null>>({});
 
   async function uploadEvidence(file: File, folder: string) {
     return uploadFileToS3(file, folder);
@@ -104,19 +108,49 @@ export function SaleForm({
     [items],
   );
 
-  const selectedBusinessLines = useMemo(
-    () => items.map((item) => item.businessLine).filter((value) => value.trim().length > 0),
+  const activeBusinessLines = useMemo(
+    () => getNormalizedSaleBusinessLines(items.map((item) => item.businessLine)),
     [items],
   );
 
-  const requiredSupportDefinitions = useMemo(
-    () => getRequiredSaleSupportDefinitions(selectedBusinessLines),
-    [selectedBusinessLines],
+  const globalSupportDefinitions = useMemo(
+    () => getGlobalSaleSupportDefinitions(activeBusinessLines),
+    [activeBusinessLines],
   );
 
-  const requiredSupportKeys = useMemo(
-    () => requiredSupportDefinitions.map((definition) => definition.key),
-    [requiredSupportDefinitions],
+  const itemSupportGroups = useMemo(
+    () =>
+      computedItems.flatMap((item, index) => {
+        const rule = getSaleRadicationRule(item.businessLine);
+        if (!rule) {
+          return [];
+        }
+
+        const definitions = getItemSpecificSaleSupportDefinitions(rule.businessLine);
+        if (definitions.length === 0) {
+          return [];
+        }
+
+        return [
+          {
+            itemId: item.id,
+            itemIndex: index + 1,
+            businessLine: rule.businessLine,
+            definitions,
+          },
+        ];
+      }),
+    [computedItems],
+  );
+
+  const requiredSupportInputNames = useMemo(
+    () => [
+      ...globalSupportDefinitions.map((definition) => buildSaleSupportInputName(definition.key)),
+      ...itemSupportGroups.flatMap((group) =>
+        group.definitions.map((definition) => buildSaleItemSupportInputName(group.itemId, definition.key)),
+      ),
+    ],
+    [globalSupportDefinitions, itemSupportGroups],
   );
 
   const itemValidation = useMemo(
@@ -139,12 +173,10 @@ export function SaleForm({
     [computedItems],
   );
 
-  const gpsIsRequired = requiredSupportDefinitions.some((definition) => definition.requiresGps);
-  const hasAllRequiredSupports = requiredSupportDefinitions.every((definition) =>
-    Boolean(supportFiles[definition.key]?.name),
-  );
+  const gpsIsRequired = globalSupportDefinitions.some((definition) => definition.requiresGps);
+  const hasAllRequiredSupports = requiredSupportInputNames.every((inputName) => Boolean(supportFiles[inputName]?.name));
   const isSubmitEnabled =
-    requiredSupportDefinitions.length > 0 &&
+    requiredSupportInputNames.length > 0 &&
     hasAllRequiredSupports &&
     itemValidation.success &&
     (!gpsIsRequired || Boolean(gpsLat && gpsLong));
@@ -203,15 +235,15 @@ export function SaleForm({
   useEffect(() => {
     setSupportFiles((current) => {
       const nextEntries = Object.entries(current).filter(([key]) =>
-        requiredSupportKeys.includes(key as SaleSupportKey),
+        requiredSupportInputNames.includes(key),
       );
 
       if (nextEntries.length === Object.keys(current).length) {
         return current;
       }
 
-      for (const key of Object.keys(current) as SaleSupportKey[]) {
-        if (!requiredSupportKeys.includes(key)) {
+      for (const key of Object.keys(current)) {
+        if (!requiredSupportInputNames.includes(key)) {
           const input = supportInputRefs.current[key];
           if (input) {
             input.value = "";
@@ -219,9 +251,9 @@ export function SaleForm({
         }
       }
 
-      return Object.fromEntries(nextEntries) as Partial<Record<SaleSupportKey, File | null>>;
+      return Object.fromEntries(nextEntries) as Record<string, File | null>;
     });
-  }, [requiredSupportKeys]);
+  }, [requiredSupportInputNames]);
 
   function updateItemField(
     itemId: string,
@@ -270,21 +302,38 @@ export function SaleForm({
         return;
       }
 
-      if (requiredSupportDefinitions.length === 0) {
+      if (requiredSupportInputNames.length === 0) {
         setLoading(false);
         toast.error("Seleccione una línea de negocio válida para habilitar los soportes");
         return;
       }
 
-      const supportFilesToUpload = requiredSupportDefinitions.map((definition) => {
-        const file = formData.get(buildSaleSupportInputName(definition.key)) as File | null;
-        return { definition, file };
+      const globalSupportFilesToUpload = globalSupportDefinitions.map((definition) => {
+        const inputName = buildSaleSupportInputName(definition.key);
+        const file = formData.get(inputName) as File | null;
+        return { definition, file, inputName, label: definition.label };
       });
+
+      const itemSupportFilesToUpload = itemSupportGroups.flatMap((group) =>
+        group.definitions.map((definition) => {
+          const inputName = buildSaleItemSupportInputName(group.itemId, definition.key);
+          const file = formData.get(inputName) as File | null;
+          return {
+            definition,
+            file,
+            inputName,
+            itemIndex: group.itemIndex - 1,
+            label: `${definition.label} ${group.itemIndex} (${group.businessLine})`,
+          };
+        }),
+      );
+
+      const supportFilesToUpload = [...globalSupportFilesToUpload, ...itemSupportFilesToUpload];
 
       const missingSupport = supportFilesToUpload.find(({ file }) => !file?.name);
       if (missingSupport) {
         setLoading(false);
-        toast.error(`Debe cargar ${missingSupport.definition.label.toLowerCase()}`);
+        toast.error(`Debe cargar ${missingSupport.label.toLowerCase()}`);
         return;
       }
 
@@ -303,19 +352,44 @@ export function SaleForm({
       }
 
       const uploadedSupports = await Promise.all(
-        supportFilesToUpload.map(async ({ definition, file }) => ({
+        supportFilesToUpload.map(async ({ definition, file, inputName }) => ({
           key: definition.key,
+          inputName,
           upload: await uploadEvidence(file as File, definition.folder),
         })),
       );
 
-      for (const definition of requiredSupportDefinitions) {
-        formData.delete(buildSaleSupportInputName(definition.key));
+      for (const supportFile of supportFilesToUpload) {
+        formData.delete(supportFile.inputName);
+      }
+
+      const globalSupportPayload = Object.fromEntries(
+        uploadedSupports
+          .filter(({ inputName }) => inputName.startsWith("support_") && !inputName.startsWith("support_item_"))
+          .map(({ key, upload }) => [key, upload.url]),
+      );
+
+      const itemSupportPayloadMap = new Map<number, Partial<Record<SaleSupportKey, string>>>();
+      for (const uploadedSupport of uploadedSupports) {
+        const itemSupport = itemSupportFilesToUpload.find((candidate) => candidate.definition.key === uploadedSupport.key && candidate.inputName === uploadedSupport.inputName);
+        if (!itemSupport) {
+          continue;
+        }
+
+        const currentItemSupports = itemSupportPayloadMap.get(itemSupport.itemIndex) ?? {};
+        currentItemSupports[itemSupport.definition.key] = uploadedSupport.upload.url;
+        itemSupportPayloadMap.set(itemSupport.itemIndex, currentItemSupports);
       }
 
       formData.set(
         "supportDocumentsJson",
-        JSON.stringify(Object.fromEntries(uploadedSupports.map(({ key, upload }) => [key, upload.url]))),
+        JSON.stringify({
+          global: globalSupportPayload,
+          items: Array.from(itemSupportPayloadMap.entries()).map(([itemIndex, supportUrls]) => ({
+            itemIndex,
+            supportUrls,
+          })),
+        }),
       );
       formData.set(
         "itemsJson",
@@ -590,9 +664,21 @@ export function SaleForm({
             <div className="mb-4">
               <h3 className="text-base font-semibold text-foreground">Sección C. Soportes Digitales Obligatorios</h3>
               <p className="text-sm text-muted-foreground">
-                Los soportes cambian automáticamente según la línea de negocio seleccionada en la Sección B.
+                Los soportes se acumulan automáticamente con base en todas las líneas de negocio activas en la Sección B.
               </p>
             </div>
+
+            {activeBusinessLines.length > 0 ? (
+              <div className="mb-4 rounded-xl border border-border bg-background p-3">
+                <p className="text-xs font-medium text-foreground">
+                  Líneas detectadas: {activeBusinessLines.join(", ")}
+                </p>
+                <p className="mt-1 text-xs text-muted-foreground">
+                  Se mostrarán {globalSupportDefinitions.length} soportes globales y{" "}
+                  {itemSupportGroups.reduce((sum, group) => sum + group.definitions.length, 0)} soportes por producto activo.
+                </p>
+              </div>
+            ) : null}
 
             {gpsIsRequired ? (
               <div className="mb-4 flex flex-wrap items-center gap-2">
@@ -636,40 +722,86 @@ export function SaleForm({
               </div>
             )}
 
-            {requiredSupportDefinitions.length === 0 ? (
+            {requiredSupportInputNames.length === 0 ? (
               <div className="rounded-xl border border-dashed border-border bg-background p-4 text-sm text-muted-foreground">
                 Seleccione una línea de negocio en la Sección B para habilitar los soportes obligatorios.
               </div>
             ) : (
-              <div className="grid gap-4 md:grid-cols-2">
-                {requiredSupportDefinitions.map((definition) => {
-                  const inputName = buildSaleSupportInputName(definition.key);
+              <div className="space-y-5">
+                {globalSupportDefinitions.length > 0 ? (
+                  <div className="space-y-3">
+                    <p className="text-sm font-medium text-foreground">Soportes globales del cliente y la transacción</p>
+                    <div className="grid gap-4 md:grid-cols-2">
+                      {globalSupportDefinitions.map((definition) => {
+                        const inputName = buildSaleSupportInputName(definition.key);
 
-                  return (
-                    <div key={definition.key} className="grid gap-2">
-                      <Label htmlFor={inputName}>{definition.label}</Label>
-                      <Input
-                        id={inputName}
-                        name={inputName}
-                        type="file"
-                        accept={definition.accept}
-                        required
-                        ref={(element) => {
-                          supportInputRefs.current[definition.key] = element;
-                        }}
-                        onChange={(event) =>
-                          setSupportFiles((current) => ({
-                            ...current,
-                            [definition.key]: event.target.files?.[0] ?? null,
-                          }))
-                        }
-                      />
-                      <p className="text-xs text-muted-foreground">
-                        {supportFiles[definition.key]?.name || "Aún no se ha seleccionado archivo"}
-                      </p>
+                        return (
+                          <div key={definition.key} className="grid gap-2">
+                            <Label htmlFor={inputName}>{definition.label}</Label>
+                            <Input
+                              id={inputName}
+                              name={inputName}
+                              type="file"
+                              accept={definition.accept}
+                              required
+                              ref={(element) => {
+                                supportInputRefs.current[inputName] = element;
+                              }}
+                              onChange={(event) =>
+                                setSupportFiles((current) => ({
+                                  ...current,
+                                  [inputName]: event.target.files?.[0] ?? null,
+                                }))
+                              }
+                            />
+                            <p className="text-xs text-muted-foreground">
+                              {supportFiles[inputName]?.name || "Aún no se ha seleccionado archivo"}
+                            </p>
+                          </div>
+                        );
+                      })}
                     </div>
-                  );
-                })}
+                  </div>
+                ) : null}
+
+                {itemSupportGroups.length > 0 ? (
+                  <div className="space-y-3">
+                    <p className="text-sm font-medium text-foreground">Soportes por producto o mercancía</p>
+                    <div className="grid gap-4 md:grid-cols-2">
+                      {itemSupportGroups.flatMap((group) =>
+                        group.definitions.map((definition) => {
+                          const inputName = buildSaleItemSupportInputName(group.itemId, definition.key);
+                          const label = `${definition.label} ${group.itemIndex} (${group.businessLine})`;
+
+                          return (
+                            <div key={inputName} className="grid gap-2">
+                              <Label htmlFor={inputName}>{label}</Label>
+                              <Input
+                                id={inputName}
+                                name={inputName}
+                                type="file"
+                                accept={definition.accept}
+                                required
+                                ref={(element) => {
+                                  supportInputRefs.current[inputName] = element;
+                                }}
+                                onChange={(event) =>
+                                  setSupportFiles((current) => ({
+                                    ...current,
+                                    [inputName]: event.target.files?.[0] ?? null,
+                                  }))
+                                }
+                              />
+                              <p className="text-xs text-muted-foreground">
+                                {supportFiles[inputName]?.name || "Aún no se ha seleccionado archivo"}
+                              </p>
+                            </div>
+                          );
+                        }),
+                      )}
+                    </div>
+                  </div>
+                ) : null}
               </div>
             )}
           </div>

@@ -53,6 +53,12 @@ export const SALE_SUPPORT_DEFINITIONS = [
 ] as const;
 
 export type SaleSupportKey = (typeof SALE_SUPPORT_DEFINITIONS)[number]["key"];
+export const ITEM_SPECIFIC_SALE_SUPPORT_KEYS = [
+  "productPhoto",
+  "serialPhoto",
+  "plateOrSerialPhoto",
+] as const satisfies readonly SaleSupportKey[];
+export type ItemSpecificSaleSupportKey = (typeof ITEM_SPECIFIC_SALE_SUPPORT_KEYS)[number];
 
 type SaleRadicationRule = {
   businessLine: string;
@@ -130,8 +136,16 @@ export function buildSaleSupportInputName(key: SaleSupportKey) {
   return `support_${key}`;
 }
 
+export function buildSaleItemSupportInputName(itemId: string, key: ItemSpecificSaleSupportKey) {
+  return `support_item_${itemId}_${key}`;
+}
+
 export function getSaleSupportDefinition(key: SaleSupportKey) {
   return SALE_SUPPORT_DEFINITIONS.find((definition) => definition.key === key) ?? null;
+}
+
+export function isItemSpecificSaleSupportKey(key: SaleSupportKey): key is ItemSpecificSaleSupportKey {
+  return ITEM_SPECIFIC_SALE_SUPPORT_KEYS.includes(key as ItemSpecificSaleSupportKey);
 }
 
 export function getSaleRadicationRule(rawBusinessLine: string) {
@@ -143,8 +157,8 @@ export function getSaleRadicationRule(rawBusinessLine: string) {
   return SALE_RADICATION_RULES[resolved.value] ?? null;
 }
 
-export function getRequiredSaleSupportKeys(rawBusinessLines: string[]) {
-  const orderedKeys: SaleSupportKey[] = [];
+export function getNormalizedSaleBusinessLines(rawBusinessLines: string[]) {
+  const normalizedBusinessLines = new Set<string>();
 
   for (const businessLine of rawBusinessLines) {
     const rule = getSaleRadicationRule(businessLine);
@@ -152,20 +166,58 @@ export function getRequiredSaleSupportKeys(rawBusinessLines: string[]) {
       continue;
     }
 
+    normalizedBusinessLines.add(rule.businessLine);
+  }
+
+  return Array.from(normalizedBusinessLines);
+}
+
+export function getRequiredSaleSupportKeys(rawBusinessLines: string[]) {
+  const orderedKeys = new Set<SaleSupportKey>();
+
+  for (const businessLine of getNormalizedSaleBusinessLines(rawBusinessLines)) {
+    const rule = SALE_RADICATION_RULES[businessLine];
+    if (!rule) {
+      continue;
+    }
+
     for (const supportKey of rule.requiredSupports) {
-      if (!orderedKeys.includes(supportKey)) {
-        orderedKeys.push(supportKey);
-      }
+      orderedKeys.add(supportKey);
     }
   }
 
-  return orderedKeys;
+  return Array.from(orderedKeys);
 }
 
 export function getRequiredSaleSupportDefinitions(rawBusinessLines: string[]) {
   return getRequiredSaleSupportKeys(rawBusinessLines)
     .map((key) => getSaleSupportDefinition(key))
     .filter((definition): definition is NonNullable<typeof definition> => Boolean(definition));
+}
+
+export function getGlobalSaleSupportDefinitions(rawBusinessLines: string[]) {
+  return getRequiredSaleSupportDefinitions(rawBusinessLines).filter(
+    (definition) => !isItemSpecificSaleSupportKey(definition.key),
+  );
+}
+
+export function getItemSpecificSaleSupportDefinitions(rawBusinessLine: string) {
+  const rule = getSaleRadicationRule(rawBusinessLine);
+  if (!rule) {
+    return [];
+  }
+
+  return rule.requiredSupports
+    .filter(isItemSpecificSaleSupportKey)
+    .map((key) => getSaleSupportDefinition(key))
+    .filter(
+      (
+        definition,
+      ): definition is Extract<
+        (typeof SALE_SUPPORT_DEFINITIONS)[number],
+        { key: ItemSpecificSaleSupportKey }
+      > => Boolean(definition),
+    );
 }
 
 const saleItemBaseSchema = z.object({
@@ -235,15 +287,56 @@ export function validateSaleItems(items: SaleItemDraftInput[]) {
   };
 }
 
-type SaleSupportPayload = Partial<Record<SaleSupportKey, string | null | undefined>>;
+type FlatSaleSupportPayload = Partial<Record<SaleSupportKey, string | null | undefined>>;
+type NestedSaleSupportPayload = {
+  global?: FlatSaleSupportPayload;
+  items?: Array<{
+    itemIndex: number;
+    supportUrls?: FlatSaleSupportPayload;
+  }>;
+};
+type SaleSupportPayload = FlatSaleSupportPayload | NestedSaleSupportPayload;
+type NormalizedSaleSupportPayload = {
+  global: FlatSaleSupportPayload;
+  items: Array<{
+    itemIndex: number;
+    supportUrls: FlatSaleSupportPayload;
+  }>;
+};
 
 export function validateSaleSupportPayload(input: {
-  businessLines: string[];
+  items: SaleItemNormalized[];
   supportUrls: SaleSupportPayload;
 }) {
-  const requiredDefinitions = getRequiredSaleSupportDefinitions(input.businessLines);
+  const globalDefinitions = getGlobalSaleSupportDefinitions(input.items.map((item) => item.businessLine));
 
-  if (requiredDefinitions.length === 0) {
+  const hasNestedSupportPayload =
+    typeof input.supportUrls === "object" &&
+    input.supportUrls !== null &&
+    ("global" in input.supportUrls || "items" in input.supportUrls);
+  const nestedSupportPayload = hasNestedSupportPayload ? (input.supportUrls as NestedSaleSupportPayload) : null;
+
+  const normalizedSupportPayload: NormalizedSaleSupportPayload =
+    hasNestedSupportPayload
+      ? {
+          global: nestedSupportPayload?.global ?? {},
+          items: Array.isArray(nestedSupportPayload?.items)
+            ? nestedSupportPayload.items.map((entry) => ({
+                itemIndex: entry.itemIndex,
+                supportUrls: entry.supportUrls ?? {},
+              }))
+            : [],
+        }
+      : {
+          global: input.supportUrls as FlatSaleSupportPayload,
+          items: [],
+        };
+
+  const hasItemSpecificSupports = input.items.some(
+    (item) => getItemSpecificSaleSupportDefinitions(item.businessLine).length > 0,
+  );
+
+  if (globalDefinitions.length === 0 && !hasItemSpecificSupports) {
     return {
       success: false as const,
       error: "Debe seleccionar al menos una línea de negocio válida antes de cargar soportes",
@@ -258,8 +351,8 @@ export function validateSaleSupportPayload(input: {
     requiresGps: boolean;
   }> = [];
 
-  for (const definition of requiredDefinitions) {
-    const url = input.supportUrls[definition.key]?.trim();
+  for (const definition of globalDefinitions) {
+    const url = normalizedSupportPayload.global[definition.key]?.trim();
     if (!url) {
       return {
         success: false as const,
@@ -274,6 +367,34 @@ export function validateSaleSupportPayload(input: {
       evidenceType: definition.evidenceType,
       requiresGps: definition.requiresGps,
     });
+  }
+
+  for (const [itemIndex, item] of input.items.entries()) {
+    const itemSpecificDefinitions = getItemSpecificSaleSupportDefinitions(item.businessLine);
+    if (itemSpecificDefinitions.length === 0) {
+      continue;
+    }
+
+    const itemSupportUrls =
+      normalizedSupportPayload.items.find((entry) => entry.itemIndex === itemIndex)?.supportUrls ?? {};
+
+    for (const definition of itemSpecificDefinitions) {
+      const url = itemSupportUrls[definition.key]?.trim();
+      if (!url) {
+        return {
+          success: false as const,
+          error: `Debe cargar ${definition.label.toLowerCase()} del ítem ${itemIndex + 1} (${item.businessLine})`,
+        };
+      }
+
+      evidences.push({
+        key: definition.key,
+        label: `${definition.label} ${itemIndex + 1}`,
+        url,
+        evidenceType: definition.evidenceType,
+        requiresGps: definition.requiresGps,
+      });
+    }
   }
 
   return {

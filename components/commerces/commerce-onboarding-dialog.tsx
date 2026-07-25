@@ -211,7 +211,7 @@ export function CommerceOnboardingDialog() {
       <DialogTrigger asChild>
         <Button>Nuevo Comercio</Button>
       </DialogTrigger>
-      <DialogContent className="sm:max-w-[520px]">
+      <DialogContent className="sm:max-w-[720px]">
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
           <DialogDescription>
@@ -223,61 +223,44 @@ export function CommerceOnboardingDialog() {
 
         {step === 1 ? (
           <form onSubmit={handleCreate}>
-            <div className="grid gap-4 py-4">
-              <div className="grid grid-cols-4 items-center gap-4">
-                <Label htmlFor="nit" className="text-right">
-                  NIT
-                </Label>
-                <Input id="nit" name="nit" className="col-span-3" placeholder="900123456-7" required />
+            <div className="grid gap-5 py-4 md:grid-cols-2">
+              <div className="grid gap-2">
+                <Label htmlFor="nit">NIT</Label>
+                <Input id="nit" name="nit" placeholder="900123456-7" required />
               </div>
-              <div className="grid grid-cols-4 items-center gap-4">
-                <Label htmlFor="businessName" className="text-right">
-                  Nombre
-                </Label>
-                <Input id="businessName" name="businessName" className="col-span-3" required />
+              <div className="grid gap-2">
+                <Label htmlFor="businessName">Nombre</Label>
+                <Input id="businessName" name="businessName" required />
               </div>
-              <div className="grid grid-cols-4 items-center gap-4">
-                <Label htmlFor="city" className="text-right">
-                  Ciudad
-                </Label>
-                <Input id="city" name="city" className="col-span-3" required />
+              <div className="grid gap-2">
+                <Label htmlFor="city">Ciudad</Label>
+                <Input id="city" name="city" required />
               </div>
-              <div className="grid grid-cols-4 items-center gap-4">
-                <Label htmlFor="department" className="text-right">
-                  Departamento
-                </Label>
-                <Input id="department" name="department" className="col-span-3" required />
+              <div className="grid gap-2">
+                <Label htmlFor="department">Departamento</Label>
+                <Input id="department" name="department" required />
               </div>
-              <div className="grid grid-cols-4 items-center gap-4">
-                <Label htmlFor="legalRepresentative" className="text-right">
-                  Nombre del Representante Legal
-                </Label>
-                <Input id="legalRepresentative" name="legalRepresentative" className="col-span-3" required />
+              <div className="grid gap-2 md:col-span-2">
+                <Label htmlFor="legalRepresentative">Nombre del Representante Legal</Label>
+                <Input id="legalRepresentative" name="legalRepresentative" required />
               </div>
-              <div className="grid grid-cols-4 items-center gap-4">
-                <Label htmlFor="legalRepEmail" className="text-right">
-                  Correo Rep. Legal
-                </Label>
+              <div className="grid gap-2 md:col-span-2">
+                <Label htmlFor="legalRepEmail">Correo Rep. Legal</Label>
                 <Input
                   id="legalRepEmail"
                   name="legalRepEmail"
                   type="email"
-                  className="col-span-3"
                   placeholder="usuario@dominio.com"
                   required
                 />
               </div>
-              <div className="grid grid-cols-4 items-center gap-4">
-                <Label htmlFor="businessLine" className="text-right">
-                  Actividad
-                </Label>
-                <Input id="businessLine" name="businessLine" className="col-span-3" required />
+              <div className="grid gap-2 md:col-span-2">
+                <Label htmlFor="businessLine">Actividad</Label>
+                <Input id="businessLine" name="businessLine" required />
               </div>
-              <div className="grid grid-cols-4 items-center gap-4">
-                <Label htmlFor="bankName" className="text-right">
-                  Banco
-                </Label>
-                <div className="col-span-3">
+              <div className="grid gap-2">
+                <Label htmlFor="bankName">Banco</Label>
+                <div>
                   <Select value={bankName} onValueChange={setBankName}>
                     <SelectTrigger id="bankName" className="w-full">
                       <SelectValue placeholder="Seleccione la entidad bancaria" />
@@ -292,24 +275,19 @@ export function CommerceOnboardingDialog() {
                   </Select>
                 </div>
               </div>
-              <div className="grid grid-cols-4 items-center gap-4">
-                <Label htmlFor="bankAccountNumber" className="text-right">
-                  N. Cuenta
-                </Label>
+              <div className="grid gap-2">
+                <Label htmlFor="bankAccountNumber">N. Cuenta</Label>
                 <Input
                   id="bankAccountNumber"
                   name="bankAccountNumber"
                   inputMode="numeric"
                   pattern="[0-9]+"
-                  className="col-span-3"
                   required
                 />
               </div>
-              <div className="grid grid-cols-4 items-center gap-4">
-                <Label htmlFor="bankAccountType" className="text-right">
-                  Tipo cuenta
-                </Label>
-                <div className="col-span-3">
+              <div className="grid gap-2">
+                <Label htmlFor="bankAccountType">Tipo cuenta</Label>
+                <div>
                   <Select value={bankAccountType} onValueChange={setBankAccountType}>
                     <SelectTrigger id="bankAccountType" className="w-full">
                       <SelectValue placeholder="Seleccione el tipo de cuenta" />
@@ -324,11 +302,9 @@ export function CommerceOnboardingDialog() {
                   </Select>
                 </div>
               </div>
-              <div className="grid grid-cols-4 items-center gap-4">
-                <Label htmlFor="redescuentoPct" className="text-right">
-                  Redesc.
-                </Label>
-                <div className="col-span-3">
+              <div className="grid gap-2">
+                <Label htmlFor="redescuentoPct">Redesc.</Label>
+                <div>
                   <Select value={redescuentoPct} onValueChange={setRedescuentoPct}>
                     <SelectTrigger id="redescuentoPct" className="w-full">
                       <SelectValue placeholder="Seleccione el redescuento" />

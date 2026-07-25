@@ -4,7 +4,6 @@ import type { Prisma } from "@prisma/client";
 import prisma from "@/lib/prisma";
 import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
-import { after } from "next/server";
 import { hash } from "bcryptjs";
 import { getCurrentUser } from "@/app/auth-actions";
 import crypto from "node:crypto";
@@ -65,7 +64,7 @@ import { resolveLocalSupportTicket, saveLocalSupportTicket } from "@/lib/support
 import { advisorRegistrationSchema } from "@/lib/advisor-validation";
 import {
   buildSaleOperationCode,
-  getSaleBusinessLinePrefix,
+  getSaleOperationPrefixForBusinessLines,
 } from "@/lib/sale-business-lines";
 import { buildSaleReceiptEmailHtml } from "@/lib/sale-receipt-email";
 import {
@@ -208,8 +207,9 @@ function getMailingServiceConfig() {
   };
 }
 
-async function sendEmailViaResend(input: { to: string; subject: string; html: string }) {
+function validateMailingServiceConfig() {
   const { apiKey, from } = getMailingServiceConfig();
+
   if (!apiKey || !from) {
     return {
       ok: false as const,
@@ -217,33 +217,207 @@ async function sendEmailViaResend(input: { to: string; subject: string; html: st
     };
   }
 
-  try {
-    const response = await fetch("https://api.resend.com/emails", {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${apiKey}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        from,
-        to: input.to,
-        subject: input.subject,
-        html: input.html,
-      }),
-      signal: AbortSignal.timeout(10000),
-    });
+  const normalizedFrom = from.toLowerCase();
+  const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+  if (!emailPattern.test(normalizedFrom)) {
+    return {
+      ok: false as const,
+      error: "Servicio de correo mal configurado: RESEND_FROM_EMAIL no es válido",
+    };
+  }
 
-    if (!response.ok) {
-      const body = await response.text().catch(() => "");
-      console.error("Error enviando correo (Resend)", response.status, body);
+  if (process.env.NODE_ENV === "production" && normalizedFrom.endsWith("@resend.dev")) {
+    return {
+      ok: false as const,
+      error:
+        "Servicio de correo mal configurado: en producción RESEND_FROM_EMAIL no puede usar onboarding@resend.dev",
+    };
+  }
+
+  return {
+    ok: true as const,
+    config: {
+      apiKey,
+      from,
+    },
+  };
+}
+
+function normalizeMailText(value: string | null | undefined, fallback: string) {
+  const normalizedValue = typeof value === "string" ? value.trim() : "";
+  return normalizedValue || fallback;
+}
+
+function normalizeMailNumber(value: number | null | undefined, fallback = 0) {
+  return Number.isFinite(value) ? Number(value) : fallback;
+}
+
+function waitForMailRetry(delayMs: number) {
+  return new Promise((resolve) => setTimeout(resolve, delayMs));
+}
+
+function buildNormalizedSaleReceiptItems(
+  input: Array<{
+    businessLine: string;
+    description: string;
+    reference: string | null;
+    itemIdentifier: string | null;
+    itemIdentifierLabel: string | null;
+    quantity: number;
+    unitValue: number;
+    totalValue: number;
+  }>,
+  fallback: {
+    serial: string | null;
+    saleTotal: number;
+  },
+) {
+  if (input.length === 0) {
+    return [
+      {
+        itemNumber: 1,
+        businessLine: "Venta registrada",
+        description: "Producto registrado",
+        reference: "No aplica",
+        identifier: normalizeMailText(fallback.serial, "No aplica"),
+        identifierLabel: fallback.serial?.trim() ? "Serial" : "Identificador",
+        quantity: 1,
+        unitValue: normalizeMailNumber(fallback.saleTotal),
+        totalValue: normalizeMailNumber(fallback.saleTotal),
+      },
+    ];
+  }
+
+  return input.map((item, index) => {
+    const quantity = Math.max(1, normalizeMailNumber(item.quantity, 1));
+    const unitValue = normalizeMailNumber(item.unitValue);
+    const computedTotalValue = quantity * unitValue;
+    const providedTotalValue = normalizeMailNumber(item.totalValue);
+
+    return {
+      itemNumber: index + 1,
+      description: normalizeMailText(item.description, "Producto sin descripción"),
+      businessLine: normalizeMailText(item.businessLine, "General"),
+      reference: normalizeMailText(item.reference, "No aplica"),
+      identifier: normalizeMailText(item.itemIdentifier, "No aplica"),
+      identifierLabel: normalizeMailText(item.itemIdentifierLabel, "Serial"),
+      quantity,
+      unitValue,
+      totalValue: computedTotalValue > 0 ? computedTotalValue : providedTotalValue,
+    };
+  });
+}
+
+async function sendEmailViaResend(input: { to: string; subject: string; html: string }) {
+  const configValidation = validateMailingServiceConfig();
+  if (!configValidation.ok) {
+    const currentConfig = getMailingServiceConfig();
+    console.error("Configuración inválida del servicio de correo", {
+      to: input.to,
+      error: configValidation.error,
+      hasApiKey: Boolean(currentConfig.apiKey),
+      from: currentConfig.from || null,
+    });
+    return configValidation;
+  }
+
+  const maxAttempts = 3;
+
+  for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+    try {
+      console.info("Enviando constancia electrónica por Resend", {
+        to: input.to,
+        from: configValidation.config.from,
+        subject: input.subject,
+        htmlLength: input.html.length,
+        attempt,
+        maxAttempts,
+      });
+
+      const response = await fetch("https://api.resend.com/emails", {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${configValidation.config.apiKey}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          from: configValidation.config.from,
+          to: input.to,
+          subject: input.subject,
+          html: input.html,
+        }),
+        signal: AbortSignal.timeout(15000),
+      });
+
+      const responseBody = await response.text().catch(() => "");
+
+      if (!response.ok) {
+        const isTestingDomainRestriction =
+          response.status === 403 &&
+          (responseBody.includes("testing emails to your own email address") ||
+            responseBody.includes("verify a domain"));
+        const isRetriableStatus =
+          response.status === 408 || response.status === 409 || response.status === 425 ||
+          response.status === 429 || response.status >= 500;
+
+        console.error("Error enviando correo (Resend)", {
+          to: input.to,
+          from: configValidation.config.from,
+          status: response.status,
+          body: responseBody,
+          isTestingDomainRestriction,
+          attempt,
+          maxAttempts,
+        });
+
+        if (isRetriableStatus && attempt < maxAttempts) {
+          await waitForMailRetry(attempt * 1000);
+          continue;
+        }
+
+        return {
+          ok: false as const,
+          error: isTestingDomainRestriction
+            ? "Resend está en modo de prueba: verifique un dominio propio y configure RESEND_FROM_EMAIL con ese dominio"
+            : "No se pudo enviar el correo",
+        };
+      }
+
+      let resendResponseId: string | null = null;
+      if (responseBody) {
+        try {
+          const parsedBody = JSON.parse(responseBody) as { id?: string };
+          resendResponseId = typeof parsedBody.id === "string" ? parsedBody.id : null;
+        } catch {
+          resendResponseId = null;
+        }
+      }
+
+      console.info("Correo enviado por Resend", {
+        to: input.to,
+        resendId: resendResponseId,
+        attempt,
+      });
+
+      return { ok: true as const };
+    } catch (error) {
+      console.error("Error enviando correo (Resend)", {
+        to: input.to,
+        error,
+        attempt,
+        maxAttempts,
+      });
+
+      if (attempt < maxAttempts) {
+        await waitForMailRetry(attempt * 1000);
+        continue;
+      }
+
       return { ok: false as const, error: "No se pudo enviar el correo" };
     }
-
-    return { ok: true as const };
-  } catch (error) {
-    console.error("Error enviando correo (Resend)", error);
-    return { ok: false as const, error: "No se pudo enviar el correo" };
   }
+
+  return { ok: false as const, error: "No se pudo enviar el correo" };
 }
 
 function getAppBaseUrl() {
@@ -283,9 +457,9 @@ function isPrismaUniqueConstraintError(error: unknown) {
 
 async function buildNextSaleOperationCode(
   tx: Prisma.TransactionClient,
-  businessLine: string,
+  businessLines: string[],
 ) {
-  const prefix = getSaleBusinessLinePrefix(businessLine);
+  const prefix = getSaleOperationPrefixForBusinessLines(businessLines);
   if (!prefix) {
     throw new Error("La línea de negocio no es válida para generar el ID de la operación");
   }
@@ -346,35 +520,55 @@ async function sendSaleReceiptEmail(input: {
   }>;
 }) {
   const logoUrl = getEmailLogoUrl();
-  const html = buildSaleReceiptEmailHtml({
-    operationDate: input.operationDate,
+  const normalizedItems = buildNormalizedSaleReceiptItems(input.items, {
+    serial: input.serial,
+    saleTotal: input.saleTotal,
+  });
+
+  console.info("Preparando constancia electrónica para la venta", {
     operationCode: input.operationCode,
-    logoUrl,
-    commerce: input.commerce,
-    client: {
-      fullName: input.client.fullName,
-      documentNumber: input.client.cc,
-      phone: input.client.phone,
-      email: input.client.email,
-      address: input.client.address,
-      city: input.client.city,
-      department: input.client.department,
-    },
-    sale: {
-      installments: input.installments,
-      totalValue: input.saleTotal,
-    },
-    items: input.items.map((item, index) => ({
-      itemNumber: index + 1,
+    to: input.to,
+    itemCount: normalizedItems.length,
+    items: normalizedItems.map((item) => ({
+      itemNumber: item.itemNumber,
+      businessLine: item.businessLine,
       description: item.description,
-      reference: item.reference || "No aplica",
-      identifier: item.itemIdentifier || "No aplica",
-      identifierLabel: item.itemIdentifierLabel || "Serial",
       quantity: item.quantity,
-      unitValue: item.unitValue,
-      totalValue: item.totalValue,
     })),
   });
+
+  let html: string;
+
+  try {
+    html = buildSaleReceiptEmailHtml({
+      operationDate: input.operationDate,
+      operationCode: input.operationCode,
+      logoUrl,
+      commerce: input.commerce,
+      client: {
+        fullName: input.client.fullName,
+        documentNumber: input.client.cc,
+        phone: input.client.phone,
+        email: input.client.email,
+        address: input.client.address,
+        city: input.client.city,
+        department: input.client.department,
+      },
+      sale: {
+        installments: input.installments,
+        totalValue: input.saleTotal,
+      },
+      items: normalizedItems,
+    });
+  } catch (error) {
+    console.error("No se pudo construir la plantilla HTML de la constancia electrónica", {
+      operationCode: input.operationCode,
+      to: input.to,
+      itemCount: normalizedItems.length,
+      error,
+    });
+    return;
+  }
 
   const result = await sendEmailViaResend({
     to: input.to,
@@ -386,26 +580,14 @@ async function sendSaleReceiptEmail(input: {
     console.error("No se pudo enviar la constancia electrónica de la venta", {
       operationCode: input.operationCode,
       to: input.to,
+      itemCount: normalizedItems.length,
       error: result.error,
     });
   }
 }
 
-function triggerSaleReceiptEmail(input: Parameters<typeof sendSaleReceiptEmail>[0]) {
-  const runSend = async () => {
-    await sendSaleReceiptEmail(input);
-  };
-
-  try {
-    after(runSend);
-  } catch (error) {
-    console.error("No se pudo programar el envío asíncrono de la constancia electrónica", {
-      operationCode: input.operationCode,
-      to: input.to,
-      error,
-    });
-    void runSend();
-  }
+async function triggerSaleReceiptEmail(input: Parameters<typeof sendSaleReceiptEmail>[0]) {
+  await sendSaleReceiptEmail(input);
 }
 
 function canManageAdvisorDirectory(user: { role: string; canCreateAdvisors: boolean }) {
@@ -1307,12 +1489,20 @@ export async function createSale(formData: FormData) {
     return { success: false, error: "El valor total de la venta es inválido" };
   }
 
-  let parsedSupportUrls: Partial<Record<SaleSupportKey, string | null>> = {};
+  let parsedSupportUrls:
+    | Partial<Record<SaleSupportKey, string | null>>
+    | {
+        global?: Partial<Record<SaleSupportKey, string | null>>;
+        items?: Array<{
+          itemIndex: number;
+          supportUrls?: Partial<Record<SaleSupportKey, string | null>>;
+        }>;
+      } = {};
   if (supportDocumentsRaw) {
     try {
       const candidate = JSON.parse(supportDocumentsRaw);
       if (candidate && typeof candidate === "object" && !Array.isArray(candidate)) {
-        parsedSupportUrls = candidate as Partial<Record<SaleSupportKey, string | null>>;
+        parsedSupportUrls = candidate as typeof parsedSupportUrls;
       }
     } catch {
       return { success: false, error: "La estructura de soportes de la venta es inválida" };
@@ -1325,7 +1515,7 @@ export async function createSale(formData: FormData) {
   }
 
   const supportValidation = validateSaleSupportPayload({
-    businessLines: normalizedItems.map((item) => item.businessLine),
+    items: normalizedItems,
     supportUrls: parsedSupportUrls,
   });
   if (!supportValidation.success) {
@@ -1386,7 +1576,6 @@ export async function createSale(formData: FormData) {
       },
     });
 
-    const primaryBusinessLine = normalizedItems[0]?.businessLine ?? "";
     const resolvedSerial =
       normalizedItems.length === 1 ? normalizedItems[0]?.itemIdentifier ?? serial ?? null : null;
     let createdSale:
@@ -1400,7 +1589,10 @@ export async function createSale(formData: FormData) {
     for (let attempt = 0; attempt < 3; attempt += 1) {
       try {
         createdSale = await prisma.$transaction(async (tx) => {
-          const operationCode = await buildNextSaleOperationCode(tx, primaryBusinessLine);
+          const operationCode = await buildNextSaleOperationCode(
+            tx,
+            normalizedItems.map((item) => item.businessLine),
+          );
 
           return tx.sale.create({
             data: {
@@ -1433,6 +1625,16 @@ export async function createSale(formData: FormData) {
                   gpsAccuracy: evidence.requiresGps ? gpsAccuracy : null,
                 })),
               },
+              operationalEvents: {
+                create: {
+                  fromStatus: null,
+                  toStatus: "PENDIENTE_RADICACION",
+                  action: "FILED",
+                  comment: "Venta radicada por el comercio.",
+                  performedByUserId: auth.user.id,
+                  performedByRole: auth.user.role,
+                },
+              },
             },
             select: {
               id: true,
@@ -1453,7 +1655,7 @@ export async function createSale(formData: FormData) {
     if (!createdSale?.operationCode) {
       throw new Error("No se pudo generar el ID inteligente de la operación");
     }
-    triggerSaleReceiptEmail({
+    await triggerSaleReceiptEmail({
       to: clientEmail,
       operationCode: createdSale.operationCode,
       operationDate: createdSale.createdAt.toISOString(),
@@ -1479,6 +1681,7 @@ export async function createSale(formData: FormData) {
     });
 
     revalidatePath("/sales");
+    revalidatePath("/my-sales");
     revalidatePath("/overview");
     revalidatePath("/dashboard");
     return { success: true, operationCode: createdSale.operationCode };
@@ -1492,6 +1695,8 @@ export async function updateSaleOperationalState(input: {
   paymentStatus: string;
   paymentScheduledDate: string | null;
   paymentPaidDate: string | null;
+  comment?: string | null;
+  actionType?: string | null;
 }) {
   const auth = await requireUser(["ADMIN", "OPERADOR", "GESTOR_FINANCIERO"]);
   if (!auth.ok) return { success: false as const, error: auth.error };
@@ -1500,6 +1705,8 @@ export async function updateSaleOperationalState(input: {
   const paymentStatus = input.paymentStatus.trim();
   const paymentScheduledDate = input.paymentScheduledDate?.trim() || null;
   const paymentPaidDate = input.paymentPaidDate?.trim() || null;
+  const comment = input.comment?.trim() || null;
+  const actionType = input.actionType?.trim() || "STATUS_CHANGE";
 
   if (!saleId || !paymentStatus) {
     return { success: false as const, error: "Debe indicar la venta y el estado operativo" };
@@ -1508,14 +1715,28 @@ export async function updateSaleOperationalState(input: {
   const allowedStatuses = [
     "Pendiente radicación",
     "Radicado",
+    "En validación",
+    "Soportes observados",
     "Pendiente liquidación distribuidor",
+    "Pendiente liquidación",
     "Pendiente pago distribuidor",
     "Por pagar a comercio",
     "Pagado a comercio",
+    "Pagado",
+    "Bloqueado",
   ];
 
   if (!allowedStatuses.includes(paymentStatus)) {
     return { success: false as const, error: "El estado operativo no es válido" };
+  }
+
+  const requiresAuditComment = actionType === "FORCE_STATUS_CHANGE" || actionType === "UNLOCK";
+  if (requiresAuditComment && !comment) {
+    return { success: false as const, error: "Debe registrar un comentario de auditoría" };
+  }
+
+  if (requiresAuditComment && auth.user.role !== "ADMIN") {
+    return { success: false as const, error: "Solo el administrador puede ejecutar esta acción" };
   }
 
   let parsedScheduledDate: Date | null = null;
@@ -1537,13 +1758,38 @@ export async function updateSaleOperationalState(input: {
   }
 
   try {
-    await prisma.sale.update({
+    const sale = await prisma.sale.findUnique({
       where: { id: saleId },
-      data: {
-        paymentStatus,
-        paymentScheduledAt: parsedScheduledDate,
-        paymentPaidAt: parsedPaidDate,
+      select: {
+        paymentStatus: true,
       },
+    });
+
+    if (!sale) {
+      return { success: false as const, error: "La venta no existe o no está disponible" };
+    }
+
+    await prisma.$transaction(async (tx) => {
+      await tx.sale.update({
+        where: { id: saleId },
+        data: {
+          paymentStatus,
+          paymentScheduledAt: parsedScheduledDate,
+          paymentPaidAt: parsedPaidDate,
+        },
+      });
+
+      await tx.saleOperationalEvent.create({
+        data: {
+          saleId,
+          fromStatus: sale.paymentStatus,
+          toStatus: paymentStatus,
+          action: actionType,
+          comment,
+          performedByUserId: auth.user.id,
+          performedByRole: auth.user.role,
+        },
+      });
     });
 
     revalidatePath("/sales");

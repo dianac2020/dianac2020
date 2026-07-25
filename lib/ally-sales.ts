@@ -8,6 +8,7 @@ export type SaleEvidenceSummary = {
 
 export type SaleSupportLink = {
   key: string;
+  uniqueKey: string;
   label: string;
   evidence: SaleEvidenceSummary;
 };
@@ -51,23 +52,22 @@ const SALE_SUPPORT_TYPE_CONFIG = [
 ] as const;
 
 function findEvidenceByTypes(evidences: SaleEvidenceSummary[], types: readonly string[]) {
-  return evidences.find((evidence) => types.includes(evidence.type)) ?? null;
+  return evidences.filter((evidence) => types.includes(evidence.type));
 }
 
 export function getSaleSupportLinks(evidences: SaleEvidenceSummary[]): SaleSupportLink[] {
   return SALE_SUPPORT_TYPE_CONFIG.flatMap((config) => {
-    const evidence = findEvidenceByTypes(evidences, config.types);
-    if (!evidence) {
+    const matchingEvidences = findEvidenceByTypes(evidences, config.types);
+    if (matchingEvidences.length === 0) {
       return [];
     }
 
-    return [
-      {
+    return matchingEvidences.map((evidence, index) => ({
+        uniqueKey: `${config.key}-${evidence.id ?? index}`,
         key: config.key,
-        label: config.label,
+        label: matchingEvidences.length > 1 ? `${config.label} ${index + 1}` : config.label,
         evidence,
-      },
-    ];
+      }));
   });
 }
 

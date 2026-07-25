@@ -1,8 +1,7 @@
-"use server";
-
 import prisma from "@/lib/prisma";
 
 const IVA_RATE = 0.19;
+export const COMMERCE_SALES_PAGE_SIZE = 5;
 
 function buildCommerceFinancialBreakdown(saleValue: number, redescuentoPct: number) {
   const automaticDiscountValue = saleValue * redescuentoPct;
@@ -46,6 +45,9 @@ export type CommerceSale = {
     id: string;
     businessLine: string;
     description: string;
+    reference: string | null;
+    itemIdentifier: string | null;
+    itemIdentifierLabel: string | null;
     quantity: number;
     unitValue: number;
     totalValue: number;
@@ -59,13 +61,39 @@ export type CommerceSale = {
   }>;
 };
 
-export async function getCommerceSalesPortalData(commerceId: string) {
+export type CommerceSalesPagination = {
+  page: number;
+  pageSize: number;
+  totalCount: number;
+  totalPages: number;
+  hasPreviousPage: boolean;
+  hasNextPage: boolean;
+};
+
+function normalizePositiveInteger(value: number | undefined, fallback: number) {
+  if (!Number.isFinite(value)) {
+    return fallback;
+  }
+
+  return Math.max(1, Math.floor(value ?? fallback));
+}
+
+export async function getCommerceSalesPortalData(
+  commerceId: string,
+  options?: {
+    page?: number;
+    pageSize?: number;
+  },
+) {
   const trimmedCommerceId = commerceId.trim();
   if (!trimmedCommerceId) {
     return null;
   }
 
-  const [commerce, sales] = await Promise.all([
+  const pageSize = normalizePositiveInteger(options?.pageSize, COMMERCE_SALES_PAGE_SIZE);
+  const requestedPage = normalizePositiveInteger(options?.page, 1);
+
+  const [commerce, totalCount] = await Promise.all([
     prisma.commerce.findUnique({
       where: { id: trimmedCommerceId },
       select: {
@@ -73,52 +101,8 @@ export async function getCommerceSalesPortalData(commerceId: string) {
         businessName: true,
       },
     }),
-    prisma.sale.findMany({
+    prisma.sale.count({
       where: { commerceId: trimmedCommerceId },
-      select: {
-        id: true,
-        operationCode: true,
-        createdAt: true,
-        saleValue: true,
-        installments: true,
-        serial: true,
-        paymentStatus: true,
-        paymentScheduledAt: true,
-        paymentPaidAt: true,
-        commerce: {
-          select: {
-            redescuentoPct: true,
-          },
-        },
-        client: {
-          select: {
-            fullName: true,
-            cc: true,
-            address: true,
-            city: true,
-            department: true,
-            phone: true,
-            email: true,
-            contractAccount: true,
-          },
-        },
-        product: {
-          select: {
-            name: true,
-          },
-        },
-        lineItems: true,
-        evidences: {
-          select: {
-            id: true,
-            type: true,
-            url: true,
-            gpsLat: true,
-            gpsLong: true,
-          },
-        },
-      },
-      orderBy: { createdAt: "desc" },
     }),
   ]);
 
@@ -126,9 +110,83 @@ export async function getCommerceSalesPortalData(commerceId: string) {
     return null;
   }
 
+  const totalPages = Math.max(1, Math.ceil(totalCount / pageSize));
+  const page = Math.min(requestedPage, totalPages);
+  const offset = (page - 1) * pageSize;
+
+  const sales = await prisma.sale.findMany({
+    where: { commerceId: trimmedCommerceId },
+    select: {
+      id: true,
+      operationCode: true,
+      createdAt: true,
+      saleValue: true,
+      installments: true,
+      serial: true,
+      paymentStatus: true,
+      paymentScheduledAt: true,
+      paymentPaidAt: true,
+      commerce: {
+        select: {
+          redescuentoPct: true,
+        },
+      },
+      client: {
+        select: {
+          fullName: true,
+          cc: true,
+          address: true,
+          city: true,
+          department: true,
+          phone: true,
+          email: true,
+          contractAccount: true,
+        },
+      },
+      product: {
+        select: {
+          name: true,
+        },
+      },
+      lineItems: {
+        select: {
+          id: true,
+          businessLine: true,
+          description: true,
+          reference: true,
+          itemIdentifier: true,
+          itemIdentifierLabel: true,
+          quantity: true,
+          unitValue: true,
+          totalValue: true,
+        },
+      },
+      evidences: {
+        select: {
+          id: true,
+          type: true,
+          url: true,
+          gpsLat: true,
+          gpsLong: true,
+        },
+      },
+    },
+    orderBy: { createdAt: "desc" },
+    skip: offset,
+    take: pageSize,
+  });
+
   return {
     commerceId: commerce.id,
     commerceName: commerce.businessName,
+    pagination: {
+      page,
+      pageSize,
+      totalCount,
+      totalPages,
+      hasPreviousPage: page > 1,
+      hasNextPage: page < totalPages,
+    } satisfies CommerceSalesPagination,
     sales: sales.map((sale) => {
       const normalizedSaleValue = Number(sale.saleValue);
       const { automaticDiscountValue, discountVatValue, netReceiveValue } =

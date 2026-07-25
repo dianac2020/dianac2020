@@ -22,6 +22,7 @@ export const SALE_BUSINESS_LINE_OPTIONS = [
 ] as const;
 
 export type SaleBusinessLineValue = (typeof SALE_BUSINESS_LINE_OPTIONS)[number]["value"];
+export const MIXED_SALE_OPERATION_PREFIX = "V";
 
 function normalizeBusinessLineValue(value: string) {
   return value
@@ -41,6 +42,26 @@ export function resolveSaleBusinessLine(rawValue: string) {
 
 export function getSaleBusinessLinePrefix(rawValue: string) {
   return resolveSaleBusinessLine(rawValue)?.prefix ?? null;
+}
+
+export function getSaleOperationPrefixForBusinessLines(rawValues: string[]) {
+  const resolvedPrefixes = Array.from(
+    new Set(
+      rawValues
+        .map((value) => getSaleBusinessLinePrefix(value))
+        .filter((prefix): prefix is NonNullable<ReturnType<typeof getSaleBusinessLinePrefix>> => Boolean(prefix)),
+    ),
+  );
+
+  if (resolvedPrefixes.length === 0) {
+    return null;
+  }
+
+  if (resolvedPrefixes.length === 1) {
+    return resolvedPrefixes[0];
+  }
+
+  return MIXED_SALE_OPERATION_PREFIX;
 }
 
 export function buildSaleOperationCode(prefix: string, sequence: number) {

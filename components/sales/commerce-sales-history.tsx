@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -27,7 +28,7 @@ import {
   getSalePortfolioTrace,
   getSaleSupportLinks,
 } from "@/lib/ally-sales";
-import type { CommerceSale } from "@/lib/commerce-sales";
+import type { CommerceSale, CommerceSalesPagination } from "@/lib/commerce-sales";
 
 function formatCurrency(value: number) {
   return new Intl.NumberFormat("es-CO", {
@@ -43,6 +44,25 @@ function formatDate(value: string) {
     timeStyle: "short",
     timeZone: "America/Bogota",
   }).format(new Date(value));
+}
+
+function formatDateParts(value: string) {
+  const date = new Date(value);
+
+  return {
+    date: new Intl.DateTimeFormat("es-CO", {
+      day: "2-digit",
+      month: "2-digit",
+      year: "numeric",
+      timeZone: "America/Bogota",
+    }).format(date),
+    time: new Intl.DateTimeFormat("es-CO", {
+      hour: "numeric",
+      minute: "2-digit",
+      hour12: true,
+      timeZone: "America/Bogota",
+    }).format(date),
+  };
 }
 
 function getToneClasses(tone: "success" | "warning") {
@@ -74,20 +94,111 @@ function getSaleDisplayCode(sale: CommerceSale) {
   return sale.operationCode?.trim() || "Sin ID";
 }
 
-function buildPurchaseSummary(sale: CommerceSale) {
-  if (sale.lineItems.length > 0) {
-    const lineItemsSummary = sale.lineItems
-      .map((item) => `${item.quantity} x ${item.description}`)
-      .join(" | ");
+function getBusinessLineBadgeLabel(value: string | null | undefined) {
+  const normalizedValue = value?.trim().toLowerCase() || "";
 
-    return sale.serial ? `${lineItemsSummary} | Serial: ${sale.serial}` : lineItemsSummary;
+  if (normalizedValue.includes("tecnolog")) {
+    return "Tecnología";
+  }
+
+  if (normalizedValue.includes("electro")) {
+    return "Electrodomésticos";
+  }
+
+  if (normalizedValue.includes("constru")) {
+    return "Construcción";
+  }
+
+  if (normalizedValue.includes("movil")) {
+    return "Movilidad";
+  }
+
+  return value?.trim() || "General";
+}
+
+function getBusinessLineBadgeClasses(businessLine: string) {
+  const label = getBusinessLineBadgeLabel(businessLine);
+
+  switch (label) {
+    case "Tecnología":
+      return "border-blue-200 bg-blue-50 text-blue-700";
+    case "Electrodomésticos":
+      return "border-emerald-200 bg-emerald-50 text-emerald-700";
+    case "Construcción":
+      return "border-amber-200 bg-amber-50 text-amber-800";
+    case "Movilidad":
+      return "border-violet-200 bg-violet-50 text-violet-700";
+    default:
+      return "border-slate-200 bg-slate-50 text-slate-700";
+  }
+}
+
+function buildPurchaseSummaryItems(sale: CommerceSale) {
+  if (sale.lineItems.length > 0) {
+    return sale.lineItems.map((item) => {
+      const details = [
+        `Cant. ${item.quantity}`,
+        item.reference?.trim() ? `Ref. ${item.reference.trim()}` : null,
+        item.itemIdentifier?.trim()
+          ? `${item.itemIdentifierLabel?.trim() || "Serial"}: ${item.itemIdentifier.trim()}`
+          : null,
+      ].filter(Boolean);
+
+      return {
+        key: item.id,
+        businessLine: getBusinessLineBadgeLabel(item.businessLine),
+        description: item.description.trim() || "Producto sin descripción",
+        details: details.join(" • "),
+      };
+    });
   }
 
   if (sale.product?.name) {
-    return sale.serial ? `${sale.product.name} | Serial: ${sale.serial}` : sale.product.name;
+    return [
+      {
+        key: `${sale.id}-product`,
+        businessLine: "General",
+        description: sale.product.name,
+        details: sale.serial?.trim() ? `Serial: ${sale.serial.trim()}` : "",
+      },
+    ];
   }
 
-  return "Sin detalle registrado";
+  return [
+    {
+      key: `${sale.id}-empty`,
+      businessLine: "General",
+      description: "Sin detalle registrado",
+      details: "",
+    },
+  ];
+}
+
+function renderPurchaseSummary(sale: CommerceSale) {
+  const items = buildPurchaseSummaryItems(sale);
+
+  return (
+    <ul className="flex flex-col gap-2">
+      {items.map((item) => (
+        <li
+          key={item.key}
+          className="w-[280px] max-w-[280px] overflow-hidden rounded-md border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-700"
+        >
+          <div className="flex flex-col gap-1">
+            <Badge variant="outline" className={getBusinessLineBadgeClasses(item.businessLine)}>
+              {item.businessLine}
+            </Badge>
+            <div className="break-words text-sm font-medium leading-5 text-slate-900">
+              {item.description}
+            </div>
+          </div>
+          {item.details ? (
+            <div className="mt-1 break-words text-xs leading-4 text-gray-500">{item.details}</div>
+          ) : null}
+        </li>
+      ))}
+    </ul>
+  );
 }
 
 function getEvidenceHref(evidence: { id?: string } | null) {
@@ -108,11 +219,11 @@ function renderSupportLinks(sale: CommerceSale, emptyClassName = "text-muted-for
 
     return (
       <a
-        key={`${sale.id}-${support.key}`}
+        key={`${sale.id}-${support.uniqueKey}`}
         href={href}
         target="_blank"
         rel="noreferrer"
-        className="font-medium text-primary hover:underline"
+        className="block break-words whitespace-normal text-xs font-medium leading-4 text-primary hover:underline"
       >
         {support.label}
       </a>
@@ -122,10 +233,12 @@ function renderSupportLinks(sale: CommerceSale, emptyClassName = "text-muted-for
 
 export function CommerceSalesHistory({
   sales,
+  pagination,
   title = "Mis ventas",
   description = "Consulte el historial completo de radicaciones y soportes del comercio.",
 }: {
   sales: CommerceSale[];
+  pagination: CommerceSalesPagination;
   title?: string;
   description?: string;
 }) {
@@ -167,7 +280,6 @@ export function CommerceSalesHistory({
                     </div>
 
                     <div className="mt-3 flex flex-wrap gap-2">
-                      <Badge variant="outline">{buildPurchaseSummary(sale)}</Badge>
                       <Badge variant="outline" className={getToneClasses(status.tone)}>
                         {getCommerceProcessLabel(sale.paymentStatus)}
                       </Badge>
@@ -175,6 +287,8 @@ export function CommerceSalesHistory({
                         Cuenta Contrato: {sale.client.contractAccount?.trim() || "No registrada"}
                       </Badge>
                     </div>
+
+                    <div className="mt-4">{renderPurchaseSummary(sale)}</div>
 
                     <div className="mt-4 flex items-center justify-between gap-3 rounded-xl border border-border bg-muted/20 px-3 py-3">
                       <div>
@@ -258,126 +372,182 @@ export function CommerceSalesHistory({
               })}
             </div>
 
-            <div className="hidden overflow-x-auto rounded-xl border border-border sm:block">
-              <Table className="min-w-[2060px]">
-                <TableHeader>
-                  <TableRow>
-                    <TableHead className="sticky left-0 z-20 min-w-[120px] bg-background">ID Venta</TableHead>
-                    <TableHead className="min-w-[150px]">Fecha / Hora</TableHead>
-                    <TableHead className="min-w-[180px]">Cliente</TableHead>
-                    <TableHead className="min-w-[140px]">Cédula</TableHead>
-                    <TableHead className="min-w-[160px]">Cuenta Contrato</TableHead>
-                    <TableHead className="min-w-[280px]">Resumen de Compra</TableHead>
-                    <TableHead className="min-w-[280px]">Soportes</TableHead>
-                    <TableHead className="min-w-[160px]">Valor Total</TableHead>
-                    <TableHead className="min-w-[190px]">Valor de Descuento Automático</TableHead>
-                    <TableHead className="min-w-[170px]">IVA del Descuento</TableHead>
-                    <TableHead className="min-w-[170px]">Valor Neto a Recibir</TableHead>
-                    <TableHead className="min-w-[90px] text-center">Cuotas</TableHead>
-                    <TableHead className="min-w-[220px]">Estado</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {sales.map((sale) => {
-                    const status = getSalePortfolioStatus(sale.evidences, Boolean(sale.client));
-                    const completedTrace = getCompletedTrace(
-                      getSalePortfolioTrace(sale.evidences, Boolean(sale.client)),
-                    );
+            <div className="hidden sm:block">
+              <div className="w-full overflow-x-auto border border-gray-200 rounded-lg">
+                <Table className="min-w-[2140px] table-fixed">
+                  <colgroup>
+                    <col className="w-[92px]" />
+                    <col className="w-[148px]" />
+                    <col className="w-[168px]" />
+                    <col className="w-[124px]" />
+                    <col className="w-[150px]" />
+                    <col className="w-[320px]" />
+                    <col className="w-[240px]" />
+                    <col className="w-[140px]" />
+                    <col className="w-[210px]" />
+                    <col className="w-[170px]" />
+                    <col className="w-[180px]" />
+                    <col className="w-[82px]" />
+                    <col className="w-[210px]" />
+                  </colgroup>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead className="sticky left-0 z-20 min-w-[120px] bg-background px-4">ID Venta</TableHead>
+                      <TableHead className="min-w-[150px] px-4">Fecha / Hora</TableHead>
+                      <TableHead className="min-w-[180px] px-4">Cliente</TableHead>
+                      <TableHead className="min-w-[140px] px-4">Cédula</TableHead>
+                      <TableHead className="min-w-[160px] px-4">Cuenta Contrato</TableHead>
+                      <TableHead className="min-w-[320px] px-4">Resumen de Compra</TableHead>
+                      <TableHead className="min-w-[240px] px-4">Soportes</TableHead>
+                      <TableHead className="min-w-[160px] px-4">Valor Total</TableHead>
+                      <TableHead className="min-w-[210px] px-4">Descuento Automático</TableHead>
+                      <TableHead className="min-w-[180px] px-4">IVA del Descuento</TableHead>
+                      <TableHead className="min-w-[180px] px-4">Valor Neto a Recibir</TableHead>
+                      <TableHead className="min-w-[90px] px-4 text-center">Cuotas</TableHead>
+                      <TableHead className="min-w-[220px] px-4">Estado</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {sales.map((sale) => {
+                      const status = getSalePortfolioStatus(sale.evidences, Boolean(sale.client));
+                      const completedTrace = getCompletedTrace(
+                        getSalePortfolioTrace(sale.evidences, Boolean(sale.client)),
+                      );
+                      const dateParts = formatDateParts(sale.createdAt);
 
-                    return (
-                      <TableRow key={sale.id}>
-                        <TableCell className="sticky left-0 z-10 whitespace-nowrap bg-background align-middle py-4 font-semibold text-foreground">
-                          {getSaleDisplayCode(sale)}
-                        </TableCell>
-                        <TableCell className="whitespace-nowrap align-middle py-4">
-                          {formatDate(sale.createdAt)}
-                        </TableCell>
-                        <TableCell className="align-middle py-4">
-                          <div className="font-medium text-foreground">{sale.client.fullName}</div>
-                        </TableCell>
-                        <TableCell className="align-middle py-4">
-                          <div className="font-medium text-foreground">{sale.client.cc}</div>
-                        </TableCell>
-                        <TableCell className="align-middle py-4">
-                          <div className="font-medium text-foreground">
-                            {sale.client.contractAccount?.trim() || "No registrada"}
-                          </div>
-                        </TableCell>
-                        <TableCell className="align-middle py-4">
-                          <div className="font-medium text-foreground">{buildPurchaseSummary(sale)}</div>
-                        </TableCell>
-                        <TableCell className="align-middle py-4">
-                          <div className="flex flex-col gap-1 text-sm">{renderSupportLinks(sale)}</div>
-                        </TableCell>
-                        <TableCell className="whitespace-nowrap align-middle py-4 font-semibold">
-                          {formatCurrency(sale.saleValue)}
-                        </TableCell>
-                        <TableCell className="whitespace-nowrap align-middle py-4 font-semibold">
-                          {formatCurrency(sale.automaticDiscountValue)}
-                        </TableCell>
-                        <TableCell className="whitespace-nowrap align-middle py-4 font-semibold">
-                          {formatCurrency(sale.discountVatValue)}
-                        </TableCell>
-                        <TableCell className="whitespace-nowrap align-middle py-4 font-semibold text-emerald-700">
-                          {formatCurrency(sale.netReceiveValue)}
-                        </TableCell>
-                        <TableCell className="align-middle py-4 text-center">{sale.installments}</TableCell>
-                        <TableCell className="align-middle py-4">
-                          <div className="flex items-center gap-3">
-                            <Badge variant="outline" className={getToneClasses(status.tone)}>
-                              {getCommerceProcessLabel(sale.paymentStatus)}
-                            </Badge>
-                            <Dialog>
-                              <DialogTrigger asChild>
-                                <Button
-                                  type="button"
-                                  variant="ghost"
-                                  className="h-auto rounded-lg border border-slate-200 bg-slate-100 px-3 py-1.5 text-xs font-medium text-slate-600 transition-all hover:bg-slate-200 active:scale-95"
-                                >
-                                  Ver checklist
-                                </Button>
-                              </DialogTrigger>
-                              <DialogContent className="sm:max-w-lg">
-                                <DialogHeader>
-                                  <DialogTitle>Trazabilidad de la venta</DialogTitle>
-                                  <DialogDescription>{status.description}</DialogDescription>
-                                </DialogHeader>
-                                <div className="space-y-3">
-                                  <div className="rounded-xl border border-border bg-muted/20 p-4">
-                                    <p className="text-sm font-medium text-foreground">Estado actual</p>
-                                    <Badge variant="outline" className={`mt-2 ${getToneClasses(status.tone)}`}>
-                                      {status.label}
-                                    </Badge>
-                                  </div>
-                                  <div className="rounded-xl border border-border bg-background p-4">
-                                    <p className="text-sm font-medium text-foreground">Checklist completado</p>
-                                    <div className="mt-3 space-y-2">
-                                      {completedTrace.map((step) => (
-                                        <div
-                                          key={step.label}
-                                          className="flex items-center rounded-lg border border-border px-4 py-3"
-                                        >
-                                          <CheckCircle2 className="mr-3 h-6 w-6 shrink-0 text-green-500" />
-                                          <span className="text-base font-medium text-slate-700">{step.label}</span>
-                                        </div>
-                                      ))}
+                      return (
+                        <TableRow key={sale.id}>
+                          <TableCell className="sticky left-0 z-10 whitespace-nowrap bg-background px-4 py-3 align-top font-semibold text-foreground">
+                            {getSaleDisplayCode(sale)}
+                          </TableCell>
+                          <TableCell className="px-4 py-3 align-top">
+                            <div className="flex flex-col items-start gap-0.5 whitespace-nowrap">
+                              <span className="text-sm text-foreground">{dateParts.date}</span>
+                              <span className="text-xs text-gray-500">{dateParts.time}</span>
+                            </div>
+                          </TableCell>
+                          <TableCell className="px-4 py-3 align-top whitespace-normal">
+                            <div className="break-words font-medium text-foreground">{sale.client.fullName}</div>
+                          </TableCell>
+                          <TableCell className="px-4 py-3 align-top">
+                            <div className="font-medium text-foreground">{sale.client.cc}</div>
+                          </TableCell>
+                          <TableCell className="px-4 py-3 align-top whitespace-normal">
+                            <div className="break-words font-medium text-foreground">
+                              {sale.client.contractAccount?.trim() || "No registrada"}
+                            </div>
+                          </TableCell>
+                          <TableCell className="px-4 py-3 align-top whitespace-normal">
+                            <div className="w-[280px] max-w-[280px] overflow-hidden">
+                              {renderPurchaseSummary(sale)}
+                            </div>
+                          </TableCell>
+                          <TableCell className="px-4 py-3 align-top whitespace-normal">
+                            <div className="flex w-[220px] max-w-[220px] flex-col gap-1 overflow-hidden">
+                              {renderSupportLinks(sale)}
+                            </div>
+                          </TableCell>
+                          <TableCell className="whitespace-nowrap px-4 py-3 align-top font-semibold">
+                            {formatCurrency(sale.saleValue)}
+                          </TableCell>
+                          <TableCell className="whitespace-nowrap px-4 py-3 align-top font-semibold">
+                            {formatCurrency(sale.automaticDiscountValue)}
+                          </TableCell>
+                          <TableCell className="whitespace-nowrap px-4 py-3 align-top font-semibold">
+                            {formatCurrency(sale.discountVatValue)}
+                          </TableCell>
+                          <TableCell className="whitespace-nowrap px-4 py-3 align-top font-semibold text-emerald-700">
+                            {formatCurrency(sale.netReceiveValue)}
+                          </TableCell>
+                          <TableCell className="px-4 py-3 align-top text-center">{sale.installments}</TableCell>
+                          <TableCell className="px-4 py-3 align-top">
+                            <div className="flex items-center gap-3">
+                              <Badge variant="outline" className={getToneClasses(status.tone)}>
+                                {getCommerceProcessLabel(sale.paymentStatus)}
+                              </Badge>
+                              <Dialog>
+                                <DialogTrigger asChild>
+                                  <Button
+                                    type="button"
+                                    variant="ghost"
+                                    className="h-auto rounded-lg border border-slate-200 bg-slate-100 px-3 py-1.5 text-xs font-medium text-slate-600 transition-all hover:bg-slate-200 active:scale-95"
+                                  >
+                                    Ver checklist
+                                  </Button>
+                                </DialogTrigger>
+                                <DialogContent className="sm:max-w-lg">
+                                  <DialogHeader>
+                                    <DialogTitle>Trazabilidad de la venta</DialogTitle>
+                                    <DialogDescription>{status.description}</DialogDescription>
+                                  </DialogHeader>
+                                  <div className="space-y-3">
+                                    <div className="rounded-xl border border-border bg-muted/20 p-4">
+                                      <p className="text-sm font-medium text-foreground">Estado actual</p>
+                                      <Badge variant="outline" className={`mt-2 ${getToneClasses(status.tone)}`}>
+                                        {status.label}
+                                      </Badge>
+                                    </div>
+                                    <div className="rounded-xl border border-border bg-background p-4">
+                                      <p className="text-sm font-medium text-foreground">Checklist completado</p>
+                                      <div className="mt-3 space-y-2">
+                                        {completedTrace.map((step) => (
+                                          <div
+                                            key={step.label}
+                                            className="flex items-center rounded-lg border border-border px-4 py-3"
+                                          >
+                                            <CheckCircle2 className="mr-3 h-6 w-6 shrink-0 text-green-500" />
+                                            <span className="text-base font-medium text-slate-700">{step.label}</span>
+                                          </div>
+                                        ))}
+                                      </div>
                                     </div>
                                   </div>
-                                </div>
-                                <DialogFooter>
-                                  <DialogClose asChild>
-                                    <Button type="button">Entendido</Button>
-                                  </DialogClose>
-                                </DialogFooter>
-                              </DialogContent>
-                            </Dialog>
-                          </div>
-                        </TableCell>
-                      </TableRow>
-                    );
-                  })}
-                </TableBody>
-              </Table>
+                                  <DialogFooter>
+                                    <DialogClose asChild>
+                                      <Button type="button">Entendido</Button>
+                                    </DialogClose>
+                                  </DialogFooter>
+                                </DialogContent>
+                              </Dialog>
+                            </div>
+                          </TableCell>
+                        </TableRow>
+                      );
+                    })}
+                  </TableBody>
+                </Table>
+              </div>
+            </div>
+
+            <div className="flex flex-col gap-3 border-t border-border pt-4 sm:flex-row sm:items-center sm:justify-between">
+              <div className="text-sm text-muted-foreground">
+                Página {pagination.page} de {pagination.totalPages} • {pagination.totalCount} ventas registradas
+              </div>
+              <div className="flex items-center gap-2">
+                {pagination.hasPreviousPage ? (
+                  <Button variant="outline" size="sm" asChild>
+                    <Link href={`/my-sales?page=${pagination.page - 1}`}>Anterior</Link>
+                  </Button>
+                ) : (
+                  <Button variant="outline" size="sm" disabled>
+                    Anterior
+                  </Button>
+                )}
+
+                <div className="min-w-[120px] text-center text-sm font-medium text-foreground">
+                  Página {pagination.page}
+                </div>
+
+                {pagination.hasNextPage ? (
+                  <Button variant="outline" size="sm" asChild>
+                    <Link href={`/my-sales?page=${pagination.page + 1}`}>Siguiente</Link>
+                  </Button>
+                ) : (
+                  <Button variant="outline" size="sm" disabled>
+                    Siguiente
+                  </Button>
+                )}
+              </div>
             </div>
           </>
         )}

@@ -2,11 +2,15 @@ const PLATFORM_BRAND = "Mototool";
 const PLATFORM_LEGAL_NAME = "Appmototool";
 const FINANCING_ENTITY_LABEL = "Alcanos";
 const OPERATION_TITLE = "CONSTANCIA ELECTRÓNICA DE LA OPERACIÓN DE COMPRA FINANCIADA";
+const OFFICIAL_COMMERCE_NAME = "ALCANOS DE COLOMBIA S.A. E.S.P";
+const OFFICIAL_COMMERCE_NIT = "891101577-4";
+const OFFICIAL_COMMERCE_ADDRESS = "Carrera 9 No. 7 - 25, Neiva";
 const LEGAL_DISCLAIMER =
   "De conformidad con la Ley 527 de 1999 y la Ley 1480 de 2011, el comprador dispone de tres (3) días calendario a partir de la fecha de compra para reportar inconsistencias. Transcurrido este plazo sin comunicación oficial, la entrega y los datos de la operación se darán por aceptados conforme.";
 
 type SaleReceiptEmailItem = {
   itemNumber: number;
+  businessLine: string;
   description: string;
   reference: string;
   identifier: string;
@@ -82,9 +86,10 @@ function renderTableRows(items: SaleReceiptEmailItem[]) {
       (item) => `
         <tr>
           <td style="padding: 10px 8px; border-bottom: 1px solid #d7e0ea; font-size: 13px; color: #132433;">${item.itemNumber}</td>
+          <td style="padding: 10px 8px; border-bottom: 1px solid #d7e0ea; font-size: 13px; color: #132433;">${escapeHtml(item.businessLine)}</td>
           <td style="padding: 10px 8px; border-bottom: 1px solid #d7e0ea; font-size: 13px; color: #132433;">${escapeHtml(item.description)}</td>
           <td style="padding: 10px 8px; border-bottom: 1px solid #d7e0ea; font-size: 13px; color: #132433;">${escapeHtml(item.reference)}</td>
-          <td style="padding: 10px 8px; border-bottom: 1px solid #d7e0ea; font-size: 13px; color: #132433;">${escapeHtml(item.identifier)}</td>
+          <td style="padding: 10px 8px; border-bottom: 1px solid #d7e0ea; font-size: 13px; color: #132433;">${escapeHtml(`${item.identifierLabel}: ${item.identifier}`)}</td>
           <td style="padding: 10px 8px; border-bottom: 1px solid #d7e0ea; font-size: 13px; color: #132433; text-align: center;">${item.quantity}</td>
           <td style="padding: 10px 8px; border-bottom: 1px solid #d7e0ea; font-size: 13px; color: #132433; text-align: right;">${formatCurrency(item.unitValue)}</td>
           <td style="padding: 10px 8px; border-bottom: 1px solid #d7e0ea; font-size: 13px; color: #132433; text-align: right;">${formatCurrency(item.totalValue)}</td>
@@ -95,8 +100,6 @@ function renderTableRows(items: SaleReceiptEmailItem[]) {
 }
 
 export function buildSaleReceiptEmailHtml(payload: SaleReceiptEmailPayload) {
-  const commerceCity = payload.commerce.city?.trim() || "No registrada";
-  const commerceDepartment = payload.commerce.department?.trim() || "No registrado";
   const clientPhone = payload.client.phone?.trim() || "No registrado";
   const clientAddress = payload.client.address?.trim() || "No registrada";
   const clientCity = payload.client.city?.trim() || "No registrada";
@@ -145,9 +148,9 @@ export function buildSaleReceiptEmailHtml(payload: SaleReceiptEmailPayload) {
                         <td>
                           <table role="presentation" width="100%" cellspacing="0" cellpadding="0">
                             <tr>
-                              <td style="width: 33.33%; padding-right: 12px; vertical-align: top;">${renderDataRow("Fecha de la compra", formatDate(payload.operationDate))}</td>
-                              <td style="width: 33.33%; padding-right: 12px; vertical-align: top;">${renderDataRow("ID inteligente generado", payload.operationCode)}</td>
-                              <td style="width: 33.33%; vertical-align: top;">${renderDataRow("Entidad financiadora", FINANCING_ENTITY_LABEL)}</td>
+                              <td style="width: 33.33%; padding-right: 12px; vertical-align: top;">${renderDataRow("FECHA DE LA COMPRA", formatDate(payload.operationDate))}</td>
+                              <td style="width: 33.33%; padding-right: 12px; vertical-align: top;">${renderDataRow("ID INTELIGENTE GENERADO", payload.operationCode)}</td>
+                              <td style="width: 33.33%; vertical-align: top;">${renderDataRow("ENTIDAD FINANCIADORA", FINANCING_ENTITY_LABEL)}</td>
                             </tr>
                           </table>
                         </td>
@@ -165,10 +168,9 @@ export function buildSaleReceiptEmailHtml(payload: SaleReceiptEmailPayload) {
                             </tr>
                             <tr>
                               <td style="padding: 8px 18px 18px;">${[
-                                renderDataRow("Nombre del comercio", payload.commerce.businessName),
-                                renderDataRow("NIT", payload.commerce.nit),
-                                renderDataRow("Departamento", commerceDepartment),
-                                renderDataRow("Ciudad", commerceCity),
+                                renderDataRow("NOMBRE DEL COMERCIO", OFFICIAL_COMMERCE_NAME),
+                                renderDataRow("NIT", OFFICIAL_COMMERCE_NIT),
+                                renderDataRow("DIRECCIÓN / UBICACIÓN", OFFICIAL_COMMERCE_ADDRESS),
                               ].join("")}</td>
                             </tr>
                           </table>
@@ -182,7 +184,7 @@ export function buildSaleReceiptEmailHtml(payload: SaleReceiptEmailPayload) {
                             </tr>
                             <tr>
                               <td style="padding: 8px 18px 18px;">${[
-                                renderDataRow("Nombre completo", payload.client.fullName),
+                                renderDataRow("NOMBRE COMPLETO", payload.client.fullName),
                                 renderDataRow("Tipo y número de documento", `CC ${payload.client.documentNumber}`),
                                 renderDataRow("Celular", clientPhone),
                                 renderDataRow("Correo electrónico", payload.client.email),
@@ -207,13 +209,14 @@ export function buildSaleReceiptEmailHtml(payload: SaleReceiptEmailPayload) {
                           <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="border-collapse: collapse;">
                             <thead>
                               <tr style="background: #f4f8fb;">
-                                <th style="padding: 10px 8px; text-align: left; font-size: 12px; color: #4b5c6d;">Ítem</th>
+                                <th style="padding: 10px 8px; text-align: left; font-size: 12px; color: #4b5c6d;">Item</th>
+                                <th style="padding: 10px 8px; text-align: left; font-size: 12px; color: #4b5c6d;">Línea</th>
                                 <th style="padding: 10px 8px; text-align: left; font-size: 12px; color: #4b5c6d;">Descripción</th>
                                 <th style="padding: 10px 8px; text-align: left; font-size: 12px; color: #4b5c6d;">Referencia</th>
-                                <th style="padding: 10px 8px; text-align: left; font-size: 12px; color: #4b5c6d;">Serial (si aplica)</th>
+                                <th style="padding: 10px 8px; text-align: left; font-size: 12px; color: #4b5c6d;">Serial/Identificador</th>
                                 <th style="padding: 10px 8px; text-align: center; font-size: 12px; color: #4b5c6d;">Cantidad</th>
-                                <th style="padding: 10px 8px; text-align: right; font-size: 12px; color: #4b5c6d;">Valor unitario</th>
-                                <th style="padding: 10px 8px; text-align: right; font-size: 12px; color: #4b5c6d;">Valor total</th>
+                                <th style="padding: 10px 8px; text-align: right; font-size: 12px; color: #4b5c6d;">Valor Unitario</th>
+                                <th style="padding: 10px 8px; text-align: right; font-size: 12px; color: #4b5c6d;">Valor Total</th>
                               </tr>
                             </thead>
                             <tbody>

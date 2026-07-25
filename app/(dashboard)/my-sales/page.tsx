@@ -3,7 +3,22 @@ import { getCurrentUser } from "@/app/auth-actions";
 import { CommerceSalesHistory } from "@/components/sales/commerce-sales-history";
 import { getCommerceSalesPortalData } from "@/lib/commerce-sales";
 
-export default async function MySalesPage() {
+function getPageFromSearchParams(rawPage: string | string[] | undefined) {
+  const value = Array.isArray(rawPage) ? rawPage[0] : rawPage;
+  const page = Number(value);
+
+  if (!Number.isFinite(page) || page < 1) {
+    return 1;
+  }
+
+  return Math.floor(page);
+}
+
+export default async function MySalesPage({
+  searchParams,
+}: {
+  searchParams?: Promise<{ page?: string | string[] }> | { page?: string | string[] };
+}) {
   const user = await getCurrentUser();
   if (!user) {
     redirect("/login");
@@ -18,7 +33,12 @@ export default async function MySalesPage() {
     redirect("/login");
   }
 
-  const commerceData = await getCommerceSalesPortalData(commerceId);
+  const resolvedSearchParams = await searchParams;
+  const currentPage = getPageFromSearchParams(resolvedSearchParams?.page);
+
+  const commerceData = await getCommerceSalesPortalData(commerceId, {
+    page: currentPage,
+  });
   if (!commerceData) {
     redirect("/login");
   }
@@ -34,6 +54,7 @@ export default async function MySalesPage() {
 
       <CommerceSalesHistory
         sales={commerceData.sales}
+        pagination={commerceData.pagination}
         title={`Historial de ${commerceData.commerceName}`}
         description="Consulte la trazabilidad y los soportes cargados para cada venta del comercio."
       />

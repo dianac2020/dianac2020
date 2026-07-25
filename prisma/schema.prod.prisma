@@ -32,6 +32,7 @@ model User {
   advisorOwnedCommerces Commerce[] @relation("AdvisorOwnedCommerces")
   documents          Document[]
   tickets            Ticket[]
+  saleOperationalEvents SaleOperationalEvent[]
   reviewedCommerces  Commerce[] @relation("CommerceComplianceReviewer")
   activatedCommerces Commerce[] @relation("CommerceActivator")
 }
@@ -188,6 +189,7 @@ model Sale {
 
   evidences SaleEvidence[]
   lineItems  SaleLineItem[]
+  operationalEvents SaleOperationalEvent[]
 }
 
 model SaleEvidence {
@@ -215,6 +217,23 @@ model SaleLineItem {
   unitValue    Decimal
   totalValue   Decimal
   createdAt    DateTime @default(now())
+}
+
+model SaleOperationalEvent {
+  id                String   @id @default(uuid())
+  saleId            String
+  sale              Sale     @relation(fields: [saleId], references: [id], onDelete: Cascade)
+  fromStatus        String?
+  toStatus          String
+  action            String
+  comment           String?
+  performedByUserId String?
+  performedByUser   User?    @relation(fields: [performedByUserId], references: [id], onDelete: SetNull)
+  performedByRole   String?
+  createdAt         DateTime @default(now())
+
+  @@index([saleId, createdAt])
+  @@index([performedByUserId])
 }
 
 model CreditBureauCheck {

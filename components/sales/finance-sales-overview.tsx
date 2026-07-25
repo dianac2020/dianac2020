@@ -105,7 +105,12 @@ function normalizePaymentStatus(status: string | null | undefined) {
     case "pendiente_radicacion":
     case "pendiente de radicación":
     case "pendiente radicación":
+    case "soportes observados":
+    case "bloqueado":
       return "Pendiente radicación";
+    case "en validacion":
+    case "en validación":
+      return "Radicado";
     case "liquidacion_interna":
     case "liquidación interna":
       return "Radicado";
@@ -113,6 +118,8 @@ function normalizePaymentStatus(status: string | null | undefined) {
       return "Pendiente pago distribuidor";
     case "pendiente de liquidación gasera":
     case "pendiente liquidación distribuidor":
+    case "pendiente liquidacion":
+    case "pendiente liquidación":
       return "Pendiente liquidación distribuidor";
     case "pendiente_transferencia":
     case "pendiente de transferencia":
@@ -124,6 +131,7 @@ function normalizePaymentStatus(status: string | null | undefined) {
     case "pagada":
     case "pago registrado / conciliado":
     case "pagado a comercio":
+    case "pagado":
       return "Pagado a comercio";
     case "en mora":
       return "Pendiente pago distribuidor";

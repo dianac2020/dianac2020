@@ -228,12 +228,15 @@ export function AdvisorRegistrationForm({
                 name="email"
                 value={correo}
                 onChange={(e) => setCorreo(e.target.value)}
-                placeholder="correo@empresa.com"
+                placeholder="usuario@dominio.com"
                 className={`h-11 ${submitAttempted && fieldErrors.email ? "border-destructive focus-visible:ring-destructive/20" : ""}`}
                 disabled={loading || locked}
                 required
                 aria-invalid={submitAttempted && Boolean(fieldErrors.email)}
               />
+              <p className="text-xs text-muted-foreground">
+                Se admite cualquier dominio válido, incluyendo Gmail, Hotmail o correos corporativos.
+              </p>
               {submitAttempted && fieldErrors.email ? (
                 <p className="text-xs text-destructive">{fieldErrors.email}</p>
               ) : null}
