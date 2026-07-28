@@ -11,12 +11,6 @@ import { createAdvisor } from "@/app/actions";
 import { uploadFileToS3 } from "@/lib/upload-to-s3";
 import { advisorRegistrationSchema } from "@/lib/advisor-validation";
 
-type Result =
-  | null
-  | {
-      codigoAsesor: string;
-    };
-
 interface AdvisorRegistrationFormProps {
   selectedAdvisor?: AdvisorDirectoryItem | null;
   onSaved?: () => void;
@@ -35,7 +29,6 @@ export function AdvisorRegistrationForm({
   const [direccionResidencia, setDireccionResidencia] = useState("");
   const [cedulaDocumentoName, setCedulaDocumentoName] = useState("");
   const [hojaVidaName, setHojaVidaName] = useState("");
-  const [result, setResult] = useState<Result>(null);
   const [formKey, setFormKey] = useState(0);
   const [locked, setLocked] = useState(false);
   const [lastSubmittedMode, setLastSubmittedMode] = useState<"create" | "edit" | null>(null);
@@ -88,9 +81,6 @@ export function AdvisorRegistrationForm({
     setDireccionResidencia(selectedAdvisor.direccionResidencia ?? "");
     setCedulaDocumentoName("");
     setHojaVidaName("");
-    setResult({
-      codigoAsesor: selectedAdvisor.codigoAsesor ?? "—",
-    });
     setSubmitAttempted(false);
     setLocked(false);
     setLastSubmittedMode(null);
@@ -144,12 +134,13 @@ export function AdvisorRegistrationForm({
         mode: "updated" | "created";
       };
 
-      setResult({
-        codigoAsesor: advisorResponse.codigoAsesor || "—",
-      });
       setLocked(true);
       setLastSubmittedMode(advisorResponse.mode === "updated" ? "edit" : "create");
-      toast.success(advisorResponse.mode === "updated" ? "Asesor actualizado correctamente" : "Asesor registrado correctamente");
+      if (advisorResponse.mode === "updated") {
+        toast.success("Asesor actualizado correctamente");
+      } else {
+        toast.success(`Asesor registrado correctamente. Código: ${advisorResponse.codigoAsesor || "—"}`);
+      }
       onSaved?.();
     } catch {
       toast.error("No se pudo registrar el asesor");
@@ -166,7 +157,6 @@ export function AdvisorRegistrationForm({
     setCedulaDocumentoName("");
     setHojaVidaName("");
     setSubmitAttempted(false);
-    setResult(null);
     setLocked(false);
     setLastSubmittedMode(null);
     setFormKey((v) => v + 1);
@@ -174,11 +164,11 @@ export function AdvisorRegistrationForm({
   }
 
   return (
-    <div className="grid gap-6 lg:grid-cols-2">
+    <div className="w-full">
       <Card className="overflow-hidden">
         <CardHeader className="border-b border-border bg-[radial-gradient(circle_at_top_right,_var(--tw-gradient-stops))] from-primary/20 via-background to-background">
           <CardTitle className="text-foreground">
-            {isEditing ? "Editar Asesor Comercial" : "Registro de Asesor Comercial"}
+            {isEditing ? "Editar Asesor" : "Registro de Asesor"}
           </CardTitle>
         </CardHeader>
         <CardContent className="p-6">
@@ -358,35 +348,6 @@ export function AdvisorRegistrationForm({
               )}
             </div>
           </form>
-        </CardContent>
-      </Card>
-
-      <Card className="overflow-hidden">
-        <CardHeader className="border-b border-border">
-          <CardTitle className="text-foreground">Resultado</CardTitle>
-        </CardHeader>
-        <CardContent className="p-6">
-          {!result ? (
-            <div className="rounded-lg border border-dashed border-border bg-muted/20 p-6 text-sm text-muted-foreground">
-              {isEditing
-                ? "Edita los datos del asesor y guarda los cambios para actualizar el directorio."
-                : "Guarda el formulario para generar el Código de Asesor automaticamente."}
-            </div>
-          ) : (
-            <div className="space-y-4">
-              <div className="rounded-lg border border-border bg-muted/20 p-4">
-                <div className="text-sm text-muted-foreground">Código de Asesor Comercial</div>
-                <div className="mt-1 font-mono text-lg text-foreground">{result.codigoAsesor}</div>
-              </div>
-              <div className="text-sm text-muted-foreground">
-                {locked
-                  ? lastSubmittedMode === "edit"
-                    ? "Los cambios quedaron guardados y el directorio se actualiza automaticamente."
-                    : "El nuevo asesor comercial ya quedo disponible en el directorio inferior."
-                  : "Este registro crea un asesor comercial (usuario) y genera un codigo unico para su gestion."}
-              </div>
-            </div>
-          )}
         </CardContent>
       </Card>
     </div>

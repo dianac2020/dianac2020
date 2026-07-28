@@ -50,7 +50,7 @@ export async function Sidebar({ isMobile }: SidebarProps = {}) {
       iconName: "Gauge",
     },
     {
-      title: "Asesor Comercial",
+      title: "Directorio y Registro de Asesores",
       href: "/advisors",
       iconName: "Users",
     },
@@ -153,7 +153,7 @@ export async function Sidebar({ isMobile }: SidebarProps = {}) {
       roles: ['ADMIN']
     },
     {
-      title: "Asesor Comercial",
+      title: "Directorio y Registro de Asesores",
       href: "/advisors",
       iconName: "Users",
       roles: ['ADMIN']

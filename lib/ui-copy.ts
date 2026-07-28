@@ -12,7 +12,7 @@ export const PAGE_TITLES: Record<string, string> = {
   "/risk": "Riesgo",
   "/settings": "Configuración",
   "/users": "Usuarios",
-  "/advisors": "Asesor Comercial",
+  "/advisors": "Directorio y Registro de Asesores",
   "/contracts": "Contratos y Activación",
   "/financial-manager/activation-history": "Historial de Activados",
   "/avanti/dashboard": "Validación Supervisor",

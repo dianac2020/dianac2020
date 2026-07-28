@@ -29,9 +29,9 @@ export default async function AdvisorsPage({
   return (
     <div className="space-y-6">
       <div className="flex flex-col gap-1">
-        <h2 className="text-3xl font-bold tracking-tight text-foreground">Asesor Comercial</h2>
+        <h2 className="text-3xl font-bold tracking-tight text-foreground">Directorio y Registro de Asesores</h2>
         <p className="text-muted-foreground">
-          Registro y administración operativa de asesores comerciales.
+          Gestione el directorio y el registro operativo de asesores comerciales.
         </p>
       </div>
       <AdvisorsAdminPanel

@@ -1986,8 +1986,30 @@ export async function toggleInternalUserStatus(userId: string) {
   }
 }
 
-function generateCodigoAsesor() {
-  return `ASE-${crypto.randomUUID().slice(0, 8).toUpperCase()}`;
+async function generateCodigoAsesor() {
+  const advisors = await prisma.user.findMany({
+    where: {
+      codigoAsesor: {
+        startsWith: "ASE-",
+      },
+    },
+    select: { codigoAsesor: true },
+  });
+
+  let maxSequence = 0;
+  for (const advisor of advisors) {
+    const code = advisor.codigoAsesor?.trim();
+    if (!code) continue;
+    const match = /^ASE-(\d{5})$/.exec(code);
+    if (!match) continue;
+    const value = Number(match[1]);
+    if (Number.isFinite(value) && value > maxSequence) {
+      maxSequence = value;
+    }
+  }
+
+  const nextSequence = maxSequence + 1;
+  return `ASE-${String(nextSequence).padStart(5, "0")}`;
 }
 
 async function readAdvisorPermissionSelections(): Promise<AdvisorPermissionSelection[]> {
@@ -2930,75 +2952,99 @@ export async function createAdvisor(formData: FormData) {
       return { success: false, error: "Debe adjuntar la cédula del asesor" };
     }
 
-    let codigoAsesor = "";
-    for (let i = 0; i < 8; i += 1) {
-      const candidate = generateCodigoAsesor();
-      const existing = await prisma.user.findUnique({ where: { codigoAsesor: candidate } });
-      if (!existing) {
-        codigoAsesor = candidate;
-        break;
+    const defaultPassword = process.env.INTERNAL_USERS_DEFAULT_PASSWORD || "Appmototool2026!";
+    const passwordHash = await hash(defaultPassword, 10);
+    let lastUniqueError: string | null = null;
+    for (let attempt = 0; attempt < 12; attempt += 1) {
+      const codigoAsesor = await generateCodigoAsesor();
+
+      try {
+        const user = await prisma.user.create({
+          data: {
+            email: parsedFields.email,
+            name: parsedFields.name,
+            password: passwordHash,
+            role: "ASESOR_COMERCIAL",
+            codigoAsesor,
+            cedula: parsedFields.cedula,
+            direccionResidencia: parsedFields.direccionResidencia,
+            active: true,
+            documents: {
+              create: advisorDocuments.map((doc) => ({
+                name: doc.name,
+                url: doc.url,
+                fileName: doc.fileName,
+                contentType: doc.contentType,
+                content: null,
+              })),
+            },
+          },
+          select: {
+            id: true,
+            codigoAsesor: true,
+            name: true,
+            email: true,
+            cedula: true,
+            direccionResidencia: true,
+            active: true,
+            documents: {
+              where: { name: { in: ADVISOR_PERSONAL_DOCUMENTS.map((doc) => doc.key) } },
+              orderBy: { createdAt: "desc" },
+              select: {
+                id: true,
+                name: true,
+                url: true,
+                content: true,
+              },
+            },
+          },
+        });
+
+        revalidatePath("/advisors");
+        revalidatePath("/users");
+
+        return {
+          success: true,
+          mode: "created" as const,
+          userId: user.id,
+          ...mapAdvisorDirectoryItem(user),
+        };
+      } catch (error) {
+        if (typeof error === "object" && error && "code" in error && (error as { code?: string }).code === "P2002") {
+          const rawTarget = (error as { meta?: { target?: string | string[] } }).meta?.target;
+          const targets = Array.isArray(rawTarget) ? rawTarget : rawTarget ? [rawTarget] : [];
+          const normalizedTargets = targets.map((value) => String(value));
+
+          if (normalizedTargets.some((target) => target.includes("email"))) {
+            return { success: false, error: "Ya existe un asesor con ese correo" };
+          }
+
+          if (normalizedTargets.some((target) => target.includes("codigoAsesor"))) {
+            lastUniqueError = "No se pudo generar un código de asesor único";
+            continue;
+          }
+
+          lastUniqueError = "Conflicto de unicidad al crear el asesor";
+          continue;
+        }
+
+        throw error;
       }
     }
 
-    if (!codigoAsesor) {
-      return { success: false, error: "No se pudo generar un código de asesor único" };
-    }
-
-    const defaultPassword = process.env.INTERNAL_USERS_DEFAULT_PASSWORD || "Appmototool2026!";
-    const passwordHash = await hash(defaultPassword, 10);
-    const user = await prisma.user.create({
-      data: {
-        email: parsedFields.email,
-        name: parsedFields.name,
-        password: passwordHash,
-        role: "ASESOR_COMERCIAL",
-        codigoAsesor,
-        cedula: parsedFields.cedula,
-        direccionResidencia: parsedFields.direccionResidencia,
-        active: true,
-        documents: {
-          create: advisorDocuments.map((doc) => ({
-            name: doc.name,
-            url: doc.url,
-            fileName: doc.fileName,
-            contentType: doc.contentType,
-            content: null,
-          })),
-        },
-      },
-      select: {
-        id: true,
-        codigoAsesor: true,
-        name: true,
-        email: true,
-        cedula: true,
-        direccionResidencia: true,
-        active: true,
-        documents: {
-          where: { name: { in: ADVISOR_PERSONAL_DOCUMENTS.map((doc) => doc.key) } },
-          orderBy: { createdAt: "desc" },
-          select: {
-            id: true,
-            name: true,
-            url: true,
-            content: true,
-          },
-        },
-      },
-    });
-
-    revalidatePath("/advisors");
-    revalidatePath("/users");
-
-    return {
-      success: true,
-      mode: "created" as const,
-      userId: user.id,
-      ...mapAdvisorDirectoryItem(user),
-    };
+    return { success: false, error: lastUniqueError || "No se pudo generar un código de asesor único" };
   } catch (error) {
     if (typeof error === "object" && error && "code" in error && (error as { code?: string }).code === "P2002") {
-      return { success: false, error: "Ya existe un asesor con ese correo" };
+      const rawTarget = (error as { meta?: { target?: string | string[] } }).meta?.target;
+      const targets = Array.isArray(rawTarget) ? rawTarget : rawTarget ? [rawTarget] : [];
+      const normalizedTargets = targets.map((value) => String(value));
+      if (normalizedTargets.some((target) => target.includes("email"))) {
+        return { success: false, error: "Ya existe un asesor con ese correo" };
+      }
+      if (normalizedTargets.some((target) => target.includes("codigoAsesor"))) {
+        return { success: false, error: "No se pudo generar un código de asesor único" };
+      }
+      return { success: false, error: "Conflicto de unicidad al crear el asesor" };
     }
     return { success: false, error: "Error al crear asesor" };
   }
