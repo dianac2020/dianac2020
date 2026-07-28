@@ -8,13 +8,9 @@ export default async function PsePage({
 }: {
   searchParams: Promise<{ installmentId?: string }>;
 }) {
-  if (process.env.NODE_ENV === "production") {
-    redirect("/overview");
-  }
-
   const user = await getCurrentUser();
   if (!user) redirect("/login");
-  if (!["ADMIN", "OPERADOR", "COMERCIO", "CLIENTE"].includes(user.role)) redirect("/overview");
+  if (user.role !== "CLIENTE") redirect("/overview");
 
   const { installmentId } = await searchParams;
   if (!installmentId) redirect("/b2c");
@@ -25,9 +21,7 @@ export default async function PsePage({
   });
   if (!installment) redirect("/b2c");
 
-  if (user.role === "CLIENTE") {
-    if (!user.clientId || installment.loan.clientId !== user.clientId) redirect("/b2c");
-  }
+  if (!user.clientId || installment.loan.clientId !== user.clientId) redirect("/b2c");
 
   return (
     <div className="space-y-6">

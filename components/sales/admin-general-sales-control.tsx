@@ -157,15 +157,23 @@ export function AdminGeneralSalesControl({ data }: { data: AdminGeneralSalesCont
     setCommentDraft("");
   }, [selectedSale]);
 
+  const visibleTableRows = useMemo(() => {
+    if (data.filters.applied.status === "ALL") {
+      return data.table.rows;
+    }
+
+    return data.table.rows.filter((row) => row.flowStatus.code === data.filters.applied.status);
+  }, [data.filters.applied.status, data.table.rows]);
+
   const selectedStatusOptions = selectedSale?.detail.superuserActions.allowedTargetStatuses ?? [];
   const summaryLabel = useMemo(() => {
     const start = (data.table.pagination.page - 1) * data.table.pagination.pageSize + 1;
-    const end = start + data.table.rows.length - 1;
-    if (data.table.pagination.totalItems === 0) {
+    const end = start + visibleTableRows.length - 1;
+    if (visibleTableRows.length === 0 || data.table.pagination.totalItems === 0) {
       return "0 resultados";
     }
     return `${start}-${end} de ${data.table.pagination.totalItems} ventas`;
-  }, [data.table.pagination, data.table.rows.length]);
+  }, [data.table.pagination, visibleTableRows.length]);
 
   function handleApplyFilters() {
     const params = new URLSearchParams();
@@ -357,14 +365,14 @@ export function AdminGeneralSalesControl({ data }: { data: AdminGeneralSalesCont
             </p>
           </div>
 
-          <div className="grid gap-4 lg:grid-cols-6">
-            <div className="grid gap-2 lg:col-span-2">
+          <div className="flex w-full flex-nowrap items-end gap-2 overflow-hidden">
+            <div className="grid min-w-0 flex-1 gap-1">
               <Label>Comercio origen</Label>
               <Select
                 value={draftFilters.commerceId}
                 onValueChange={(value) => setDraftFilters((current) => ({ ...current, commerceId: value }))}
               >
-                <SelectTrigger className="w-full">
+                <SelectTrigger className="h-9 w-full min-w-0 text-sm">
                   <SelectValue placeholder="Todos los comercios" />
                 </SelectTrigger>
                 <SelectContent>
@@ -378,13 +386,13 @@ export function AdminGeneralSalesControl({ data }: { data: AdminGeneralSalesCont
               </Select>
             </div>
 
-            <div className="grid gap-2">
+            <div className="grid min-w-0 flex-1 gap-1">
               <Label>Línea de negocio</Label>
               <Select
                 value={draftFilters.businessLine}
                 onValueChange={(value) => setDraftFilters((current) => ({ ...current, businessLine: value }))}
               >
-                <SelectTrigger className="w-full">
+                <SelectTrigger className="h-9 w-full min-w-0 text-sm">
                   <SelectValue placeholder="Todas" />
                 </SelectTrigger>
                 <SelectContent>
@@ -397,7 +405,7 @@ export function AdminGeneralSalesControl({ data }: { data: AdminGeneralSalesCont
               </Select>
             </div>
 
-            <div className="grid gap-2">
+            <div className="grid min-w-0 flex-1 gap-1">
               <Label>Estado general</Label>
               <Select
                 value={draftFilters.status}
@@ -408,7 +416,7 @@ export function AdminGeneralSalesControl({ data }: { data: AdminGeneralSalesCont
                   }))
                 }
               >
-                <SelectTrigger className="w-full">
+                <SelectTrigger className="h-9 w-full min-w-0 text-sm">
                   <SelectValue placeholder="Todos" />
                 </SelectTrigger>
                 <SelectContent>
@@ -421,31 +429,34 @@ export function AdminGeneralSalesControl({ data }: { data: AdminGeneralSalesCont
               </Select>
             </div>
 
-            <div className="grid gap-2">
+            <div className="grid min-w-0 flex-1 gap-1">
               <Label>Fecha desde</Label>
               <Input
                 type="date"
+                className="h-9 min-w-0 text-sm"
                 value={draftFilters.from}
                 onChange={(event) => setDraftFilters((current) => ({ ...current, from: event.target.value }))}
               />
             </div>
 
-            <div className="grid gap-2">
+            <div className="grid min-w-0 flex-1 gap-1">
               <Label>Fecha hasta</Label>
               <Input
                 type="date"
+                className="h-9 min-w-0 text-sm"
                 value={draftFilters.to}
                 onChange={(event) => setDraftFilters((current) => ({ ...current, to: event.target.value }))}
               />
             </div>
-          </div>
 
-          <div className="flex flex-wrap gap-3">
-            <Button onClick={handleApplyFilters}>Aplicar filtros</Button>
-            <Button variant="outline" onClick={handleClearFilters}>
-              Limpiar filtros
-            </Button>
-            <p className="self-center text-sm text-muted-foreground">{summaryLabel}</p>
+            <div className="flex shrink-0 items-end gap-2">
+              <Button className="h-9 shrink-0 px-3 text-sm" onClick={handleApplyFilters}>
+                Aplicar filtros
+              </Button>
+              <Button variant="outline" className="h-9 shrink-0 px-3 text-sm" onClick={handleClearFilters}>
+                Limpiar filtros
+              </Button>
+            </div>
           </div>
         </CardHeader>
       </Card>
@@ -468,75 +479,72 @@ export function AdminGeneralSalesControl({ data }: { data: AdminGeneralSalesCont
                   <TableHead className="min-w-[150px] px-4 text-right">Valor Total Venta</TableHead>
                   <TableHead className="min-w-[160px] px-4">Línea de Negocio</TableHead>
                   <TableHead className="min-w-[180px] px-4">Estado del Flujo</TableHead>
-                  <TableHead className="min-w-[170px] px-4">Acciones</TableHead>
+                  <TableHead className="min-w-[170px] px-4 text-center">Acciones</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {data.table.rows.length === 0 ? (
+                {visibleTableRows.length === 0 ? (
                   <TableRow>
                     <TableCell colSpan={8} className="px-4 py-10 text-center text-sm text-muted-foreground">
                       No se encontraron ventas para los criterios seleccionados.
                     </TableCell>
                   </TableRow>
                 ) : (
-                  data.table.rows.map((sale) => {
+                  visibleTableRows.map((sale) => {
                     const filedAt = formatDateTimeParts(sale.filedAt);
 
                     return (
                       <TableRow key={sale.id} className="align-top">
-                        <TableCell className="sticky left-0 z-10 bg-white px-4 py-3 font-semibold text-foreground shadow-[1px_0_0_0_rgba(229,231,235,1)]">
+                        <TableCell className="sticky left-0 z-10 bg-white px-4 py-2.5 font-semibold text-foreground shadow-[1px_0_0_0_rgba(229,231,235,1)]">
                           {sale.transactionCode}
                         </TableCell>
-                        <TableCell className="px-4 py-3 align-top">
-                          <div className="space-y-1">
+                        <TableCell className="px-4 py-2.5 align-top">
+                          <div className="space-y-0.5">
                             <p className="font-medium text-foreground">{sale.commerce.name}</p>
                             <p className="text-xs text-muted-foreground">NIT: {sale.commerce.nit}</p>
                           </div>
                         </TableCell>
-                        <TableCell className="px-4 py-3 align-top">
-                          <div className="space-y-1">
+                        <TableCell className="px-4 py-2.5 align-top">
+                          <div className="space-y-0.5">
                             <p className="font-medium text-foreground">{sale.client.fullName}</p>
-                            <p className="text-xs text-muted-foreground">CC: {sale.client.documentNumber}</p>
+                            <p className="text-xs text-gray-500">CC: {sale.client.documentNumber}</p>
                           </div>
                         </TableCell>
-                        <TableCell className="px-4 py-3 align-top">
+                        <TableCell className="px-4 py-2.5 align-top">
                           <div className="flex flex-col">
                             <span className="font-medium text-foreground">{filedAt.date}</span>
                             <span className="text-xs text-gray-500">{filedAt.time}</span>
                           </div>
                         </TableCell>
-                        <TableCell className="px-4 py-3 text-right align-top font-semibold text-foreground">
+                        <TableCell className="px-4 py-2.5 text-right align-top font-semibold text-foreground">
                           {formatCurrency(sale.saleTotal)}
                         </TableCell>
-                        <TableCell className="px-4 py-3 align-top">
+                        <TableCell className="px-4 py-2.5 align-top">
                           <Badge className={cn("border", getBusinessLineBadgeClass(sale.businessLine.tone))}>
                             {sale.businessLine.label}
                           </Badge>
                         </TableCell>
-                        <TableCell className="px-4 py-3 align-top">
-                          <div className="space-y-2">
+                        <TableCell className="px-4 py-2.5 align-top">
+                          <div className="space-y-1">
                             <Badge className={cn("border", getStatusBadgeClass(sale.flowStatus.tone))}>
                               {sale.flowStatus.label}
                             </Badge>
                             {sale.supportSummary.alerts > 0 ? (
-                              <p className="text-xs text-rose-700">
+                              <p className="text-[11px] leading-4 text-rose-700/90">
                                 {sale.supportSummary.missing} soporte(s) pendiente(s)
                               </p>
-                            ) : (
-                              <p className="text-xs text-emerald-700">Soportes completos</p>
-                            )}
+                            ) : null}
                           </div>
                         </TableCell>
-                        <TableCell className="px-4 py-3 align-top">
-                          <div className="flex flex-col gap-2">
-                            <Button size="sm" onClick={() => handleOpenSale(sale)}>
+                        <TableCell className="min-w-[170px] px-4 py-2.5 align-top">
+                          <div className="flex w-full flex-row items-center justify-center gap-1.5">
+                            <Button
+                              size="sm"
+                              className="h-8 px-3 text-xs whitespace-nowrap"
+                              onClick={() => handleOpenSale(sale)}
+                            >
                               Ver Ficha de Venta
                             </Button>
-                            {sale.actions.canForceStatusChange ? (
-                              <Button size="sm" variant="outline" onClick={() => handleOpenSale(sale)}>
-                                Reasignar / Editar Estado
-                              </Button>
-                            ) : null}
                           </div>
                         </TableCell>
                       </TableRow>

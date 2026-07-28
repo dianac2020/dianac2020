@@ -1,5 +1,6 @@
 'use client'
 
+import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 import { ShieldCheck } from "lucide-react";
 import { toast } from "sonner";
@@ -75,6 +76,7 @@ export function AdvisorCommerceOnboardingDialog({
   currentUserId: string;
   currentAdvisorCode?: string | null;
 }) {
+  const router = useRouter();
   const [open, setOpen] = useState(false);
   const [loading, setLoading] = useState(false);
   const [form, setForm] = useState<FormState>(() => ({
@@ -213,6 +215,7 @@ export function AdvisorCommerceOnboardingDialog({
       toast.success("Radicacion enviada correctamente");
       setOpen(false);
       resetState();
+      router.refresh();
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Error al enviar la radicacion");
       setLoading(false);

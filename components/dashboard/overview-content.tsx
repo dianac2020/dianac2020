@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { FileImage, MapPin, Package, ShieldCheck } from "lucide-react";
+import { Bar, BarChart, CartesianGrid, Cell, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { OverviewChart } from "@/components/dashboard/overview-chart";
 import { Button } from "@/components/ui/button";
@@ -30,6 +31,20 @@ type ChartDatum = {
   value: number;
 };
 
+type BusinessLineDatum = {
+  name: string;
+  value: number;
+};
+
+type OperationAlert = {
+  id: string;
+  title: string;
+  count: number;
+  description: string;
+  href: string;
+  tone: "red" | "amber" | "blue" | "green";
+};
+
 const dateFormatter = new Intl.DateTimeFormat("es-CO", {
   year: "numeric",
   month: "2-digit",
@@ -43,6 +58,25 @@ function formatDateLabel(value: string | Date) {
   return dateFormatter.format(date);
 }
 
+function formatCurrency(value: number) {
+  return new Intl.NumberFormat("es-CO", {
+    style: "currency",
+    currency: "COP",
+    maximumFractionDigits: 0,
+  }).format(value);
+}
+
+function formatCompactCurrency(value: number) {
+  if (value === 0) {
+    return "$0";
+  }
+
+  return new Intl.NumberFormat("es-CO", {
+    notation: "compact",
+    maximumFractionDigits: 1,
+  }).format(value);
+}
+
 type RecentSale = {
   id: string;
   createdAt: string | Date;
@@ -50,11 +84,17 @@ type RecentSale = {
   commerce: { businessName: string } | null;
   client: { fullName: string } | null;
   product: { name: string } | null;
+  advisor?: { name: string } | null;
   evidences: Array<{
     type: string;
     gpsLat: string | number | null;
     gpsLong: string | number | null;
   }>;
+};
+
+type AdvisorPerformanceDatum = {
+  advisorName: string;
+  totalSales: number;
 };
 
 interface OverviewContentProps {
@@ -71,7 +111,36 @@ interface OverviewContentProps {
     value: string | number;
     href: string;
   };
+  advisorDashboard?: {
+    isLeader: boolean;
+    showAdvisorColumn: boolean;
+    tableTitle: string;
+    chartTitle: string;
+    detailHref: string;
+    teamPerformance: AdvisorPerformanceDatum[];
+    kpis: {
+      commerceLabel: string;
+      commerceValue: string | number;
+      pendingLabel: string;
+      pendingValue: string | number;
+      salesLabel: string;
+      salesValue: string | number;
+      secondaryLabel: string;
+    };
+  };
   role?: string | null;
+  adminDashboard?: {
+    summary: {
+      totalCommerces: number;
+      activeTransactingCommerces: number;
+      onboardingCommerces: number;
+      operationsInProgress: number;
+      monthlyBilling: number;
+      gpsDevicesActive: number;
+    };
+    businessLineData: BusinessLineDatum[];
+    alerts: OperationAlert[];
+  };
 }
 
 function getGpsCoordinates(evidences: RecentSale["evidences"]) {
@@ -208,13 +277,322 @@ function GpsEvidenceDialog({ evidences }: { evidences: RecentSale["evidences"] }
   );
 }
 
+const BUSINESS_LINE_COLORS: Record<string, string> = {
+  Movilidad: "#7c3aed",
+  Construcción: "#f59e0b",
+  Tecnología: "#2563eb",
+  Electrodomésticos: "#16a34a",
+  Mixta: "#0f766e",
+};
+
+function SalesByBusinessLineChart({ data }: { data: BusinessLineDatum[] }) {
+  const total = data.reduce((sum, item) => sum + item.value, 0);
+
+  if (total === 0) {
+    return (
+      <div className="flex h-[320px] items-center justify-center rounded-xl border border-dashed border-border bg-muted/20 p-6 text-sm text-muted-foreground">
+        Aún no hay ventas del mes en curso para visualizar por línea de negocio.
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-4">
+      <div className="h-[320px] w-full">
+        <ResponsiveContainer width="100%" height="100%">
+          <BarChart data={data} layout="vertical" margin={{ top: 8, right: 16, bottom: 8, left: 8 }}>
+            <CartesianGrid horizontal={false} strokeDasharray="3 3" stroke="rgba(148, 163, 184, 0.25)" />
+            <XAxis
+              type="number"
+              tickLine={false}
+              axisLine={false}
+              tick={{ fontSize: 12, fill: "hsl(var(--muted-foreground))" }}
+              tickFormatter={formatCompactCurrency}
+            />
+            <YAxis
+              type="category"
+              dataKey="name"
+              width={120}
+              tickLine={false}
+              axisLine={false}
+              tick={{ fontSize: 12, fill: "hsl(var(--foreground))", fontWeight: 600 }}
+            />
+            <Tooltip
+              cursor={{ fill: "rgba(37, 99, 235, 0.06)" }}
+              formatter={(value: number | string | undefined) =>
+                formatCurrency(typeof value === "number" ? value : Number(value ?? 0))
+              }
+              contentStyle={{
+                borderRadius: "12px",
+                border: "1px solid hsl(var(--border))",
+                background: "hsl(var(--background))",
+                boxShadow: "0 10px 30px rgba(15, 23, 42, 0.08)",
+              }}
+            />
+            <Bar dataKey="value" radius={[0, 10, 10, 0]} barSize={28}>
+              {data.map((entry) => (
+                <Cell key={entry.name} fill={BUSINESS_LINE_COLORS[entry.name] ?? "#64748b"} />
+              ))}
+            </Bar>
+          </BarChart>
+        </ResponsiveContainer>
+      </div>
+
+      <div className="grid gap-2 sm:grid-cols-2">
+        {data.map((item) => (
+          <div key={item.name} className="flex items-center justify-between rounded-xl border border-border bg-background px-3 py-2">
+            <div className="flex items-center gap-2">
+              <span
+                className="h-2.5 w-2.5 rounded-full"
+                style={{ backgroundColor: BUSINESS_LINE_COLORS[item.name] ?? "#64748b" }}
+              />
+              <span className="text-sm font-medium text-foreground">{item.name}</span>
+            </div>
+            <span className="text-sm font-semibold text-muted-foreground">{formatCurrency(item.value)}</span>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function getAlertStyles(tone: OperationAlert["tone"]) {
+  switch (tone) {
+    case "red":
+      return {
+        card: "border-rose-200 bg-rose-50/70 hover:bg-rose-100/80",
+        badge: "border-rose-200 bg-rose-100 text-rose-700",
+      };
+    case "amber":
+      return {
+        card: "border-amber-200 bg-amber-50/70 hover:bg-amber-100/80",
+        badge: "border-amber-200 bg-amber-100 text-amber-700",
+      };
+    case "blue":
+      return {
+        card: "border-sky-200 bg-sky-50/70 hover:bg-sky-100/80",
+        badge: "border-sky-200 bg-sky-100 text-sky-700",
+      };
+    default:
+      return {
+        card: "border-emerald-200 bg-emerald-50/70 hover:bg-emerald-100/80",
+        badge: "border-emerald-200 bg-emerald-100 text-emerald-700",
+      };
+  }
+}
+
+function OperationAlertsPanel({ alerts }: { alerts: OperationAlert[] }) {
+  return (
+    <div className="space-y-3">
+      {alerts.map((alert) => {
+        const styles = getAlertStyles(alert.tone);
+        return (
+          <Link
+            key={alert.id}
+            href={alert.href}
+            className={`block rounded-2xl border p-4 transition-colors ${styles.card}`}
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div className="space-y-1">
+                <p className="text-sm font-semibold text-foreground">{alert.title}</p>
+                <p className="text-xs leading-5 text-muted-foreground">{alert.description}</p>
+              </div>
+              <span className={`inline-flex min-w-[42px] justify-center rounded-full border px-2.5 py-1 text-xs font-bold ${styles.badge}`}>
+                {alert.count}
+              </span>
+            </div>
+          </Link>
+        );
+      })}
+    </div>
+  );
+}
+
+function AdvisorPerformanceChart({ data }: { data: AdvisorPerformanceDatum[] }) {
+  if (data.length === 0) {
+    return (
+      <div className="flex h-[320px] items-center justify-center rounded-xl border border-dashed border-border bg-muted/20 p-6 text-sm text-muted-foreground">
+        Aún no hay ventas del equipo para visualizar el rendimiento por asesor.
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-4">
+      <div className="h-[320px] w-full">
+        <ResponsiveContainer width="100%" height="100%">
+          <BarChart data={data} layout="vertical" margin={{ top: 8, right: 16, bottom: 8, left: 8 }}>
+            <CartesianGrid horizontal={false} strokeDasharray="3 3" stroke="rgba(148, 163, 184, 0.25)" />
+            <XAxis
+              type="number"
+              tickLine={false}
+              axisLine={false}
+              tick={{ fontSize: 12, fill: "hsl(var(--muted-foreground))" }}
+              tickFormatter={formatCompactCurrency}
+            />
+            <YAxis
+              type="category"
+              dataKey="advisorName"
+              width={110}
+              tickLine={false}
+              axisLine={false}
+              tick={{ fontSize: 12, fill: "hsl(var(--foreground))", fontWeight: 600 }}
+            />
+            <Tooltip
+              cursor={{ fill: "rgba(37, 99, 235, 0.06)" }}
+              formatter={(value: number | string | undefined) =>
+                formatCurrency(typeof value === "number" ? value : Number(value ?? 0))
+              }
+              contentStyle={{
+                borderRadius: "12px",
+                border: "1px solid hsl(var(--border))",
+                background: "hsl(var(--background))",
+                boxShadow: "0 10px 30px rgba(15, 23, 42, 0.08)",
+              }}
+            />
+            <Bar dataKey="totalSales" radius={[0, 10, 10, 0]} barSize={26} fill="#2563eb" />
+          </BarChart>
+        </ResponsiveContainer>
+      </div>
+
+      <div className="grid gap-2">
+        {data.map((item) => (
+          <div
+            key={item.advisorName}
+            className="flex items-center justify-between rounded-xl border border-border bg-background px-3 py-2"
+          >
+            <span className="text-sm font-medium text-foreground">{item.advisorName}</span>
+            <span className="text-sm font-semibold text-muted-foreground">{formatCurrency(item.totalSales)}</span>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 export function OverviewContent({
   kpiData,
   chartData,
   recentSales,
   secondaryMetric,
+  advisorDashboard,
   role,
+  adminDashboard,
 }: OverviewContentProps) {
+  const advisorView = isAdvisorRole(role);
+
+  if (!advisorView && adminDashboard) {
+    const { summary, businessLineData, alerts } = adminDashboard;
+
+    return (
+      <div className="space-y-6">
+        <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-4">
+          <Link
+            href="/commerces"
+            className="block rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+          >
+            <Card className="h-full transition-colors hover:bg-muted/30 active:bg-muted/40">
+              <CardHeader className="pb-2">
+                <CardTitle className="text-sm font-medium text-muted-foreground">Comercios Totales</CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-2">
+                <div className="text-3xl font-bold text-foreground">{summary.totalCommerces}</div>
+                <p className="text-xs leading-5 text-muted-foreground">
+                  {summary.activeTransactingCommerces} activos transaccionando / {summary.onboardingCommerces} en onboarding
+                </p>
+              </CardContent>
+            </Card>
+          </Link>
+
+          <Link
+            href="/sales"
+            className="block rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+          >
+            <Card className="h-full transition-colors hover:bg-muted/30 active:bg-muted/40">
+              <CardHeader className="pb-2">
+                <CardTitle className="text-sm font-medium text-muted-foreground">Operación en Trámite</CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-2">
+                <div className="text-3xl font-bold text-primary">{summary.operationsInProgress}</div>
+                <p className="text-xs leading-5 text-muted-foreground">
+                  Transacciones actualmente activas en validación, seguimiento o liquidación operativa.
+                </p>
+              </CardContent>
+            </Card>
+          </Link>
+
+          <Link
+            href="/sales"
+            className="block rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+          >
+            <Card className="h-full transition-colors hover:bg-muted/30 active:bg-muted/40">
+              <CardHeader className="pb-2">
+                <CardTitle className="text-sm font-medium text-muted-foreground">Facturación Mensual</CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-2">
+                <div className="text-3xl font-bold text-foreground">{formatCurrency(summary.monthlyBilling)}</div>
+                <p className="text-xs leading-5 text-muted-foreground">
+                  Valor acumulado de las ventas radicadas durante el mes en curso.
+                </p>
+              </CardContent>
+            </Card>
+          </Link>
+
+          <Link
+            href="/sales"
+            className="block rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+          >
+            <Card className="h-full transition-colors hover:bg-muted/30 active:bg-muted/40">
+              <CardHeader className="pb-2">
+                <CardTitle className="text-sm font-medium text-muted-foreground">Dispositivos GPS</CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-2">
+                <div className="text-3xl font-bold text-emerald-600">{summary.gpsDevicesActive}</div>
+                <p className="text-xs leading-5 text-muted-foreground">
+                  Operaciones con evidencia georreferenciada activa dentro del despliegue comercial.
+                </p>
+              </CardContent>
+            </Card>
+          </Link>
+        </div>
+
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-7">
+          <Card className="lg:col-span-4 min-w-0 overflow-hidden">
+            <CardHeader>
+              <CardTitle>Ventas por Línea de Negocio</CardTitle>
+              <p className="text-sm text-muted-foreground">
+                Distribución del valor transaccional radicado durante el mes actual.
+              </p>
+            </CardHeader>
+            <CardContent>
+              <SalesByBusinessLineChart data={businessLineData} />
+            </CardContent>
+          </Card>
+
+          <div className="grid gap-4 lg:col-span-3">
+            <Card className="min-w-0 overflow-hidden">
+              <CardHeader>
+                <CardTitle>Estados de Comercios</CardTitle>
+              </CardHeader>
+              <CardContent className="p-0 sm:p-6">
+                <OverviewChart data={chartData} />
+              </CardContent>
+            </Card>
+
+            <Card>
+              <CardHeader>
+                <CardTitle>Alertas de Operación / Cuellos de Botella</CardTitle>
+              </CardHeader>
+              <CardContent>
+                <OperationAlertsPanel alerts={alerts} />
+              </CardContent>
+            </Card>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-6">
       <div className="grid gap-3 grid-cols-2 lg:grid-cols-4">
@@ -224,10 +602,14 @@ export function OverviewContent({
         >
           <Card className="transition-colors hover:bg-muted/30 active:bg-muted/40">
             <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-              <CardTitle className="text-xs sm:text-sm font-medium text-muted-foreground">Comercios</CardTitle>
+              <CardTitle className="text-xs sm:text-sm font-medium text-muted-foreground">
+                {advisorDashboard?.kpis.commerceLabel ?? "Comercios"}
+              </CardTitle>
             </CardHeader>
             <CardContent>
-              <div className="text-xl sm:text-2xl font-bold">{kpiData.totalCommerces}</div>
+              <div className="text-xl sm:text-2xl font-bold">
+                {advisorDashboard?.kpis.commerceValue ?? kpiData.totalCommerces}
+              </div>
             </CardContent>
           </Card>
         </Link>
@@ -237,23 +619,31 @@ export function OverviewContent({
         >
           <Card className="transition-colors hover:bg-muted/30 active:bg-muted/40">
             <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-              <CardTitle className="text-xs sm:text-sm font-medium text-muted-foreground">Pendientes</CardTitle>
+              <CardTitle className="text-xs sm:text-sm font-medium text-muted-foreground">
+                {advisorDashboard?.kpis.pendingLabel ?? "Pendientes"}
+              </CardTitle>
             </CardHeader>
             <CardContent>
-              <div className="text-xl sm:text-2xl font-bold text-primary">{kpiData.pendingCommerces}</div>
+              <div className="text-xl sm:text-2xl font-bold text-primary">
+                {advisorDashboard?.kpis.pendingValue ?? kpiData.pendingCommerces}
+              </div>
             </CardContent>
           </Card>
         </Link>
         <Link
-          href={isAdvisorRole(role) ? "/overview#ventas-mis-comercios" : "/sales"}
+          href={advisorView ? "/overview#ventas-mis-comercios" : "/sales"}
           className="block focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background rounded-xl"
         >
           <Card className="transition-colors hover:bg-muted/30 active:bg-muted/40">
             <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-              <CardTitle className="text-xs sm:text-sm font-medium text-muted-foreground">Ventas</CardTitle>
+              <CardTitle className="text-xs sm:text-sm font-medium text-muted-foreground">
+                {advisorDashboard?.kpis.salesLabel ?? "Ventas"}
+              </CardTitle>
             </CardHeader>
             <CardContent>
-              <div className="text-xl sm:text-2xl font-bold">{kpiData.totalSales}</div>
+              <div className="text-xl sm:text-2xl font-bold">
+                {advisorDashboard?.kpis.salesValue ?? kpiData.totalSales}
+              </div>
             </CardContent>
           </Card>
         </Link>
@@ -264,7 +654,7 @@ export function OverviewContent({
           <Card className="transition-colors hover:bg-muted/30 active:bg-muted/40">
             <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
               <CardTitle className="text-xs sm:text-sm font-medium text-muted-foreground">
-                {secondaryMetric?.label ?? "Con GPS"}
+                {advisorDashboard?.kpis.secondaryLabel ?? secondaryMetric?.label ?? "Con GPS"}
               </CardTitle>
             </CardHeader>
             <CardContent>
@@ -278,84 +668,102 @@ export function OverviewContent({
 
       <div className="grid gap-4 grid-cols-1 lg:grid-cols-7 w-full min-w-0">
         <Card id="ventas-mis-comercios" className="lg:col-span-4 order-2 lg:order-1 min-w-0 overflow-hidden">
-          <CardHeader>
-            <CardTitle>
-              {isAdvisorRole(role) ? "Ventas de Mis Comercios" : "Ventas Recientes"}
-            </CardTitle>
+          <CardHeader className="flex flex-row items-start justify-between gap-4">
+            <div className="space-y-1">
+              <CardTitle>
+                {advisorView ? advisorDashboard?.tableTitle ?? "Ventas de Mis Comercios" : "Ventas Recientes"}
+              </CardTitle>
+              {advisorDashboard?.isLeader ? (
+                <p className="text-sm text-muted-foreground">
+                  Comparativo visual del valor facturado por cada asesor del equipo comercial.
+                </p>
+              ) : null}
+            </div>
+            {advisorDashboard?.isLeader ? (
+              <Button asChild variant="outline" size="sm" className="shrink-0">
+                <Link href={advisorDashboard.detailHref}>Ver Detalle de Comisiones</Link>
+              </Button>
+            ) : null}
           </CardHeader>
           <CardContent className="px-0 sm:px-6 min-w-0 overflow-hidden">
-            <div className="px-4 sm:hidden space-y-3">
-              {recentSales.map((sale) => {
-                const dateLabel = formatDateLabel(sale.createdAt);
-                const valueLabel = `$${Number(sale.saleValue).toLocaleString("es-CO")}`;
-                return (
-                  <div key={sale.id} className="rounded-xl border border-border bg-background p-4 shadow-sm">
-                    <div className="flex items-start justify-between gap-3">
-                      <div className="min-w-0">
-                        <div className="text-sm text-muted-foreground">{dateLabel}</div>
-                        <div className="mt-1 font-semibold text-foreground truncate">{sale.commerce?.businessName || "—"}</div>
-                      </div>
-                      <div className="shrink-0 text-sm font-semibold text-foreground">{valueLabel}</div>
-                    </div>
-                    <div className="mt-2 grid grid-cols-2 gap-2 text-sm">
-                      <div className="min-w-0">
-                        <div className="text-xs text-muted-foreground">Cliente</div>
-                        <div className="truncate text-foreground">{sale.client?.fullName || "—"}</div>
-                      </div>
-                      <div className="min-w-0">
-                        <div className="text-xs text-muted-foreground">Producto</div>
-                        <div className="truncate text-foreground">{sale.product?.name || "—"}</div>
-                      </div>
-                    </div>
-                    <div className="mt-3 flex flex-wrap gap-2">
-                      <DeliveryEvidenceDialog sale={sale} />
-                      <GpsEvidenceDialog evidences={sale.evidences} />
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-
-            <div className="hidden sm:block overflow-x-auto w-full">
-              <Table className="min-w-[600px]">
-                <TableHeader>
-                  <TableRow>
-                    <TableHead className="pl-4 sm:pl-2">Fecha</TableHead>
-                    <TableHead>Comercio</TableHead>
-                    <TableHead>Cliente</TableHead>
-                    <TableHead>Producto</TableHead>
-                    <TableHead>Valor</TableHead>
-                    <TableHead className="pr-4 sm:pr-2">Evidencia</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
+            {advisorDashboard?.isLeader ? (
+              <AdvisorPerformanceChart data={advisorDashboard.teamPerformance} />
+            ) : (
+              <>
+                <div className="px-4 sm:hidden space-y-3">
                   {recentSales.map((sale) => {
+                    const dateLabel = formatDateLabel(sale.createdAt);
+                    const valueLabel = `$${Number(sale.saleValue).toLocaleString("es-CO")}`;
                     return (
-                      <TableRow key={sale.id}>
-                        <TableCell className="pl-4 sm:pl-2 whitespace-nowrap">{formatDateLabel(sale.createdAt)}</TableCell>
-                        <TableCell className="font-medium whitespace-nowrap">{sale.commerce?.businessName}</TableCell>
-                        <TableCell className="whitespace-nowrap">{sale.client?.fullName}</TableCell>
-                        <TableCell className="whitespace-nowrap">{sale.product?.name}</TableCell>
-                        <TableCell className="whitespace-nowrap">${Number(sale.saleValue).toLocaleString("es-CO")}</TableCell>
-                        <TableCell className="pr-4 sm:pr-2 whitespace-nowrap">
-                          <div className="flex gap-2">
-                            <DeliveryEvidenceDialog sale={sale} />
-                            <GpsEvidenceDialog evidences={sale.evidences} />
+                      <div key={sale.id} className="rounded-xl border border-border bg-background p-4 shadow-sm">
+                        <div className="flex items-start justify-between gap-3">
+                          <div className="min-w-0">
+                            <div className="text-sm text-muted-foreground">{dateLabel}</div>
+                            <div className="mt-1 font-semibold text-foreground truncate">{sale.commerce?.businessName || "—"}</div>
                           </div>
-                        </TableCell>
-                      </TableRow>
+                          <div className="shrink-0 text-sm font-semibold text-foreground">{valueLabel}</div>
+                        </div>
+                        <div className="mt-2 grid grid-cols-2 gap-2 text-sm">
+                          <div className="min-w-0">
+                            <div className="text-xs text-muted-foreground">Cliente</div>
+                            <div className="truncate text-foreground">{sale.client?.fullName || "—"}</div>
+                          </div>
+                          <div className="min-w-0">
+                            <div className="text-xs text-muted-foreground">Producto</div>
+                            <div className="truncate text-foreground">{sale.product?.name || "—"}</div>
+                          </div>
+                        </div>
+                        <div className="mt-3 flex flex-wrap gap-2">
+                          <DeliveryEvidenceDialog sale={sale} />
+                          <GpsEvidenceDialog evidences={sale.evidences} />
+                        </div>
+                      </div>
                     );
                   })}
-                </TableBody>
-              </Table>
-            </div>
+                </div>
+
+                <div className="hidden sm:block overflow-x-auto w-full">
+                  <Table className="min-w-[600px]">
+                    <TableHeader>
+                      <TableRow>
+                        <TableHead className="pl-4 sm:pl-2">Fecha</TableHead>
+                        <TableHead>Comercio</TableHead>
+                        <TableHead>Cliente</TableHead>
+                        <TableHead>Producto</TableHead>
+                        <TableHead>Valor</TableHead>
+                        <TableHead className="pr-4 sm:pr-2">Evidencia</TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {recentSales.map((sale) => {
+                        return (
+                          <TableRow key={sale.id}>
+                            <TableCell className="pl-4 sm:pl-2 whitespace-nowrap">{formatDateLabel(sale.createdAt)}</TableCell>
+                            <TableCell className="font-medium whitespace-nowrap">{sale.commerce?.businessName}</TableCell>
+                            <TableCell className="whitespace-nowrap">{sale.client?.fullName}</TableCell>
+                            <TableCell className="whitespace-nowrap">{sale.product?.name}</TableCell>
+                            <TableCell className="whitespace-nowrap">${Number(sale.saleValue).toLocaleString("es-CO")}</TableCell>
+                            <TableCell className="pr-4 sm:pr-2 whitespace-nowrap">
+                              <div className="flex gap-2">
+                                <DeliveryEvidenceDialog sale={sale} />
+                                <GpsEvidenceDialog evidences={sale.evidences} />
+                              </div>
+                            </TableCell>
+                          </TableRow>
+                        );
+                      })}
+                    </TableBody>
+                  </Table>
+                </div>
+              </>
+            )}
           </CardContent>
         </Card>
 
         <Card className="lg:col-span-3 order-1 lg:order-2 min-w-0 overflow-hidden">
           <CardHeader>
             <CardTitle>
-              {isAdvisorRole(role) ? "Estados de Mis Radicaciones" : "Estados de Comercios"}
+              {advisorView ? advisorDashboard?.chartTitle ?? "Estados de Mis Radicaciones" : "Estados de Comercios"}
             </CardTitle>
           </CardHeader>
           <CardContent className="p-0 sm:p-6 w-full min-w-0 flex items-center justify-center">

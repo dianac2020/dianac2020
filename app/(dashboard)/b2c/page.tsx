@@ -5,13 +5,9 @@ import prisma from "@/lib/prisma";
 import type { Prisma } from "@prisma/client";
 
 export default async function B2CPage() {
-  if (process.env.NODE_ENV === "production") {
-    redirect("/overview");
-  }
-
   const user = await getCurrentUser();
   if (!user) redirect("/login");
-  if (!["ADMIN", "OPERADOR", "COMERCIO", "CLIENTE"].includes(user.role)) redirect("/overview");
+  if (user.role !== "CLIENTE") redirect("/overview");
 
   type ClientWithPortfolio = Prisma.ClientGetPayload<{
     include: {
@@ -21,28 +17,26 @@ export default async function B2CPage() {
   }>;
 
   let clientRecord: ClientWithPortfolio | null = null;
-  if (user.role === "CLIENTE") {
-    const clientId = user.clientId ?? "";
-    if (!clientId) redirect("/login");
-    clientRecord = await prisma.client.findUnique({
-      where: { id: clientId },
-      include: {
-        loans: {
-          include: { installments: { orderBy: { number: "asc" } } },
-          orderBy: { createdAt: "desc" },
-        },
-        creditChecks: { orderBy: { createdAt: "desc" }, take: 10 },
+  const clientId = user.clientId ?? "";
+  if (!clientId) redirect("/login");
+  clientRecord = await prisma.client.findUnique({
+    where: { id: clientId },
+    include: {
+      loans: {
+        include: { installments: { orderBy: { number: "asc" } } },
+        orderBy: { createdAt: "desc" },
       },
-    });
-  }
+      creditChecks: { orderBy: { createdAt: "desc" }, take: 10 },
+    },
+  });
 
   return (
     <div className="space-y-6">
       <h2 className="text-3xl font-bold tracking-tight text-foreground">Portal Cliente</h2>
       <CustomerPortal
-        mode={user.role === "CLIENTE" ? "self" : "lookup"}
+        mode="self"
         initialPortfolio={
-          user.role === "CLIENTE" && clientRecord
+          clientRecord
             ? {
                 success: true,
                 client: {

@@ -321,7 +321,7 @@ export function AdvisorCommerceCorrectionDialog({
 
         <DialogFooter className="gap-2 sm:justify-between">
           <div className="text-xs text-muted-foreground">
-            Al reenviar, el expediente volverá a la bandeja de Aprobaciones del Oficial de Cumplimiento.
+            Al reenviar, el expediente volverá a la bandeja de Auditoría del Oficial de Cumplimiento.
           </div>
           <div className="flex flex-col gap-2 sm:flex-row">
             <Button type="button" variant="outline" onClick={() => setOpen(false)} disabled={loading}>

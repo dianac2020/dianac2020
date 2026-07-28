@@ -8,11 +8,10 @@ import { redirect } from "next/navigation";
 export default async function SettingsPage() {
   const user = await getCurrentUser();
   if (!user) redirect("/login");
-  if (user.role !== "ADMIN") redirect("/overview");
 
   return (
     <div className="space-y-6">
-      <h2 className="text-3xl font-bold tracking-tight text-foreground">Configuración</h2>
+      <h2 className="text-3xl font-bold tracking-tight text-foreground">Perfil</h2>
 
       <div className="grid gap-6 md:grid-cols-2">
         <Card>

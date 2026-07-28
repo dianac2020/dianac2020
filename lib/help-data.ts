@@ -47,7 +47,7 @@ export const helpArticles: HelpArticle[] = [
 Este demo está enfocado en el flujo de vinculación de comercios y registro de ventas con evidencias.
 
 - Vinculación de comercios (onboarding).
-- Aprobaciones por roles (cumplimiento y asesor comercial).
+- Auditoría por roles (cumplimiento y asesor comercial).
 - Registro de ventas y carga de evidencias.
 - Captura de GPS en evidencia de entrega.
 
@@ -55,7 +55,7 @@ Este demo está enfocado en el flujo de vinculación de comercios y registro de 
 
 1. Dashboard: KPIs filtrados por la gestión del asesor o del rol activo.
 2. Comercios: radicación de empresas y carga del expediente obligatorio.
-3. Aprobaciones: seguimiento del trámite o validación jurídica según el rol.
+3. Auditoría: seguimiento del trámite o validación jurídica según el rol.
 4. Ventas: registro de ventas y evidencias.
 `,
   },

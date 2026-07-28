@@ -1,16 +1,12 @@
 import { redirect } from "next/navigation";
 import prisma from "@/lib/prisma";
 import { getCurrentUser } from "@/app/auth-actions";
-import { AvantiVisitDetailDialog } from "@/components/admin/avanti-visit-detail-dialog";
-import { Badge } from "@/components/ui/badge";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { SupervisorControlBoard } from "@/components/admin/supervisor-control-board";
 import {
   AVANTI_STATUS_APPROVED,
   AVANTI_STATUS_PENDING,
   AVANTI_STATUS_REJECTED,
   COMPLIANCE_DECISION_APPROVED,
-  getAvantiStatusLabel,
 } from "@/lib/commerce-flow";
 
 function getStatusClassName(status: string) {
@@ -21,6 +17,17 @@ function getStatusClassName(status: string) {
       return "border-rose-200 bg-rose-50 text-rose-700";
     default:
       return "border-amber-200 bg-amber-50 text-amber-700";
+  }
+}
+
+function getStatusLabel(status: string) {
+  switch (status) {
+    case AVANTI_STATUS_APPROVED:
+      return "Aprobado";
+    case AVANTI_STATUS_REJECTED:
+      return "Rechazado";
+    default:
+      return "Pendiente";
   }
 }
 
@@ -56,143 +63,78 @@ export default async function AdminAvantiPage() {
     },
   });
 
-  const pendingCount = visits.filter((visit) => visit.avantiStatus === AVANTI_STATUS_PENDING).length;
-  const approvedCount = visits.filter((visit) => visit.avantiStatus === AVANTI_STATUS_APPROVED).length;
-  const rejectedCount = visits.filter((visit) => visit.avantiStatus === AVANTI_STATUS_REJECTED).length;
-
   const dateFormatter = new Intl.DateTimeFormat("es-CO", {
     timeZone: "America/Bogota",
     dateStyle: "medium",
     timeStyle: "short",
   });
+  const currentMonth = new Date();
+  const currentMonthStart = new Date(currentMonth.getFullYear(), currentMonth.getMonth(), 1);
+  const fortyEightHoursAgo = Date.now() - 48 * 60 * 60 * 1000;
+
+  const rows = visits.map((visit) => {
+    const validationStatus = visit.avantiStatus;
+
+    return {
+      id: visit.id,
+      businessName: visit.businessName,
+      nit: visit.nit,
+      validationStatus:
+        validationStatus === AVANTI_STATUS_APPROVED
+          ? ("APROBADO" as const)
+          : validationStatus === AVANTI_STATUS_REJECTED
+            ? ("RECHAZADO" as const)
+            : ("PENDIENTE" as const),
+      validationStatusLabel: getStatusLabel(validationStatus),
+      validationStatusClassName: getStatusClassName(validationStatus),
+      supervisorResponsible: "Supervisor de Contrato",
+      updatedAtLabel: dateFormatter.format(visit.updatedAt),
+      observation:
+        visit.avantiNotes?.trim()
+          ? visit.avantiNotes
+          : validationStatus === AVANTI_STATUS_REJECTED
+            ? "Se requiere subsanar soportes antes de cerrar la validación."
+            : validationStatus === AVANTI_STATUS_APPROVED
+              ? "Expediente validado técnicamente sin hallazgos pendientes."
+              : "Validación en curso dentro del flujo operativo del supervisor.",
+      legalRep: visit.legalRep,
+      businessLine: visit.businessLine,
+      verifiedLocal: visit.avantiVerifiedLocal,
+      verifiedRep: visit.avantiVerifiedRep,
+      verifiedExperience: visit.avantiVerifiedExperience,
+      notes: visit.avantiNotes,
+      updatedAt: visit.updatedAt,
+    };
+  });
+
+  const pendingCount = rows.filter((row) => row.validationStatus === "PENDIENTE").length;
+  const approvedCount = rows.filter((row) => row.validationStatus === "APROBADO").length;
+  const rejectedCount = rows.filter((row) => row.validationStatus === "RECHAZADO").length;
+  const overdueCount = rows.filter(
+    (row) => row.validationStatus === "PENDIENTE" && row.updatedAt.getTime() <= fortyEightHoursAgo,
+  ).length;
+  const approvedThisMonthCount = rows.filter(
+    (row) => row.validationStatus === "APROBADO" && row.updatedAt >= currentMonthStart,
+  ).length;
+  const rejectionRate = rows.length === 0 ? 0 : (rejectedCount / rows.length) * 100;
 
   return (
     <div className="space-y-6">
       <div>
         <h2 className="text-3xl font-bold tracking-tight text-foreground">Control Supervisor del Contrato</h2>
         <p className="mt-2 text-sm text-muted-foreground">
-          Audite el estado de las validaciones realizadas por el supervisor y revise sus observaciones.
+          Analice el historial de gestión, rendimiento y cumplimiento de las validaciones del rol supervisor.
         </p>
       </div>
-
-      <div className="grid gap-4 sm:grid-cols-3">
-        <Card>
-          <CardHeader className="pb-2">
-            <CardTitle className="text-sm font-medium text-muted-foreground">Pendientes</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className="text-3xl font-bold text-amber-600">{pendingCount}</div>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardHeader className="pb-2">
-            <CardTitle className="text-sm font-medium text-muted-foreground">Aprobadas</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className="text-3xl font-bold text-emerald-600">{approvedCount}</div>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardHeader className="pb-2">
-            <CardTitle className="text-sm font-medium text-muted-foreground">Rechazadas</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className="text-3xl font-bold text-rose-600">{rejectedCount}</div>
-          </CardContent>
-        </Card>
-      </div>
-
-      <Card>
-        <CardHeader>
-          <CardTitle>Estado de validaciones del supervisor</CardTitle>
-        </CardHeader>
-        <CardContent>
-          {visits.length === 0 ? (
-            <div className="rounded-xl border border-dashed border-border bg-muted/20 p-6 text-sm text-muted-foreground">
-              Aun no hay comercios enviados a la etapa de validacion del supervisor de contrato.
-            </div>
-          ) : (
-            <>
-              <div className="space-y-3 sm:hidden">
-                {visits.map((visit) => (
-                  <div key={visit.id} className="rounded-xl border border-border bg-background p-4 shadow-sm">
-                    <div className="flex items-start justify-between gap-3">
-                      <div className="min-w-0">
-                        <div className="font-semibold text-foreground">{visit.businessName}</div>
-                        <div className="mt-1 text-sm text-muted-foreground">{visit.nit}</div>
-                      </div>
-                      <Badge variant="outline" className={getStatusClassName(visit.avantiStatus)}>
-                        {getAvantiStatusLabel(visit.avantiStatus)}
-                      </Badge>
-                    </div>
-                    <div className="mt-3 flex items-center justify-between gap-3">
-                      <div className="text-xs text-muted-foreground">
-                        Actualizado: {dateFormatter.format(visit.updatedAt)}
-                      </div>
-                      <AvantiVisitDetailDialog
-                        businessName={visit.businessName}
-                        nit={visit.nit}
-                        avantiStatus={visit.avantiStatus}
-                        legalRep={visit.legalRep}
-                        businessLine={visit.businessLine}
-                        updatedAtLabel={dateFormatter.format(visit.updatedAt)}
-                        verifiedLocal={visit.avantiVerifiedLocal}
-                        verifiedRep={visit.avantiVerifiedRep}
-                        verifiedExperience={visit.avantiVerifiedExperience}
-                        notes={visit.avantiNotes}
-                      />
-                    </div>
-                  </div>
-                ))}
-              </div>
-
-              <div className="hidden overflow-x-auto sm:block">
-                <Table className="min-w-[860px]">
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead>Comercio</TableHead>
-                      <TableHead>NIT</TableHead>
-                      <TableHead>Estado de validación</TableHead>
-                      <TableHead>Última actualización</TableHead>
-                      <TableHead>Detalle</TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {visits.map((visit) => (
-                      <TableRow key={visit.id}>
-                        <TableCell className="font-medium">{visit.businessName}</TableCell>
-                        <TableCell>{visit.nit}</TableCell>
-                        <TableCell>
-                          <Badge variant="outline" className={getStatusClassName(visit.avantiStatus)}>
-                            {getAvantiStatusLabel(visit.avantiStatus)}
-                          </Badge>
-                        </TableCell>
-                        <TableCell className="whitespace-nowrap text-sm text-muted-foreground">
-                          {dateFormatter.format(visit.updatedAt)}
-                        </TableCell>
-                        <TableCell>
-                          <AvantiVisitDetailDialog
-                            businessName={visit.businessName}
-                            nit={visit.nit}
-                            avantiStatus={visit.avantiStatus}
-                            legalRep={visit.legalRep}
-                            businessLine={visit.businessLine}
-                            updatedAtLabel={dateFormatter.format(visit.updatedAt)}
-                            verifiedLocal={visit.avantiVerifiedLocal}
-                            verifiedRep={visit.avantiVerifiedRep}
-                            verifiedExperience={visit.avantiVerifiedExperience}
-                            notes={visit.avantiNotes}
-                          />
-                        </TableCell>
-                      </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
-              </div>
-            </>
-          )}
-        </CardContent>
-      </Card>
+      <SupervisorControlBoard
+        rows={rows}
+        pendingCount={pendingCount}
+        overdueCount={overdueCount}
+        approvedCount={approvedCount}
+        approvedThisMonthCount={approvedThisMonthCount}
+        rejectedCount={rejectedCount}
+        rejectionRate={rejectionRate}
+      />
     </div>
   );
 }

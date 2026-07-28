@@ -29,7 +29,11 @@ export default async function DashboardLayout({
           </div>
         </main>
       </div>
-      <BottomNav userRole={user.role} sidebarComponent={<Sidebar isMobile />} />
+      <BottomNav
+        userRole={user.role}
+        userCanCreateAdvisors={user.canCreateAdvisors === true}
+        sidebarComponent={<Sidebar isMobile />}
+      />
     </div>
   );
 }

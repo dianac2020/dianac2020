@@ -7,7 +7,7 @@ import { headers } from "next/headers";
 import { hash } from "bcryptjs";
 import { getCurrentUser } from "@/app/auth-actions";
 import crypto from "node:crypto";
-import type { AdvisorDirectoryItem } from "@/lib/advisors";
+import type { AdvisorDirectoryItem, AdvisorPerformanceSummaryItem } from "@/lib/advisors";
 import {
   ADVISOR_DIRECTORY_ACTION_KEY,
   ADVISOR_PERMISSION_ACTION_KEYS,
@@ -20,6 +20,7 @@ import {
 } from "@/lib/advisor-module";
 import {
   INTERNAL_USER_ROLES,
+  OFFICIAL_INTERNAL_USER_EMAILS,
   isInternalUserRole,
   type InternalUserDirectoryItem,
 } from "@/lib/internal-users";
@@ -938,6 +939,7 @@ export async function createCommerce(formData: FormData) {
       select: { id: true, attachments: { select: { id: true } } },
     });
     revalidatePath("/commerces");
+    revalidatePath("/tracking");
     revalidatePath("/approvals");
     revalidatePath("/overview");
     return {
@@ -1046,6 +1048,7 @@ export async function uploadCommerceDocs(commerceId: string, formData: FormData)
       }),
     ]);
     revalidatePath("/commerces");
+    revalidatePath("/tracking");
     revalidatePath("/approvals");
     revalidatePath("/overview");
     return { success: true };
@@ -1145,6 +1148,8 @@ export async function complianceApproveCommerce(input: {
       }),
     ]);
     revalidatePath("/approvals");
+    revalidatePath("/tracking");
+    revalidatePath("/avanti/dashboard");
     revalidatePath("/commerces");
     revalidatePath("/overview");
     return { success: true };
@@ -1253,6 +1258,7 @@ export async function rejectCommerce(input: {
     ]);
     revalidatePath("/approvals");
     revalidatePath("/commerces");
+    revalidatePath("/tracking");
     revalidatePath("/overview");
     return { success: true };
   } catch {
@@ -1333,6 +1339,7 @@ export async function submitAvantiVisit(input: {
     revalidatePath("/contracts");
     revalidatePath("/overview");
     revalidatePath("/commerces");
+    revalidatePath("/tracking");
 
     return { success: true };
   } catch (error) {
@@ -2071,12 +2078,12 @@ export async function sendCommerceContractForSignature(input: { commerceId: stri
     revalidatePath("/contracts");
     revalidatePath(`/contract-sign/${linkToken}`);
 
-    const appUrl = process.env.APP_BASE_URL?.trim() || process.env.NEXT_PUBLIC_APP_BASE_URL?.trim() || "";
-    const absoluteSigningUrl = appUrl ? `${appUrl.replace(/\/$/, "")}/contract-sign/${linkToken}` : null;
+    const signingPath = `/contract-sign/${linkToken}`;
+    const absoluteSigningUrl = new URL(signingPath, getAppBaseUrl()).toString();
     const emailResult = await sendEmailViaResend({
       to: recipientEmail,
       subject: `Firma del contrato - ${commerce.businessName}`,
-      html: `<p>Se ha generado un enlace de firma para el contrato del comercio <strong>${commerce.businessName}</strong>.</p><p><a href="${absoluteSigningUrl || `/contract-sign/${linkToken}`}">Abrir enlace de firma</a></p>`,
+      html: `<p>Se ha generado un enlace de firma para el contrato del comercio <strong>${commerce.businessName}</strong>.</p><p><a href="${absoluteSigningUrl}">Abrir enlace de firma</a></p>`,
     });
 
     if (!emailResult.ok) {
@@ -2086,7 +2093,7 @@ export async function sendCommerceContractForSignature(input: { commerceId: stri
     return {
       success: true as const,
       email: recipientEmail,
-      signingUrl: `/contract-sign/${linkToken}`,
+      signingUrl: signingPath,
     };
   } catch (error) {
     return {
@@ -2386,8 +2393,11 @@ export async function activateCommerce(formData: FormData) {
     });
 
     revalidatePath("/contracts");
+    revalidatePath("/financial-manager/activation-history");
     revalidatePath("/overview");
     revalidatePath("/commerces");
+    revalidatePath("/tracking");
+    revalidatePath("/sales");
     return { success: true, commerceCode: result.commerceCode };
   } catch (error) {
     return {
@@ -2447,6 +2457,28 @@ function mapAdvisorDirectoryItem(
     hojaVidaUrl: hojaVidaDoc ? buildUserDocumentUrl(hojaVidaDoc) : null,
     active: advisor.active,
   };
+}
+
+function shouldDisplayAdvisorInCommercialModule(advisor: {
+  name: string;
+  email: string;
+}) {
+  const normalizedEmail = advisor.email.trim().toLowerCase();
+  const normalizedName = advisor.name.trim().toLowerCase();
+
+  if ((OFFICIAL_INTERNAL_USER_EMAILS as readonly string[]).includes(normalizedEmail)) {
+    return false;
+  }
+
+  if (normalizedEmail.endsWith("@advisor.local")) {
+    return false;
+  }
+
+  if (normalizedName.startsWith("pruebas ")) {
+    return false;
+  }
+
+  return true;
 }
 
 export async function getAdvisorModuleRoles() {
@@ -2570,13 +2602,100 @@ export async function getAdvisorDirectory() {
 
     return {
       success: true,
-      advisors: advisors.map(mapAdvisorDirectoryItem),
+      advisors: advisors
+        .filter(shouldDisplayAdvisorInCommercialModule)
+        .map(mapAdvisorDirectoryItem),
     };
   } catch {
     return {
       success: false,
       error: "No se pudo consultar el directorio de asesores",
       advisors: [] as AdvisorDirectoryItem[],
+    };
+  }
+}
+
+export async function getAdvisorPerformanceSummary() {
+  const auth = await requireUser();
+  if (!auth.ok) {
+    return {
+      success: false,
+      error: auth.error,
+      advisors: [] as AdvisorPerformanceSummaryItem[],
+    };
+  }
+
+  if (!canManageAdvisorDirectory(auth.user)) {
+    return {
+      success: false,
+      error: "No autorizado",
+      advisors: [] as AdvisorPerformanceSummaryItem[],
+    };
+  }
+
+  try {
+    const advisors = await prisma.user.findMany({
+      where: { role: { in: [...ADVISOR_COMPATIBLE_ROLES] } },
+      orderBy: [{ createdAt: "desc" }],
+      select: {
+        id: true,
+        codigoAsesor: true,
+        name: true,
+        email: true,
+        cedula: true,
+        direccionResidencia: true,
+        active: true,
+        documents: {
+          where: { name: { in: ADVISOR_PERSONAL_DOCUMENTS.map((doc) => doc.key) } },
+          orderBy: { createdAt: "desc" },
+          select: {
+            id: true,
+            name: true,
+            url: true,
+            content: true,
+          },
+        },
+        advisorOwnedCommerces: {
+          select: {
+            id: true,
+            sales: {
+              select: {
+                saleValue: true,
+              },
+            },
+          },
+        },
+      },
+    });
+
+    return {
+      success: true,
+      advisors: advisors
+        .filter(shouldDisplayAdvisorInCommercialModule)
+        .map((advisor) => {
+          const linkedCommerces = advisor.advisorOwnedCommerces.length;
+          const totalSales = advisor.advisorOwnedCommerces.reduce((commerceAccumulator, commerce) => {
+            return (
+              commerceAccumulator +
+              commerce.sales.reduce((salesAccumulator, sale) => salesAccumulator + Number(sale.saleValue), 0)
+            );
+          }, 0);
+          const generatedCommissions = totalSales * 0.1;
+
+          return {
+            advisor: mapAdvisorDirectoryItem(advisor),
+            linkedCommerces,
+            totalSales,
+            generatedCommissions,
+            status: advisor.active ? (totalSales > 0 ? "Activo" : "Sin ventas") : "Inactivo",
+          };
+        }),
+    };
+  } catch {
+    return {
+      success: false,
+      error: "No se pudo consultar el resumen comercial de asesores",
+      advisors: [] as AdvisorPerformanceSummaryItem[],
     };
   }
 }

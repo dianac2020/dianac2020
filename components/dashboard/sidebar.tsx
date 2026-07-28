@@ -3,7 +3,7 @@ import { getRoleLabel } from "@/lib/ui-copy";
 import { getCurrentUser } from "@/app/auth-actions";
 import { SidebarAccountActions } from "@/components/dashboard/sidebar-account-actions";
 import { SidebarNavLink, type SidebarIconName } from "@/components/dashboard/sidebar-nav-link";
-import { isAdvisorRole } from "@/lib/role-access";
+import { isAdvisorRole, isStandardAdvisor } from "@/lib/role-access";
 import Image from "next/image";
 
 interface SidebarProps {
@@ -61,6 +61,24 @@ export async function Sidebar({ isMobile }: SidebarProps = {}) {
     },
   ];
 
+  const standardAdvisorSidebarItems: SidebarItem[] = [
+    {
+      title: "Comercios",
+      href: "/commerces",
+      iconName: "Store",
+    },
+    {
+      title: "Seguimiento",
+      href: "/tracking",
+      iconName: "Gauge",
+    },
+    {
+      title: "Perfil",
+      href: "/settings",
+      iconName: "Settings",
+    },
+  ];
+
   const commerceSidebarItems: SidebarItem[] = [
     {
       title: "Panel Ventas",
@@ -93,7 +111,7 @@ export async function Sidebar({ isMobile }: SidebarProps = {}) {
       roles: ['ADMIN', 'OPERADOR', 'ASESOR', 'ASESOR_COMERCIAL', 'COMERCIO']
     },
     {
-      title: "Aprobaciones",
+      title: "Auditoría",
       href: "/approvals",
       iconName: "BadgeCheck",
       roles: ['ADMIN', 'OFICIAL_CUMPLIMIENTO']
@@ -111,6 +129,12 @@ export async function Sidebar({ isMobile }: SidebarProps = {}) {
       roles: ['GESTOR_FINANCIERO']
     },
     {
+      title: "Historial de Activados",
+      href: "/financial-manager/activation-history",
+      iconName: "ClipboardList",
+      roles: ['GESTOR_FINANCIERO']
+    },
+    {
       title: "Ventas",
       href: "/sales",
       iconName: "ReceiptText",
@@ -120,7 +144,7 @@ export async function Sidebar({ isMobile }: SidebarProps = {}) {
       title: "Portal Cliente",
       href: "/b2c",
       iconName: "Landmark",
-      roles: ['ADMIN', 'OPERADOR', 'COMERCIO', 'CLIENTE']
+      roles: ['CLIENTE']
     },
     {
       title: "Usuarios",
@@ -152,7 +176,9 @@ export async function Sidebar({ isMobile }: SidebarProps = {}) {
     user?.role === "COMERCIO"
       ? commerceSidebarItems
       : isAdvisorRole(user?.role)
-        ? advisorSidebarItems.filter((item) => item.href !== "/advisors" || user?.canCreateAdvisors === true)
+        ? isStandardAdvisor(user ?? undefined)
+          ? standardAdvisorSidebarItems
+          : advisorSidebarItems.filter((item) => item.href !== "/advisors" || user?.canCreateAdvisors === true)
         : defaultSidebarItems;
 
   return (

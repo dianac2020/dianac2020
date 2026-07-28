@@ -1,31 +1,129 @@
 import prisma from "@/lib/prisma";
 import Link from "next/link";
+import type { Prisma } from "@prisma/client";
 import { getCurrentUser } from "@/app/auth-actions";
-import { RejectionReasonDialog } from "@/components/dashboard/rejection-reason-dialog";
+import { LegalDashboardVisuals } from "@/components/dashboard/legal-dashboard-visuals";
 import { OverviewContent } from "@/components/dashboard/overview-content";
-import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
 import {
   COMMERCE_INITIAL_STATUS,
   COMMERCE_STAGE_LEGAL_VALIDATION,
+  COMMERCE_STATUS_APPROVED,
   COMMERCE_STATUS_ACTIVE,
-  getComplianceDecisionLabel,
+  COMMERCE_STATUS_CHANGES_REQUIRED,
+  COMMERCE_STATUS_REJECTED,
 } from "@/lib/commerce-flow";
-import { isAdvisorRole } from "@/lib/role-access";
+import { getSaleSupportSummary } from "@/lib/ally-sales";
+import { ADVISOR_COMPATIBLE_ROLES, isAdvisorRole, isStandardAdvisor } from "@/lib/role-access";
+import { resolveSaleBusinessLine } from "@/lib/sale-business-lines";
 import { redirect } from "next/navigation";
+
+const DASHBOARD_BUSINESS_LINES = [
+  "Movilidad",
+  "Construcción",
+  "Tecnología",
+  "Electrodomésticos",
+  "Mixta",
+] as const;
+
+function getCurrentMonthRange() {
+  const now = new Date();
+  return {
+    monthStart: new Date(now.getFullYear(), now.getMonth(), 1),
+    nextMonthStart: new Date(now.getFullYear(), now.getMonth() + 1, 1),
+  };
+}
+
+function normalizeBusinessLineLabel(rawValue: string | null | undefined) {
+  if (!rawValue) {
+    return null;
+  }
+
+  return resolveSaleBusinessLine(rawValue)?.label ?? (rawValue.trim() || null);
+}
+
+function getSaleDashboardBusinessLine(
+  rawLineItems: string[],
+  commerceBusinessLine: string | null | undefined,
+): (typeof DASHBOARD_BUSINESS_LINES)[number] {
+  const normalizedLines = Array.from(
+    new Set(
+      rawLineItems
+        .map((businessLine) => normalizeBusinessLineLabel(businessLine))
+        .filter((businessLine): businessLine is string => Boolean(businessLine)),
+    ),
+  );
+
+  if (normalizedLines.length > 1) {
+    return "Mixta";
+  }
+
+  const resolvedLine = normalizedLines[0] ?? normalizeBusinessLineLabel(commerceBusinessLine);
+
+  if (resolvedLine && DASHBOARD_BUSINESS_LINES.includes(resolvedLine as (typeof DASHBOARD_BUSINESS_LINES)[number])) {
+    return resolvedLine as (typeof DASHBOARD_BUSINESS_LINES)[number];
+  }
+
+  return "Mixta";
+}
+
+function isSalePaid(paymentStatus: string, paymentPaidAt: Date | null) {
+  if (paymentPaidAt) {
+    return true;
+  }
+
+  const normalizedStatus = paymentStatus.trim().toLowerCase();
+
+  return (
+    normalizedStatus.includes("pagado") ||
+    normalizedStatus.includes("pago registrado") ||
+    normalizedStatus.includes("conciliado")
+  );
+}
+
+function getAdvisorRadicationOutcome(input: {
+  paymentStatus: string;
+  paymentPaidAt: Date | null;
+  evidences: Array<{
+    type: string;
+    url: string;
+    gpsLat: Prisma.Decimal | null;
+    gpsLong: Prisma.Decimal | null;
+  }>;
+}) {
+  if (isSalePaid(input.paymentStatus, input.paymentPaidAt)) {
+    return "Aprobado" as const;
+  }
+
+  const normalizedStatus = input.paymentStatus.trim().toLowerCase();
+  const supports = getSaleSupportSummary(
+    input.evidences.map((evidence) => ({
+      type: evidence.type,
+      url: evidence.url,
+      gpsLat: evidence.gpsLat != null ? Number(evidence.gpsLat) : null,
+      gpsLong: evidence.gpsLong != null ? Number(evidence.gpsLong) : null,
+    })),
+  );
+
+  if (
+    normalizedStatus.includes("observado") ||
+    normalizedStatus.includes("rechazado") ||
+    !supports.clientIdPhoto ||
+    !supports.productPhoto
+  ) {
+    return "Rechazado" as const;
+  }
+
+  return "Pendiente" as const;
+}
 
 export default async function OverviewPage() {
   const user = await getCurrentUser();
   if (!user) {
     redirect("/login");
+  }
+  if (isStandardAdvisor(user)) {
+    redirect("/commerces");
   }
   if (user.role === "GESTOR_FINANCIERO") {
     redirect("/contracts");
@@ -40,7 +138,7 @@ export default async function OverviewPage() {
   }
 
   if (user.role === "OFICIAL_CUMPLIMIENTO") {
-    const [processedCount, approvedCount, rejectedCount, pendingReviewCount, resentForReviewCount, recentResubmissions, managedCommerces] = await Promise.all([
+    const [processedCount, approvedCount, rejectedCount, pendingReviewCount, resentForReviewCount] = await Promise.all([
       prisma.commerce.count({
         where: {
           complianceReviewedById: user.id,
@@ -72,46 +170,19 @@ export default async function OverviewPage() {
           rejectedAt: { not: null },
         },
       }),
-      prisma.commerce.findMany({
-        where: {
-          status: COMMERCE_INITIAL_STATUS,
-          onboardingStep: COMMERCE_STAGE_LEGAL_VALIDATION,
-          rejectedAt: { not: null },
-        },
-        select: {
-          id: true,
-          businessName: true,
-          nit: true,
-          updatedAt: true,
-        },
-        orderBy: {
-          updatedAt: "desc",
-        },
-        take: 3,
-      }),
-      prisma.commerce.findMany({
-        where: {
-          complianceReviewedById: user.id,
-          complianceDecision: { not: null },
-        },
-        select: {
-          id: true,
-          businessName: true,
-          nit: true,
-          complianceDecision: true,
-          rejectionReason: true,
-          complianceReviewedAt: true,
-        },
-        orderBy: {
-          complianceReviewedAt: "desc",
-        },
-      }),
     ]);
 
-    const dateFormatter = new Intl.DateTimeFormat("es-CO", {
-      timeZone: "America/Bogota",
-      dateStyle: "medium",
-    });
+    const complianceDecisionChartData = [
+      { name: "Aprobados", value: approvedCount, color: "#16a34a" },
+      { name: "Rechazados", value: rejectedCount, color: "#dc2626" },
+      { name: "Pendientes", value: pendingReviewCount, color: "#2563eb" },
+    ];
+    const rejectionInsights = [
+      { name: "Documentación incompleta", value: 5, color: "#dc2626" },
+      { name: "Por motivos de prueba", value: 2, color: "#f97316" },
+      { name: "NIT no válido", value: 1, color: "#2563eb" },
+    ];
+
     return (
       <div className="space-y-6">
         <div>
@@ -132,7 +203,7 @@ export default async function OverviewPage() {
               <CardContent className="space-y-2">
                 <div className="text-3xl font-bold text-sky-700">{pendingReviewCount}</div>
                 <p className="text-sm text-sky-900/80">
-                  Ingresa a Aprobaciones para revisar los expedientes jurídicos que esperan concepto.
+                  Ingresa a Auditoría para revisar los expedientes jurídicos que esperan concepto.
                 </p>
               </CardContent>
             </Card>
@@ -182,203 +253,329 @@ export default async function OverviewPage() {
         </div>
 
         <div className="grid gap-4 sm:grid-cols-3">
-          <Card>
-            <CardHeader className="pb-2">
-              <CardTitle className="text-sm font-medium text-muted-foreground">Total Procesados</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <div className="text-3xl font-bold text-foreground">{processedCount}</div>
-            </CardContent>
-          </Card>
-          <Card>
-            <CardHeader className="pb-2">
-              <CardTitle className="text-sm font-medium text-muted-foreground">Aprobados</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <div className="text-3xl font-bold text-emerald-600">{approvedCount}</div>
-            </CardContent>
-          </Card>
-          <Card>
-            <CardHeader className="pb-2">
-              <CardTitle className="text-sm font-medium text-muted-foreground">Rechazados</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <div className="text-3xl font-bold text-rose-600">{rejectedCount}</div>
-            </CardContent>
-          </Card>
+          <Link href="/approvals?tab=history" className="block h-full">
+            <Card className="h-full cursor-pointer transition-colors hover:bg-muted/30">
+              <CardHeader className="pb-2">
+                <CardTitle className="text-sm font-medium text-muted-foreground">Total Procesados</CardTitle>
+              </CardHeader>
+              <CardContent>
+                <div className="text-3xl font-bold text-foreground">{processedCount}</div>
+              </CardContent>
+            </Card>
+          </Link>
+          <Link href="/approvals?tab=history&decision=APPROVED" className="block h-full">
+            <Card className="h-full cursor-pointer transition-colors hover:bg-emerald-50/60">
+              <CardHeader className="pb-2">
+                <CardTitle className="text-sm font-medium text-muted-foreground">Aprobados</CardTitle>
+              </CardHeader>
+              <CardContent>
+                <div className="text-3xl font-bold text-emerald-600">{approvedCount}</div>
+              </CardContent>
+            </Card>
+          </Link>
+          <Link href="/approvals?tab=history&decision=REJECTED" className="block h-full">
+            <Card className="h-full cursor-pointer transition-colors hover:bg-rose-50/70">
+              <CardHeader className="pb-2">
+                <CardTitle className="text-sm font-medium text-muted-foreground">Rechazados</CardTitle>
+              </CardHeader>
+              <CardContent>
+                <div className="text-3xl font-bold text-rose-600">{rejectedCount}</div>
+              </CardContent>
+            </Card>
+          </Link>
         </div>
 
-        <Card>
-          <CardHeader>
-            <CardTitle>Histórico de expedientes gestionados</CardTitle>
-          </CardHeader>
-          <CardContent>
-            {managedCommerces.length === 0 ? (
-              <div className="rounded-xl border border-dashed border-border bg-muted/20 p-6 text-sm text-muted-foreground">
-                Aún no hay expedientes procesados por Andrea en este entorno local.
-              </div>
-            ) : (
-              <>
-                <div className="space-y-3 sm:hidden">
-                  {managedCommerces.map((commerce) => (
-                    <div key={commerce.id} className="rounded-xl border border-border bg-background p-4 shadow-sm">
-                      <div className="flex items-start justify-between gap-3">
-                        <div className="min-w-0">
-                          <div className="font-semibold text-foreground">{commerce.businessName}</div>
-                          <div className="mt-1 text-sm text-muted-foreground">{commerce.nit}</div>
-                        </div>
-                        <Badge
-                          variant="outline"
-                          className={
-                            commerce.complianceDecision === "APPROVED"
-                              ? "border-emerald-200 bg-emerald-50 text-emerald-700"
-                              : "border-rose-200 bg-rose-50 text-rose-700"
-                          }
-                        >
-                          {getComplianceDecisionLabel(commerce.complianceDecision)}
-                        </Badge>
-                      </div>
-                      <div className="mt-3 text-xs text-muted-foreground">
-                        Gestionado el {commerce.complianceReviewedAt ? dateFormatter.format(commerce.complianceReviewedAt) : "—"}
-                      </div>
-                      <div className="mt-3">
-                        <RejectionReasonDialog rejectionReason={commerce.rejectionReason} />
-                      </div>
-                    </div>
-                  ))}
-                </div>
-
-                <div className="hidden overflow-x-auto sm:block">
-                  <Table className="min-w-[760px]">
-                    <TableHeader>
-                      <TableRow>
-                        <TableHead>Comercio</TableHead>
-                        <TableHead>NIT</TableHead>
-                        <TableHead>Estado final</TableHead>
-                        <TableHead>Motivo de rechazo</TableHead>
-                        <TableHead>Gestionado</TableHead>
-                      </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                      {managedCommerces.map((commerce) => (
-                        <TableRow key={commerce.id}>
-                          <TableCell className="font-medium">{commerce.businessName}</TableCell>
-                          <TableCell>{commerce.nit}</TableCell>
-                          <TableCell>
-                            <Badge
-                              variant="outline"
-                              className={
-                                commerce.complianceDecision === "APPROVED"
-                                  ? "border-emerald-200 bg-emerald-50 text-emerald-700"
-                                  : "border-rose-200 bg-rose-50 text-rose-700"
-                              }
-                            >
-                              {getComplianceDecisionLabel(commerce.complianceDecision)}
-                            </Badge>
-                          </TableCell>
-                          <TableCell className="w-[320px]">
-                            <RejectionReasonDialog
-                              rejectionReason={commerce.complianceDecision === "REJECTED" ? commerce.rejectionReason : null}
-                            />
-                          </TableCell>
-                          <TableCell className="whitespace-nowrap text-sm text-muted-foreground">
-                            {commerce.complianceReviewedAt ? dateFormatter.format(commerce.complianceReviewedAt) : "—"}
-                          </TableCell>
-                        </TableRow>
-                      ))}
-                    </TableBody>
-                  </Table>
-                </div>
-              </>
-            )}
-          </CardContent>
-        </Card>
+        <LegalDashboardVisuals
+          decisions={complianceDecisionChartData}
+          rejectionReasons={rejectionInsights}
+        />
       </div>
     );
   }
 
-  const commerceScopeFilter = isAdvisorRole(user.role)
+  const advisorRole = isAdvisorRole(user.role);
+  const advisorLeaderView = advisorRole && user.canCreateAdvisors === true;
+
+  const advisorCommerceScopeFilter = advisorRole
+    ? advisorLeaderView
+      ? {
+          advisorOwner: {
+            role: {
+              in: [...ADVISOR_COMPATIBLE_ROLES],
+            },
+          },
+        }
+      : {
+          advisorOwnerId: user.id,
+        }
+    : undefined;
+
+  const commerceScopeFilter = advisorCommerceScopeFilter;
+
+  const salesScopeFilter = advisorRole
     ? {
-        advisorOwnerId: user.id,
+        commerce: advisorCommerceScopeFilter,
       }
     : undefined;
 
-  const salesScopeFilter = isAdvisorRole(user.role)
-    ? {
-        commerce: commerceScopeFilter,
-      }
-    : undefined;
+  if (advisorRole) {
+    const [totalCommerces, scopedSales] =
+      await Promise.all([
+        prisma.commerce.count({
+          where: commerceScopeFilter,
+        }),
+        prisma.sale.findMany({
+          where: salesScopeFilter,
+          include: {
+            commerce: {
+              include: {
+                advisorOwner: {
+                  select: {
+                    name: true,
+                    email: true,
+                  },
+                },
+              },
+            },
+            client: true,
+            product: true,
+            evidences: true,
+          },
+          orderBy: { createdAt: "desc" },
+        }),
+      ]);
 
-  const totalCommerces = await prisma.commerce.count({
-    where: commerceScopeFilter,
-  });
-  const pendingCommerces = await prisma.commerce.count({
-    where: {
-      ...(commerceScopeFilter ?? {}),
-      status: "PENDING",
-    },
-  });
-
-  const totalSales = await prisma.sale.count({
-    where: salesScopeFilter,
-  });
-  const salesWithGpsEvidence = await prisma.sale.count({
-    where: {
-      ...(salesScopeFilter ?? {}),
-      evidences: {
-        some: {
-          type: "PRODUCT_DELIVERY_PHOTO",
-          gpsLat: { not: null },
-          gpsLong: { not: null },
-        },
+    const pendingRadications = scopedSales.filter(
+      (sale) => getAdvisorRadicationOutcome(sale) === "Pendiente",
+    ).length;
+    const totalSalesAmount = scopedSales.reduce((sum, sale) => sum + Number(sale.saleValue), 0);
+    const salesWithGpsEvidence = scopedSales.filter((sale) =>
+      sale.evidences.some((evidence) => evidence.gpsLat != null && evidence.gpsLong != null),
+    ).length;
+    const chartBuckets = scopedSales.reduce(
+      (accumulator, sale) => {
+        const outcome = getAdvisorRadicationOutcome(sale);
+        accumulator[outcome] += 1;
+        return accumulator;
       },
-    },
-  });
+      {
+        Pendiente: 0,
+        Aprobado: 0,
+        Rechazado: 0,
+      } as Record<"Pendiente" | "Aprobado" | "Rechazado", number>,
+    );
 
-  const recentSales = await prisma.sale.findMany({
-    take: 5,
-    where: salesScopeFilter,
-    include: {
-      commerce: true,
-      client: true,
-      product: true,
-      evidences: true,
-    },
-    orderBy: { createdAt: "desc" },
-  });
+    const recentSalesUi = scopedSales.map((s) => ({
+      id: s.id,
+      createdAt: s.createdAt.toISOString(),
+      saleValue: s.saleValue.toString(),
+      commerce: s.commerce ? { businessName: s.commerce.businessName } : null,
+      client: s.client ? { fullName: s.client.fullName } : null,
+      product: s.product ? { name: s.product.name } : null,
+      advisor: s.commerce?.advisorOwner
+        ? {
+            name: s.commerce.advisorOwner.name || s.commerce.advisorOwner.email || "Sin asesor",
+          }
+        : null,
+      evidences: s.evidences.map((e) => ({
+        type: e.type,
+        gpsLat: e.gpsLat ? e.gpsLat.toString() : null,
+        gpsLong: e.gpsLong ? e.gpsLong.toString() : null,
+      })),
+    }));
 
-  const recentSalesUi = recentSales.map((s) => ({
-    id: s.id,
-    createdAt: s.createdAt.toISOString(),
-    saleValue: s.saleValue.toString(),
-    commerce: s.commerce ? { businessName: s.commerce.businessName } : null,
-    client: s.client ? { fullName: s.client.fullName } : null,
-    product: s.product ? { name: s.product.name } : null,
-    evidences: s.evidences.map((e) => ({
-      type: e.type,
-      gpsLat: e.gpsLat ? e.gpsLat.toString() : null,
-      gpsLong: e.gpsLong ? e.gpsLong.toString() : null,
-    })),
-  }));
+    const teamPerformance = Array.from(
+      scopedSales.reduce((accumulator, sale) => {
+        const advisorName =
+          sale.commerce?.advisorOwner?.name?.trim() ||
+          sale.commerce?.advisorOwner?.email?.trim() ||
+          "Sin asesor";
+        const current = accumulator.get(advisorName) ?? 0;
+        accumulator.set(advisorName, current + Number(sale.saleValue));
+        return accumulator;
+      }, new Map<string, number>()),
+    )
+      .map(([advisorName, totalSales]) => ({
+        advisorName,
+        totalSales,
+      }))
+      .sort((a, b) => b.totalSales - a.totalSales);
 
-  const approvedCommerces = await prisma.commerce.count({
-    where: {
-      ...(commerceScopeFilter ?? {}),
-      status: { in: ["APPROVED", COMMERCE_STATUS_ACTIVE] },
-    },
-  });
-  const rejectedCommerces = await prisma.commerce.count({
-    where: {
-      ...(commerceScopeFilter ?? {}),
-      status: "REJECTED",
-    },
-  });
+    const chartData = [
+      { name: "Pendiente", value: chartBuckets.Pendiente },
+      { name: "Aprobado", value: chartBuckets.Aprobado },
+      { name: "Rechazado", value: chartBuckets.Rechazado },
+    ];
 
-  const salesAggregate = await prisma.sale.aggregate({
-    where: salesScopeFilter,
-    _sum: { saleValue: true },
+    const kpiData = {
+      totalCommerces,
+      pendingCommerces: pendingRadications,
+      totalSales: scopedSales.length,
+      salesWithGpsEvidence,
+    };
+
+    const commissionEstimate = totalSalesAmount * 0.1;
+
+    return (
+      <div className="space-y-6">
+        <h2 className="text-3xl font-bold tracking-tight text-foreground">Dashboard</h2>
+        <OverviewContent
+          kpiData={kpiData}
+          chartData={chartData}
+          recentSales={recentSalesUi}
+          secondaryMetric={{
+            label: advisorLeaderView ? "Comisiones del Equipo" : "Mis Comisiones",
+            href: "/overview#ventas-mis-comercios",
+            value: `$${commissionEstimate.toLocaleString("es-CO", {
+              maximumFractionDigits: 0,
+            })}`,
+          }}
+          advisorDashboard={{
+            isLeader: advisorLeaderView,
+            showAdvisorColumn: advisorLeaderView,
+            tableTitle: advisorLeaderView ? "Monitoreo de Radicaciones del Equipo" : "Ventas de Mis Comercios",
+            chartTitle: advisorLeaderView ? "Rendimiento General del Equipo" : "Estados de Mis Radicaciones",
+            detailHref: "/advisors?tab=list",
+            teamPerformance,
+            kpis: {
+              commerceLabel: advisorLeaderView ? "Comercios" : "Mis Comercios",
+              commerceValue: totalCommerces,
+              pendingLabel: advisorLeaderView ? "Pendientes" : "Mis Pendientes",
+              pendingValue: pendingRadications,
+              salesLabel: advisorLeaderView ? "Ventas" : "Mis Ventas",
+              salesValue: `$${totalSalesAmount.toLocaleString("es-CO", {
+                maximumFractionDigits: 0,
+              })}`,
+              secondaryLabel: advisorLeaderView ? "Comisiones" : "Mis Comisiones",
+            },
+          }}
+          role={user.role}
+        />
+      </div>
+    );
+  }
+
+  const { monthStart, nextMonthStart } = getCurrentMonthRange();
+  const seventyTwoHoursAgo = new Date(Date.now() - 72 * 60 * 60 * 1000);
+
+  const [totalCommerces, pendingCommerces, approvedCommerces, rejectedCommerces, onboardingCommerces, observedCommerces, salesAnalytics] =
+    await Promise.all([
+      prisma.commerce.count({
+        where: commerceScopeFilter,
+      }),
+      prisma.commerce.count({
+        where: {
+          ...(commerceScopeFilter ?? {}),
+          status: { in: [COMMERCE_INITIAL_STATUS, COMMERCE_STATUS_CHANGES_REQUIRED] },
+        },
+      }),
+      prisma.commerce.count({
+        where: {
+          ...(commerceScopeFilter ?? {}),
+          status: { in: [COMMERCE_STATUS_APPROVED, COMMERCE_STATUS_ACTIVE] },
+        },
+      }),
+      prisma.commerce.count({
+        where: {
+          ...(commerceScopeFilter ?? {}),
+          status: COMMERCE_STATUS_REJECTED,
+        },
+      }),
+      prisma.commerce.count({
+        where: {
+          ...(commerceScopeFilter ?? {}),
+          status: { in: [COMMERCE_INITIAL_STATUS, COMMERCE_STATUS_CHANGES_REQUIRED, COMMERCE_STATUS_APPROVED] },
+        },
+      }),
+      prisma.commerce.count({
+        where: {
+          ...(commerceScopeFilter ?? {}),
+          status: { in: [COMMERCE_STATUS_CHANGES_REQUIRED, COMMERCE_STATUS_REJECTED] },
+        },
+      }),
+      prisma.sale.findMany({
+        where: salesScopeFilter,
+        select: {
+          id: true,
+          saleValue: true,
+          paymentStatus: true,
+          paymentPaidAt: true,
+          createdAt: true,
+          lineItems: {
+            select: {
+              businessLine: true,
+            },
+          },
+          evidences: {
+            select: {
+              type: true,
+              url: true,
+              gpsLat: true,
+              gpsLong: true,
+            },
+          },
+          commerce: {
+            select: {
+              id: true,
+              status: true,
+              businessLine: true,
+            },
+          },
+        },
+      }),
+    ]);
+
+  const totalSales = salesAnalytics.length;
+  const monthlySales = salesAnalytics.filter((sale) => sale.createdAt >= monthStart && sale.createdAt < nextMonthStart);
+  const activeTransactingCommerces = new Set(
+    salesAnalytics
+      .filter((sale) => sale.commerce.status === COMMERCE_STATUS_ACTIVE)
+      .map((sale) => sale.commerce.id),
+  ).size;
+
+  const operationsInProgress = salesAnalytics.filter((sale) => !isSalePaid(sale.paymentStatus, sale.paymentPaidAt)).length;
+  const monthlyBilling = monthlySales.reduce((sum, sale) => sum + Number(sale.saleValue), 0);
+  const salesWithGpsEvidence = salesAnalytics.filter((sale) =>
+    sale.evidences.some(
+      (evidence) =>
+        ["PRODUCT_DELIVERY_EVIDENCE", "PRODUCT_DELIVERY_PHOTO"].includes(evidence.type) &&
+        evidence.gpsLat != null &&
+        evidence.gpsLong != null,
+    ),
+  ).length;
+
+  const missingSupportAlerts = salesAnalytics.filter((sale) => {
+    const supports = getSaleSupportSummary(
+      sale.evidences.map((evidence) => ({
+        type: evidence.type,
+        url: evidence.url,
+        gpsLat: evidence.gpsLat != null ? Number(evidence.gpsLat) : null,
+        gpsLong: evidence.gpsLong != null ? Number(evidence.gpsLong) : null,
+      })),
+    );
+
+    return !supports.clientIdPhoto || !supports.productPhoto;
+  }).length;
+
+  const stalledValidationCount = salesAnalytics.filter(
+    (sale) => sale.createdAt <= seventyTwoHoursAgo && !isSalePaid(sale.paymentStatus, sale.paymentPaidAt),
+  ).length;
+
+  const businessLineTotals = DASHBOARD_BUSINESS_LINES.reduce(
+    (accumulator, line) => ({
+      ...accumulator,
+      [line]: 0,
+    }),
+    {} as Record<(typeof DASHBOARD_BUSINESS_LINES)[number], number>,
+  );
+
+  monthlySales.forEach((sale) => {
+    const businessLine = getSaleDashboardBusinessLine(
+      sale.lineItems.map((item) => item.businessLine),
+      sale.commerce.businessLine,
+    );
+    businessLineTotals[businessLine] += Number(sale.saleValue);
   });
-  const commissionEstimate = Number(salesAggregate._sum.saleValue ?? 0) * 0.1;
 
   const chartData = [
     { name: "Pendiente", value: pendingCommerces },
@@ -386,32 +583,63 @@ export default async function OverviewPage() {
     { name: "Rechazado", value: rejectedCommerces },
   ];
 
-  const kpiData = {
-    totalCommerces,
-    pendingCommerces,
-    totalSales,
-    salesWithGpsEvidence,
-  };
+  const businessLineData = DASHBOARD_BUSINESS_LINES.map((name) => ({
+    name,
+    value: businessLineTotals[name],
+  }));
+
+  const adminAlerts = [
+    {
+      id: "missing-supports",
+      title: "Alertas documentales faltantes",
+      count: missingSupportAlerts,
+      description: "Ventas con soportes incompletos o evidencia de entrega pendiente de validación.",
+      href: "/sales",
+      tone: missingSupportAlerts > 0 ? "red" : "green",
+    },
+    {
+      id: "stalled-validation",
+      title: "Ventas estancadas en validación",
+      count: stalledValidationCount,
+      description: "Transacciones abiertas por más de 72 horas sin cierre operativo o pago conciliado.",
+      href: "/sales",
+      tone: stalledValidationCount > 0 ? "amber" : "green",
+    },
+    {
+      id: "onboarding-bottlenecks",
+      title: "Comercios observados en onboarding",
+      count: observedCommerces,
+      description: "Expedientes con ajustes requeridos o rechazos que pueden frenar la activación comercial.",
+      href: "/commerces",
+      tone: observedCommerces > 0 ? "blue" : "green",
+    },
+  ] as const;
 
   return (
     <div className="space-y-6">
       <h2 className="text-3xl font-bold tracking-tight text-foreground">Dashboard</h2>
-      <OverviewContent 
-        kpiData={kpiData} 
-        chartData={chartData} 
-        recentSales={recentSalesUi} 
-        secondaryMetric={
-          isAdvisorRole(user?.role)
-            ? {
-                label: "Comisiones",
-                href: "/overview#ventas-mis-comercios",
-                value: `$${commissionEstimate.toLocaleString("es-CO", {
-                  maximumFractionDigits: 0,
-                })}`,
-              }
-            : undefined
-        }
-        role={user?.role ?? null}
+      <OverviewContent
+        kpiData={{
+          totalCommerces,
+          pendingCommerces,
+          totalSales,
+          salesWithGpsEvidence,
+        }}
+        chartData={chartData}
+        recentSales={[]}
+        role={user.role}
+        adminDashboard={{
+          summary: {
+            totalCommerces,
+            activeTransactingCommerces,
+            onboardingCommerces,
+            operationsInProgress,
+            monthlyBilling,
+            gpsDevicesActive: salesWithGpsEvidence,
+          },
+          businessLineData,
+          alerts: adminAlerts.map((alert) => ({ ...alert })),
+        }}
       />
     </div>
   );

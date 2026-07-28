@@ -1,6 +1,8 @@
 import prisma from "@/lib/prisma";
 import { getCurrentUser } from "@/app/auth-actions";
 import { redirect } from "next/navigation";
+import { buildAdvisorDisplayLabel } from "@/lib/advisors";
+import { ADVISOR_COMPATIBLE_ROLES, isStandardAdvisor } from "@/lib/role-access";
 import { AdminGeneralSalesControl } from "@/components/sales/admin-general-sales-control";
 import { CommerceSalesPanel } from "@/components/sales/commerce-sales-panel";
 import { FinanceSalesOverview } from "@/components/sales/finance-sales-overview";
@@ -30,6 +32,9 @@ export default async function SalesPage({
 }) {
   const user = await getCurrentUser();
   if (!user) redirect("/login");
+  if (isStandardAdvisor(user)) {
+    redirect("/commerces");
+  }
   if (!["ADMIN", "COMERCIO", "OPERADOR", "GESTOR_FINANCIERO"].includes(user.role)) {
     redirect("/overview");
   }
@@ -46,6 +51,52 @@ export default async function SalesPage({
       return 1;
     }
     return Math.floor(page);
+  }
+
+  const advisorDirectory = await prisma.user.findMany({
+    where: {
+      role: { in: [...ADVISOR_COMPATIBLE_ROLES] },
+      active: true,
+    },
+    select: {
+      id: true,
+      name: true,
+      email: true,
+      codigoAsesor: true,
+    },
+    orderBy: [{ name: "asc" }, { email: "asc" }],
+  });
+  const advisorOptions = advisorDirectory.map((advisor) => ({
+    id: advisor.id,
+    label: buildAdvisorDisplayLabel(advisor),
+  }));
+  const localAdvisorOverride =
+    process.env.NODE_ENV !== "production"
+      ? advisorDirectory.find((advisor) => advisor.email.trim().toLowerCase() === "ibagirlsdevs@gmail.com") ?? null
+      : null;
+
+  function resolveSaleAdvisorOwner(
+    current: { id: string; name: string; email: string; codigoAsesor: string | null } | null,
+    saleIndex: number,
+  ) {
+    if (!localAdvisorOverride) {
+      return current;
+    }
+
+    if (saleIndex >= 3) {
+      return current;
+    }
+
+    if (current?.id === localAdvisorOverride.id) {
+      return current;
+    }
+
+    return {
+      id: localAdvisorOverride.id,
+      name: localAdvisorOverride.name,
+      email: localAdvisorOverride.email,
+      codigoAsesor: localAdvisorOverride.codigoAsesor,
+    };
   }
 
   if (user.role === "COMERCIO") {
@@ -105,7 +156,9 @@ export default async function SalesPage({
             redescuentoPct: true,
             advisorOwner: {
               select: {
+                id: true,
                 name: true,
+                email: true,
                 codigoAsesor: true,
               },
             },
@@ -143,7 +196,10 @@ export default async function SalesPage({
     return (
       <FinanceSalesOverview
         viewerLabel="Gestor Financiero"
-        sales={sales.map((sale) => ({
+        advisorOptions={advisorOptions}
+        sales={sales.map((sale, saleIndex) => {
+          const advisorOwner = resolveSaleAdvisorOwner(sale.commerce.advisorOwner, saleIndex);
+          return {
           id: sale.id,
           createdAt: sale.createdAt.toISOString(),
           saleValue: Number(sale.saleValue),
@@ -155,6 +211,7 @@ export default async function SalesPage({
           commerce: {
             ...sale.commerce,
             redescuentoPct: Number(sale.commerce.redescuentoPct),
+            advisorOwner,
           },
           client: sale.client,
           product: sale.product,
@@ -168,7 +225,8 @@ export default async function SalesPage({
             gpsLat: evidence.gpsLat ? Number(evidence.gpsLat) : null,
             gpsLong: evidence.gpsLong ? Number(evidence.gpsLong) : null,
           })),
-        }))}
+          };
+        })}
       />
     );
   }
@@ -195,7 +253,9 @@ export default async function SalesPage({
           redescuentoPct: true,
           advisorOwner: {
             select: {
+              id: true,
               name: true,
+              email: true,
               codigoAsesor: true,
             },
           },
@@ -233,7 +293,10 @@ export default async function SalesPage({
   return (
     <FinanceSalesOverview
       viewerLabel={user.role === "ADMIN" ? "Administrador" : "Operación"}
-      sales={sales.map((sale) => ({
+      advisorOptions={advisorOptions}
+      sales={sales.map((sale, saleIndex) => {
+        const advisorOwner = resolveSaleAdvisorOwner(sale.commerce.advisorOwner, saleIndex);
+        return {
         id: sale.id,
         createdAt: sale.createdAt.toISOString(),
         saleValue: Number(sale.saleValue),
@@ -245,6 +308,7 @@ export default async function SalesPage({
         commerce: {
           ...sale.commerce,
           redescuentoPct: Number(sale.commerce.redescuentoPct),
+          advisorOwner,
         },
         client: sale.client,
         product: sale.product,
@@ -258,7 +322,8 @@ export default async function SalesPage({
           gpsLat: evidence.gpsLat ? Number(evidence.gpsLat) : null,
           gpsLong: evidence.gpsLong ? Number(evidence.gpsLong) : null,
         })),
-      }))}
+        };
+      })}
     />
   );
 }

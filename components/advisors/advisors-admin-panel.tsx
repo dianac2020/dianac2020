@@ -1,6 +1,6 @@
 "use client";
 
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useState, useTransition } from "react";
 import { toast } from "sonner";
 import {
@@ -12,8 +12,9 @@ import {
   Eraser,
   FolderOpen,
   ShieldCheck,
+  Eye,
 } from "lucide-react";
-import type { AdvisorDirectoryItem } from "@/lib/advisors";
+import type { AdvisorDirectoryItem, AdvisorPerformanceSummaryItem } from "@/lib/advisors";
 import {
   deleteAdvisor,
   deleteAdvisorTestRecords,
@@ -38,25 +39,34 @@ import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 
+type AdvisorTabKey = "list" | "register";
+
 interface AdvisorsAdminPanelProps {
   advisors: AdvisorDirectoryItem[];
+  advisorPerformanceRows: AdvisorPerformanceSummaryItem[];
   loadError?: string | null;
   currentUserRole?: string | null;
   currentUserCanCreateAdvisors?: boolean;
   permissionSelections: Awaited<ReturnType<typeof getAdvisorPermissionSelections>>;
+  initialTab?: AdvisorTabKey;
 }
 
 export function AdvisorsAdminPanel({
   advisors,
+  advisorPerformanceRows,
   loadError,
   currentUserRole,
   currentUserCanCreateAdvisors,
   permissionSelections,
+  initialTab = "list",
 }: AdvisorsAdminPanelProps) {
   const router = useRouter();
+  const pathname = usePathname();
+  const searchParams = useSearchParams();
   const [query, setQuery] = useState("");
   const [selectedAdvisor, setSelectedAdvisor] = useState<AdvisorDirectoryItem | null>(null);
   const [documentationAdvisor, setDocumentationAdvisor] = useState<AdvisorDirectoryItem | null>(null);
+  const [detailAdvisor, setDetailAdvisor] = useState<AdvisorDirectoryItem | null>(null);
   const [togglingAdvisorId, setTogglingAdvisorId] = useState<string | null>(null);
   const [deletingAdvisorId, setDeletingAdvisorId] = useState<string | null>(null);
   const [cleaningTests, setCleaningTests] = useState(false);
@@ -71,6 +81,7 @@ export function AdvisorsAdminPanel({
   const [selectedPermissionRole, setSelectedPermissionRole] = useState<AdvisorPermissionRoleKey>(
     ADVISOR_PERMISSION_ROLE_DEFINITIONS[0].role,
   );
+  const [activeTab, setActiveTab] = useState<AdvisorTabKey>(initialTab);
   const [isPending, startTransition] = useTransition();
 
   const isProduction = process.env.NODE_ENV === "production";
@@ -137,18 +148,62 @@ export function AdvisorsAdminPanel({
     });
   }, [advisors, query]);
 
+  const advisorCommissionRows = useMemo(() => advisorPerformanceRows, [advisorPerformanceRows]);
+
+  const filteredCommissionRows = useMemo(() => {
+    const normalizedQuery = query.trim().toLowerCase();
+    if (!normalizedQuery) return advisorCommissionRows;
+
+    return advisorCommissionRows.filter(({ advisor }) => {
+      const haystack = [
+        advisor.name,
+        advisor.cedula ?? "",
+        advisor.codigoAsesor ?? "",
+        advisor.email ?? "",
+      ]
+        .join(" ")
+        .toLowerCase();
+
+      return haystack.includes(normalizedQuery);
+    });
+  }, [advisorCommissionRows, query]);
+
+  const hasCommissionData = advisorCommissionRows.length > 0 && advisorCommissionRows.some((row) => row.totalSales > 0);
+
+  useEffect(() => {
+    setActiveTab(initialTab);
+  }, [initialTab]);
+
+  function updateTabInUrl(tab: AdvisorTabKey) {
+    const params = new URLSearchParams(searchParams?.toString() ?? "");
+    params.set("tab", tab);
+    const queryString = params.toString();
+    router.replace(queryString ? `${pathname}?${queryString}` : pathname, { scroll: false });
+  }
+
+  function handleTabChange(tab: AdvisorTabKey) {
+    setActiveTab(tab);
+    updateTabInUrl(tab);
+  }
+
   function handleEdit(advisor: AdvisorDirectoryItem) {
     setSelectedAdvisor(advisor);
+    setActiveTab("register");
+    updateTabInUrl("register");
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
   function handleSaved() {
     setSelectedAdvisor(null);
+    setActiveTab("list");
+    updateTabInUrl("list");
     router.refresh();
   }
 
   function handleCancelEdit() {
     setSelectedAdvisor(null);
+    setActiveTab("list");
+    updateTabInUrl("list");
   }
 
   function handleOpenDocumentation(advisor: AdvisorDirectoryItem) {
@@ -270,7 +325,165 @@ export function AdvisorsAdminPanel({
 
   return (
     <div className="space-y-6">
-      {canManageAdvisors ? (
+      <div className="flex flex-wrap items-center gap-2 rounded-xl border border-border bg-muted/20 p-2">
+        <Button
+          type="button"
+          variant={activeTab === "list" ? "default" : "ghost"}
+          className="h-10"
+          onClick={() => handleTabChange("list")}
+        >
+          Lista de Asesores y Comisiones
+        </Button>
+        {canManageAdvisors ? (
+          <Button
+            type="button"
+            variant={activeTab === "register" ? "default" : "ghost"}
+            className="h-10"
+            onClick={() => handleTabChange("register")}
+          >
+            Registrar Nuevo Asesor
+          </Button>
+        ) : null}
+      </div>
+
+      {activeTab === "list" ? (
+        <Card className="overflow-hidden">
+          <CardHeader className="border-b border-border bg-[radial-gradient(circle_at_top_right,_var(--tw-gradient-stops))] from-primary/15 via-background to-background">
+            <CardTitle className="text-foreground">Lista de Asesores y Comisiones</CardTitle>
+            <CardDescription>
+              Vista ejecutiva del desempeño comercial del equipo, con ventas y comisiones generadas por asesor.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="p-6">
+            {loadError ? (
+              <div className="rounded-lg border border-destructive/20 bg-destructive/5 p-4 text-sm text-destructive">
+                {loadError}
+              </div>
+            ) : advisorCommissionRows.length === 0 ? (
+              <div className="flex min-h-[220px] items-center justify-center rounded-lg border border-dashed border-border bg-muted/20 p-6 text-center text-sm text-muted-foreground">
+                No hay asesores comerciales registrados en el sistema.
+              </div>
+            ) : (
+              <>
+                <div className="mb-5 flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+                  <div className="relative w-full max-w-md">
+                    <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+                    <Input
+                      value={query}
+                      onChange={(e) => setQuery(e.target.value)}
+                      placeholder="Buscar por nombre, cédula, código o correo"
+                      className="h-11 border-border bg-background pl-9"
+                    />
+                  </div>
+                  <div className="text-sm text-muted-foreground">
+                    {filteredCommissionRows.length} asesor{filteredCommissionRows.length === 1 ? "" : "es"} en la vista actual
+                  </div>
+                </div>
+
+                <Dialog open={Boolean(detailAdvisor)} onOpenChange={(open) => !open && setDetailAdvisor(null)}>
+                  <DialogContent className="sm:max-w-xl">
+                    <DialogHeader>
+                      <DialogTitle>Detalle comercial del asesor</DialogTitle>
+                      <DialogDescription>
+                        Resumen ejecutivo de ventas, comercios y comisiones del asesor seleccionado.
+                      </DialogDescription>
+                    </DialogHeader>
+                    {detailAdvisor ? (
+                      <div className="grid gap-4 sm:grid-cols-2">
+                        {(() => {
+                          const summary = advisorCommissionRows.find((row) => row.advisor.id === detailAdvisor.id);
+                          if (!summary) return null;
+
+                          return (
+                            <>
+                              <div className="rounded-xl border border-border bg-muted/20 p-4">
+                                <div className="text-xs uppercase tracking-wide text-muted-foreground">Nombre asesor</div>
+                                <div className="mt-1 text-base font-semibold text-foreground">{summary.advisor.name}</div>
+                              </div>
+                              <div className="rounded-xl border border-border bg-muted/20 p-4">
+                                <div className="text-xs uppercase tracking-wide text-muted-foreground">Estado</div>
+                                <div className="mt-1 text-base font-semibold text-foreground">{summary.status}</div>
+                              </div>
+                              <div className="rounded-xl border border-border bg-muted/20 p-4">
+                                <div className="text-xs uppercase tracking-wide text-muted-foreground">Comercios vinculados</div>
+                                <div className="mt-1 text-2xl font-bold text-foreground">{summary.linkedCommerces}</div>
+                              </div>
+                              <div className="rounded-xl border border-border bg-muted/20 p-4">
+                                <div className="text-xs uppercase tracking-wide text-muted-foreground">Total ventas</div>
+                                <div className="mt-1 text-2xl font-bold text-foreground">
+                                  {formatCurrency(summary.totalSales)}
+                                </div>
+                              </div>
+                              <div className="rounded-xl border border-border bg-muted/20 p-4 sm:col-span-2">
+                                <div className="text-xs uppercase tracking-wide text-muted-foreground">Comisiones generadas</div>
+                                <div className="mt-1 text-2xl font-bold text-primary">
+                                  {formatCurrency(summary.generatedCommissions)}
+                                </div>
+                              </div>
+                            </>
+                          );
+                        })()}
+                      </div>
+                    ) : null}
+                  </DialogContent>
+                </Dialog>
+
+                {filteredCommissionRows.length === 0 ? (
+                  <div className="rounded-lg border border-dashed border-border bg-muted/20 p-6 text-sm text-muted-foreground">
+                    No se encontraron asesores comerciales con ese criterio de búsqueda.
+                  </div>
+                ) : (
+                  <div className="w-full overflow-x-auto">
+                    <Table className="min-w-[1180px]">
+                      <TableHeader>
+                        <TableRow>
+                          <TableHead>Código</TableHead>
+                          <TableHead>Nombre Asesor</TableHead>
+                          <TableHead>Correo</TableHead>
+                          <TableHead>Comercios Vinculados</TableHead>
+                          <TableHead>Total Ventas ($)</TableHead>
+                          <TableHead>Comisiones Generadas ($)</TableHead>
+                          <TableHead>Estado</TableHead>
+                          <TableHead className="text-right">Acciones</TableHead>
+                        </TableRow>
+                      </TableHeader>
+                      <TableBody>
+                        {filteredCommissionRows.map((row) => (
+                          <TableRow key={row.advisor.id}>
+                            <TableCell className="align-middle whitespace-nowrap text-sm text-muted-foreground">
+                              {row.advisor.codigoAsesor ?? "Sin codigo"}
+                            </TableCell>
+                            <TableCell className="align-middle text-sm font-medium text-foreground">
+                              {row.advisor.name}
+                            </TableCell>
+                            <TableCell className="align-middle text-sm text-muted-foreground">
+                              {row.advisor.email ?? "Sin correo"}
+                            </TableCell>
+                            <TableCell className="align-middle">{row.linkedCommerces}</TableCell>
+                            <TableCell className="align-middle font-medium text-foreground">{formatCurrency(row.totalSales)}</TableCell>
+                            <TableCell className="align-middle font-medium text-primary">{formatCurrency(row.generatedCommissions)}</TableCell>
+                            <TableCell className="align-middle">
+                              <CommissionStatusBadge status={row.status} active={row.advisor.active} />
+                            </TableCell>
+                            <TableCell className="align-middle">
+                              <div className="flex justify-end">
+                                <Button variant="outline" size="sm" onClick={() => setDetailAdvisor(row.advisor)}>
+                                  <Eye className="h-4 w-4" />
+                                  Ver Detalle
+                                </Button>
+                              </div>
+                            </TableCell>
+                          </TableRow>
+                        ))}
+                      </TableBody>
+                    </Table>
+                  </div>
+                )}
+              </>
+            )}
+          </CardContent>
+        </Card>
+      ) : canManageAdvisors ? (
         <AdvisorRegistrationForm
           selectedAdvisor={selectedAdvisor}
           onSaved={handleSaved}
@@ -286,343 +499,6 @@ export function AdvisorsAdminPanel({
           </CardHeader>
         </Card>
       )}
-
-      <Card className="overflow-hidden">
-        <CardHeader className="border-b border-border bg-[radial-gradient(circle_at_top_right,_var(--tw-gradient-stops))] from-primary/15 via-background to-background">
-          <CardTitle className="text-foreground">Directorio de Asesor Comercial</CardTitle>
-          <CardDescription>
-            Consulte, edite y administre el estado operativo de los asesores registrados.
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="p-6">
-          {loadError ? (
-            <div className="rounded-lg border border-destructive/20 bg-destructive/5 p-4 text-sm text-destructive">
-              {loadError}
-            </div>
-          ) : advisors.length === 0 ? (
-            <div className="rounded-lg border border-dashed border-border bg-muted/20 p-6 text-sm text-muted-foreground">
-              Aun no hay asesores comerciales registrados. El primero que guardes aparecera aqui automaticamente.
-            </div>
-          ) : (
-            <>
-              <div className="mb-5 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                <div className="relative w-full max-w-md">
-                  <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-                  <Input
-                    value={query}
-                    onChange={(e) => setQuery(e.target.value)}
-                    placeholder="Buscar por código, cédula, nombre o correo"
-                    className="h-11 border-border bg-background pl-9"
-                  />
-                </div>
-                <div className="flex items-center gap-3">
-                  <div className="text-sm text-muted-foreground">
-                    {filteredAdvisors.length} asesor{filteredAdvisors.length === 1 ? "" : "es"} comercial{filteredAdvisors.length === 1 ? "" : "es"}
-                  </div>
-                  {canCleanTests ? (
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      disabled={cleaningTests}
-                      onClick={() => {
-                        setConfirmCleanText("");
-                        setConfirmCleanDialogOpen(true);
-                      }}
-                    >
-                      <Eraser className="h-4 w-4" />
-                      Limpiar pruebas
-                    </Button>
-                  ) : null}
-                </div>
-              </div>
-
-              <Dialog open={confirmCleanDialogOpen} onOpenChange={setConfirmCleanDialogOpen}>
-                <DialogContent>
-                  <DialogHeader>
-                    <DialogTitle>Confirmar limpieza de pruebas</DialogTitle>
-                    <DialogDescription>
-                      Esta acción elimina registros de prueba de asesores. Para continuar, escribe{" "}
-                      <span className="font-semibold text-foreground">{cleanConfirmPhrase}</span>.
-                    </DialogDescription>
-                  </DialogHeader>
-                  <div className="space-y-2">
-                    <Input
-                      value={confirmCleanText}
-                      onChange={(e) => setConfirmCleanText(e.target.value)}
-                      placeholder={cleanConfirmPhrase}
-                      className="h-11"
-                    />
-                  </div>
-                  <DialogFooter>
-                    <Button
-                      variant="outline"
-                      onClick={() => setConfirmCleanDialogOpen(false)}
-                      disabled={cleaningTests}
-                    >
-                      Cancelar
-                    </Button>
-                    <Button
-                      variant="destructive"
-                      disabled={!cleanConfirmOk || cleaningTests}
-                      onClick={() => {
-                        setConfirmCleanDialogOpen(false);
-                        handleDeleteTests();
-                      }}
-                    >
-                      Confirmar y eliminar
-                    </Button>
-                  </DialogFooter>
-                </DialogContent>
-              </Dialog>
-
-              <Dialog
-                open={canViewDocumentation && Boolean(documentationAdvisor)}
-                onOpenChange={(open) => {
-                  if (!open) setDocumentationAdvisor(null);
-                }}
-              >
-                <DialogContent className="sm:max-w-2xl">
-                  <DialogHeader>
-                    <DialogTitle>Documentación del asesor</DialogTitle>
-                    <DialogDescription>
-                      Archivos de soporte del asesor comercial {documentationAdvisor?.name ?? ""}.
-                    </DialogDescription>
-                  </DialogHeader>
-                  <div className="space-y-3">
-                    <div className="flex items-center justify-between gap-3 rounded-lg border border-border bg-muted/20 px-4 py-3">
-                      <div>
-                        <div className="font-medium text-foreground">Cédula del asesor</div>
-                        <div className="text-sm text-muted-foreground">
-                          {documentationAdvisor?.cedulaDocumentoUrl
-                            ? "Documento cargado y disponible para consulta."
-                            : "Documento pendiente por cargar."}
-                        </div>
-                      </div>
-                      {documentationAdvisor?.cedulaDocumentoUrl ? (
-                        <Button asChild variant="outline" size="sm">
-                          <a
-                            href={documentationAdvisor.cedulaDocumentoUrl}
-                            target="_blank"
-                            rel="noreferrer"
-                          >
-                            Ver documento
-                          </a>
-                        </Button>
-                      ) : (
-                        <Badge variant="outline">Pendiente</Badge>
-                      )}
-                    </div>
-
-                    <div className="flex items-center justify-between gap-3 rounded-lg border border-border bg-muted/20 px-4 py-3">
-                      <div>
-                        <div className="font-medium text-foreground">Hoja de vida / CV</div>
-                        <div className="text-sm text-muted-foreground">
-                          {documentationAdvisor?.hojaVidaUrl
-                            ? "Documento cargado y disponible para consulta."
-                            : "Documento opcional pendiente por cargar."}
-                        </div>
-                      </div>
-                      {documentationAdvisor?.hojaVidaUrl ? (
-                        <Button asChild variant="outline" size="sm">
-                          <a href={documentationAdvisor.hojaVidaUrl} target="_blank" rel="noreferrer">
-                            Ver documento
-                          </a>
-                        </Button>
-                      ) : (
-                        <Badge variant="outline">Pendiente</Badge>
-                      )}
-                    </div>
-                  </div>
-                </DialogContent>
-              </Dialog>
-
-              {filteredAdvisors.length === 0 ? (
-                <div className="rounded-lg border border-dashed border-border bg-muted/20 p-6 text-sm text-muted-foreground">
-                  No se encontraron asesores comerciales con ese criterio de búsqueda.
-                </div>
-              ) : (
-                <>
-              <div className="space-y-4 lg:hidden">
-                {filteredAdvisors.map((advisor) => {
-                  const isSelected = selectedAdvisor?.id === advisor.id;
-                  const isToggling = isPending && togglingAdvisorId === advisor.id;
-                  const isDeleting = isPending && deletingAdvisorId === advisor.id;
-
-                  return (
-                    <div
-                      key={advisor.id}
-                      className={`rounded-xl border p-4 shadow-sm transition-colors ${
-                        isSelected ? "border-primary/40 bg-primary/5" : "border-border bg-background"
-                      }`}
-                    >
-                      <div className="flex items-start justify-between gap-3">
-                        <div className="min-w-0">
-                          <div className="font-mono text-xs text-muted-foreground">
-                            {advisor.codigoAsesor ?? "Sin codigo"}
-                          </div>
-                          <div className="mt-1 font-semibold text-foreground">{advisor.name}</div>
-                          <div className="mt-1 text-sm text-muted-foreground">
-                            Cedula: {advisor.cedula ?? "No registrada"}
-                          </div>
-                          <div className="text-sm text-muted-foreground">
-                            Correo: {advisor.email ?? "No registrado"}
-                          </div>
-                        </div>
-                        <StatusBadge active={advisor.active} />
-                      </div>
-
-                      <div className="mt-4 flex flex-wrap gap-2">
-                        {canManageAdvisors ? (
-                          <>
-                            {canViewDocumentation ? (
-                              <Button
-                                variant="outline"
-                                size="sm"
-                                className="w-[150px] justify-center"
-                                onClick={() => handleOpenDocumentation(advisor)}
-                              >
-                                <FolderOpen className="h-4 w-4" />
-                                Ver documentación
-                              </Button>
-                            ) : null}
-                            <Button
-                              variant="outline"
-                              size="sm"
-                              className="w-[110px] justify-center"
-                              onClick={() => handleEdit(advisor)}
-                            >
-                              <PencilLine className="h-4 w-4" />
-                              Editar
-                            </Button>
-                            <Button
-                              variant="outline"
-                              size="sm"
-                              className={`w-[110px] justify-center ${
-                                advisor.active
-                                  ? "border-amber-300 text-amber-700 hover:bg-amber-50 hover:text-amber-800 dark:border-amber-500/40 dark:text-amber-300 dark:hover:bg-amber-500/10"
-                                  : "border-emerald-500/30 text-emerald-700 hover:bg-emerald-50 hover:text-emerald-800 dark:border-emerald-500/40 dark:text-emerald-300 dark:hover:bg-emerald-500/10"
-                              }`}
-                              disabled={isToggling || isDeleting}
-                              onClick={() => handleToggle(advisor.id, advisor.active)}
-                            >
-                              {advisor.active ? <PowerOff className="h-4 w-4" /> : <Power className="h-4 w-4" />}
-                              {advisor.active ? "Desactivar" : "Activar"}
-                            </Button>
-                            <Button
-                              variant="outline"
-                              size="sm"
-                              className="w-[110px] justify-center border-destructive/30 text-destructive hover:bg-destructive/10 hover:text-destructive"
-                              disabled={isDeleting || isToggling}
-                              onClick={() => handleDelete(advisor)}
-                            >
-                              <Trash2 className="h-4 w-4" />
-                              Eliminar
-                            </Button>
-                          </>
-                        ) : (
-                          <Badge variant="outline">Solo lectura</Badge>
-                        )}
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-
-              <div className="hidden lg:block">
-                <div className="w-full overflow-x-auto">
-                  <Table className="min-w-[980px]">
-                    <TableHeader>
-                      <TableRow>
-                        <TableHead>Código</TableHead>
-                        <TableHead>Cédula</TableHead>
-                        <TableHead>Nombre</TableHead>
-                        <TableHead>Correo</TableHead>
-                        <TableHead>Estado</TableHead>
-                        <TableHead className="text-right">Acciones</TableHead>
-                      </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                      {filteredAdvisors.map((advisor) => {
-                        const isSelected = selectedAdvisor?.id === advisor.id;
-                        const isToggling = isPending && togglingAdvisorId === advisor.id;
-                        const isDeleting = isPending && deletingAdvisorId === advisor.id;
-
-                        return (
-                          <TableRow
-                            key={advisor.id}
-                            className={isSelected ? "bg-primary/5 hover:bg-primary/10" : undefined}
-                          >
-                            <TableCell className="font-mono text-xs text-muted-foreground">
-                              {advisor.codigoAsesor ?? "Sin codigo"}
-                            </TableCell>
-                            <TableCell>{advisor.cedula ?? "No registrada"}</TableCell>
-                            <TableCell className="font-medium text-foreground">{advisor.name}</TableCell>
-                            <TableCell>{advisor.email ?? "No registrado"}</TableCell>
-                            <TableCell>
-                              <StatusBadge active={advisor.active} />
-                            </TableCell>
-                            <TableCell>
-                              <div className="flex flex-col items-end gap-2 lg:flex-row lg:justify-end">
-                                {canManageAdvisors ? (
-                                  <>
-                                    {canViewDocumentation ? (
-                                      <Button
-                                        variant="outline"
-                                        size="sm"
-                                        className="w-[160px] justify-center"
-                                        onClick={() => handleOpenDocumentation(advisor)}
-                                      >
-                                        <FolderOpen className="h-4 w-4" />
-                                        Ver documentación
-                                      </Button>
-                                    ) : null}
-                                    <Button variant="outline" size="sm" className="w-[110px] justify-center" onClick={() => handleEdit(advisor)}>
-                                      <PencilLine className="h-4 w-4" />
-                                      Editar
-                                    </Button>
-                                    <Button
-                                      variant="outline"
-                                      size="sm"
-                                      className={`w-[110px] justify-center ${
-                                        advisor.active
-                                          ? "border-amber-300 text-amber-700 hover:bg-amber-50 hover:text-amber-800 dark:border-amber-500/40 dark:text-amber-300 dark:hover:bg-amber-500/10"
-                                          : "border-emerald-500/30 text-emerald-700 hover:bg-emerald-50 hover:text-emerald-800 dark:border-emerald-500/40 dark:text-emerald-300 dark:hover:bg-emerald-500/10"
-                                      }`}
-                                      disabled={isToggling || isDeleting}
-                                      onClick={() => handleToggle(advisor.id, advisor.active)}
-                                    >
-                                      {advisor.active ? <PowerOff className="h-4 w-4" /> : <Power className="h-4 w-4" />}
-                                      {advisor.active ? "Desactivar" : "Activar"}
-                                    </Button>
-                                    <Button
-                                      variant="outline"
-                                      size="sm"
-                                      className="w-[110px] justify-center border-destructive/30 text-destructive hover:bg-destructive/10 hover:text-destructive"
-                                      disabled={isDeleting || isToggling}
-                                      onClick={() => handleDelete(advisor)}
-                                    >
-                                      <Trash2 className="h-4 w-4" />
-                                      Eliminar
-                                    </Button>
-                                  </>
-                                ) : (
-                                  <Badge variant="outline">Solo lectura</Badge>
-                                )}
-                              </div>
-                            </TableCell>
-                          </TableRow>
-                        );
-                      })}
-                    </TableBody>
-                  </Table>
-                </div>
-              </div>
-                </>
-              )}
-            </>
-          )}
-        </CardContent>
-      </Card>
 
       {currentUserRole === "ADMIN" ? (
         <Card className="overflow-hidden">
@@ -731,6 +607,14 @@ export function AdvisorsAdminPanel({
   );
 }
 
+function formatCurrency(value: number) {
+  return value.toLocaleString("es-CO", {
+    style: "currency",
+    currency: "COP",
+    maximumFractionDigits: 0,
+  });
+}
+
 function StatusBadge({ active }: { active: boolean }) {
   return (
     <Badge
@@ -742,6 +626,20 @@ function StatusBadge({ active }: { active: boolean }) {
       }
     >
       {active ? "Activo" : "Inactivo"}
+    </Badge>
+  );
+}
+
+function CommissionStatusBadge({ status, active }: { status: string; active: boolean }) {
+  const tone = !active
+    ? "border-slate-300 bg-slate-50 text-slate-600"
+    : status === "Sin ventas"
+      ? "border-amber-300 bg-amber-50 text-amber-700"
+      : "border-sky-300 bg-sky-50 text-sky-700";
+
+  return (
+    <Badge variant="outline" className={tone}>
+      {active ? status : "Inactivo"}
     </Badge>
   );
 }

@@ -1,19 +1,30 @@
 import { getCurrentUser } from "@/app/auth-actions";
-import { getAdvisorDirectory, getAdvisorPermissionSelections } from "@/app/actions";
-import { isAdvisorRole } from "@/lib/role-access";
+import { getAdvisorDirectory, getAdvisorPerformanceSummary, getAdvisorPermissionSelections } from "@/app/actions";
+import { isAdvisorRole, isStandardAdvisor } from "@/lib/role-access";
 import { redirect } from "next/navigation";
 import { AdvisorsAdminPanel } from "@/components/advisors/advisors-admin-panel";
 
-export default async function AdvisorsPage() {
+export default async function AdvisorsPage({
+  searchParams,
+}: {
+  searchParams?: Promise<{ tab?: string }>;
+}) {
   const user = await getCurrentUser();
   if (!user) redirect("/login");
+  if (isStandardAdvisor(user)) redirect("/commerces");
   const canAccessAdvisorModule = user.role === "ADMIN" || (isAdvisorRole(user.role) && user.canCreateAdvisors === true);
   if (!canAccessAdvisorModule) {
     redirect("/overview");
   }
 
-  const directoryResponse = await getAdvisorDirectory();
-  const permissionSelections = await getAdvisorPermissionSelections();
+  const resolvedSearchParams = searchParams ? await searchParams : undefined;
+  const initialTab = resolvedSearchParams?.tab === "register" ? "register" : "list";
+
+  const [directoryResponse, performanceResponse, permissionSelections] = await Promise.all([
+    getAdvisorDirectory(),
+    getAdvisorPerformanceSummary(),
+    getAdvisorPermissionSelections(),
+  ]);
 
   return (
     <div className="space-y-6">
@@ -25,10 +36,18 @@ export default async function AdvisorsPage() {
       </div>
       <AdvisorsAdminPanel
         advisors={directoryResponse.advisors}
-        loadError={directoryResponse.success ? null : directoryResponse.error}
+        loadError={
+          directoryResponse.success
+            ? performanceResponse.success
+              ? null
+              : performanceResponse.error
+            : directoryResponse.error
+        }
         currentUserRole={user.role}
         currentUserCanCreateAdvisors={user.canCreateAdvisors === true}
         permissionSelections={permissionSelections}
+        initialTab={initialTab}
+        advisorPerformanceRows={performanceResponse.advisors}
       />
     </div>
   );

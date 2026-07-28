@@ -208,14 +208,14 @@ export function ApprovalActions({
       <DialogTrigger asChild>
         <Button size="sm" variant="outline" className="w-full gap-2 sm:w-auto">
           <Eye className="h-4 w-4" />
-          Revisar expediente
+          Auditar Flujo
         </Button>
       </DialogTrigger>
       <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-4xl">
         <DialogHeader className="space-y-2">
-          <DialogTitle>Expediente Jurídico del Comercio</DialogTitle>
+          <DialogTitle>Detalle de Auditoría del Expediente</DialogTitle>
           <DialogDescription>
-            Revise los documentos obligatorios y emita el concepto jurídico según su rol actual.
+            Revise la trazabilidad documental del expediente y, si corresponde a su rol, emita el concepto de cumplimiento.
           </DialogDescription>
         </DialogHeader>
 

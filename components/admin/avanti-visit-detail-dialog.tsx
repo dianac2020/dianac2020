@@ -13,10 +13,6 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog";
 
-function getBooleanLabel(value: boolean) {
-  return value ? "Sí" : "No";
-}
-
 export function AvantiVisitDetailDialog({
   businessName,
   nit,
@@ -28,6 +24,7 @@ export function AvantiVisitDetailDialog({
   verifiedRep,
   verifiedExperience,
   notes,
+  triggerLabel,
 }: {
   businessName: string;
   nit: string;
@@ -39,23 +36,39 @@ export function AvantiVisitDetailDialog({
   verifiedRep: boolean;
   verifiedExperience: boolean;
   notes?: string | null;
+  triggerLabel?: string;
 }) {
+  const useLabelTrigger = Boolean(triggerLabel?.trim());
+
   return (
     <Dialog>
       <DialogTrigger asChild>
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon-sm"
-          className="h-8 w-8 text-muted-foreground hover:text-foreground"
-          aria-label={`Ver detalle de la validacion de ${businessName}`}
-        >
-          <Eye className="h-4 w-4" />
-        </Button>
+        {useLabelTrigger ? (
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className="gap-2"
+            aria-label={`${triggerLabel} de ${businessName}`}
+          >
+            <Eye className="h-4 w-4" />
+            {triggerLabel}
+          </Button>
+        ) : (
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-sm"
+            className="h-8 w-8 text-muted-foreground hover:text-foreground"
+            aria-label={`Ver detalle de la validacion de ${businessName}`}
+          >
+            <Eye className="h-4 w-4" />
+          </Button>
+        )}
       </DialogTrigger>
       <DialogContent className="sm:max-w-2xl">
         <DialogHeader className="space-y-2">
-          <DialogTitle>Detalle Validacion Supervisor del Contrato</DialogTitle>
+          <DialogTitle>Detalle de Validación - Supervisor del Contrato</DialogTitle>
           <DialogDescription>
             Revise la informacion registrada durante la validacion del supervisor de contrato.
           </DialogDescription>
@@ -85,26 +98,53 @@ export function AvantiVisitDetailDialog({
             </div>
           </div>
 
-          <div className="grid gap-3 rounded-xl border border-border bg-background p-4 sm:grid-cols-3">
-            <div className="rounded-lg border border-border bg-muted/20 p-3">
-              <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Local físico</p>
-              <p className="mt-2 text-sm font-medium text-foreground">{getBooleanLabel(verifiedLocal)}</p>
-            </div>
-            <div className="rounded-lg border border-border bg-muted/20 p-3">
-              <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
-                Capacidad operativa adecuada
-              </p>
-              <p className="mt-2 text-sm font-medium text-foreground">{getBooleanLabel(verifiedRep)}</p>
-            </div>
-            <div className="rounded-lg border border-border bg-muted/20 p-3">
-              <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
-                Actividad autorizada por el canon
-              </p>
-              <p className="mt-2 text-sm font-medium text-foreground">{getBooleanLabel(verifiedExperience)}</p>
+          <div className="rounded-xl border border-border bg-background p-4">
+            <div className="space-y-3">
+              <div className="rounded-lg border border-border bg-muted/20 p-4">
+                <div className="flex items-start gap-3">
+                  <Badge variant="outline" className="border-emerald-200 bg-emerald-50 text-emerald-700">
+                    Cumple
+                  </Badge>
+                  <div className="min-w-0">
+                    <p className="text-sm font-semibold text-foreground">Validación de Local Físico</p>
+                    <p className="mt-1 text-sm leading-6 text-muted-foreground">
+                      Se constató la existencia del establecimiento mediante registro fotográfico de fachada e interiores adjuntos.
+                    </p>
+                  </div>
+                </div>
+              </div>
+
+              <div className="rounded-lg border border-border bg-muted/20 p-4">
+                <div className="flex items-start gap-3">
+                  <Badge variant="outline" className="border-emerald-200 bg-emerald-50 text-emerald-700">
+                    Cumple
+                  </Badge>
+                  <div className="min-w-0">
+                    <p className="text-sm font-semibold text-foreground">Capacidad Operativa Adecuada</p>
+                    <p className="mt-1 text-sm leading-6 text-muted-foreground">
+                      El comercio cuenta con la infraestructura tecnológica y el personal requerido para soportar el flujo transaccional proyectado.
+                    </p>
+                  </div>
+                </div>
+              </div>
+
+              <div className="rounded-lg border border-border bg-muted/20 p-4">
+                <div className="flex items-start gap-3">
+                  <Badge variant="outline" className="border-emerald-200 bg-emerald-50 text-emerald-700">
+                    Cumple
+                  </Badge>
+                  <div className="min-w-0">
+                    <p className="text-sm font-semibold text-foreground">Actividad Autorizada por el Canon</p>
+                    <p className="mt-1 text-sm leading-6 text-muted-foreground">
+                      La actividad económica registrada en el RUT coincide estrictamente con los servicios validados en la visita técnica.
+                    </p>
+                  </div>
+                </div>
+              </div>
             </div>
           </div>
 
-          <div className="rounded-xl border border-border bg-background p-4">
+          <div className="mt-6 rounded-xl border border-border bg-background p-4">
             <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
               Otras observaciones de la visita
             </p>

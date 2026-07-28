@@ -11,6 +11,7 @@ import {
   CreditCard,
   ReceiptText,
   Landmark,
+  Settings,
   Menu
 } from "lucide-react";
 import { includesAllowedRole, isAdvisorRole } from "@/lib/role-access";
@@ -20,16 +21,17 @@ import { useCallback, useState } from "react";
 
 interface BottomNavProps {
   userRole?: string;
+  userCanCreateAdvisors?: boolean;
   sidebarComponent: ReactNode;
 }
 
-export function BottomNav({ userRole, sidebarComponent }: BottomNavProps) {
+export function BottomNav({ userRole, userCanCreateAdvisors, sidebarComponent }: BottomNavProps) {
   const pathname = usePathname();
   const router = useRouter();
   const [menuOpen, setMenuOpen] = useState(false);
   const isProduction = process.env.NODE_ENV === "production";
 
-  const advisorNavItems = [
+  const advisorLeaderNavItems = [
     {
       title: "Dashboard",
       href: "/overview",
@@ -52,6 +54,24 @@ export function BottomNav({ userRole, sidebarComponent }: BottomNavProps) {
     }
   ];
 
+  const advisorStandardNavItems = [
+    {
+      title: "Comercios",
+      href: "/commerces",
+      icon: Store,
+    },
+    {
+      title: "Seguimiento",
+      href: "/tracking",
+      icon: Gauge,
+    },
+    {
+      title: "Perfil",
+      href: "/settings",
+      icon: Settings,
+    },
+  ];
+
   const defaultNavItems = [
     {
       title: userRole === "ALIADO_AVANTI" ? "Campo" : "Resumen",
@@ -66,7 +86,7 @@ export function BottomNav({ userRole, sidebarComponent }: BottomNavProps) {
       roles: ['ADMIN', 'OPERADOR', 'ASESOR_COMERCIAL', 'COMERCIO']
     },
     {
-      title: "Aprobaciones",
+      title: "Auditoría",
       href: "/approvals",
       icon: BadgeCheck,
       roles: ['ADMIN', 'OFICIAL_CUMPLIMIENTO']
@@ -108,7 +128,9 @@ export function BottomNav({ userRole, sidebarComponent }: BottomNavProps) {
   const visibleItems = userRole === "COMERCIO"
     ? commerceNavItems
     : isAdvisorRole(userRole)
-      ? advisorNavItems
+      ? userCanCreateAdvisors
+        ? advisorLeaderNavItems
+        : advisorStandardNavItems
       : defaultNavItems.filter((item) => !userRole || includesAllowedRole(userRole, item.roles));
   const filteredVisibleItems = isProduction ? visibleItems.filter((item) => item.href !== "/b2c") : visibleItems;
   // Only show max 4 items on bottom nav to prevent crowding

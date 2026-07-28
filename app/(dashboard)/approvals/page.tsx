@@ -1,32 +1,136 @@
 import prisma from "@/lib/prisma";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { Badge } from "@/components/ui/badge";
 import { getCurrentUser } from "@/app/auth-actions";
 import { redirect } from "next/navigation";
-import { ApprovalActions } from "@/components/approvals/approval-actions";
+import { AuditBoard } from "@/components/approvals/audit-board";
+import { buildAdvisorDisplayLabel } from "@/lib/advisors";
+import { ADVISOR_COMPATIBLE_ROLES, isStandardAdvisor } from "@/lib/role-access";
 import {
   COMMERCE_INITIAL_STATUS,
+  COMMERCE_STAGE_FIELD_VALIDATION,
   COMMERCE_STAGE_LEGAL_VALIDATION,
-  formatRedescuentoPercent,
+  COMMERCE_STATUS_ACTIVE,
+  COMMERCE_STATUS_APPROVED,
+  COMMERCE_STATUS_CHANGES_REQUIRED,
+  COMMERCE_STATUS_REJECTED,
+  getComplianceDecisionLabel,
+  getCommerceStageBadgeClassName,
   getCommerceStageLabel,
 } from "@/lib/commerce-flow";
 
-export default async function ApprovalsPage() {
+function getWaitingDaysLabel(updatedAt: Date) {
+  const now = Date.now();
+  const updated = updatedAt.getTime();
+  const diffInDays = Math.max(0, Math.floor((now - updated) / (1000 * 60 * 60 * 24)));
+
+  return diffInDays === 0 ? "Hoy" : `${diffInDays} día${diffInDays === 1 ? "" : "s"}`;
+}
+
+function getAdvisorResponsibleLabel(
+  advisorOwner?: { name?: string | null; email?: string | null; codigoAsesor?: string | null } | null,
+) {
+  if (!advisorOwner) {
+    return "Sin asignar";
+  }
+
+  return buildAdvisorDisplayLabel(advisorOwner);
+}
+
+function getAuditStageLabel(onboardingStep: string, status: string) {
+  const baseLabel = getCommerceStageLabel(onboardingStep, status);
+
+  if (onboardingStep === COMMERCE_STAGE_LEGAL_VALIDATION) {
+    return "Oficial de Cumplimiento / Validación Jurídica";
+  }
+
+  return baseLabel;
+}
+
+function getAuditScopeFilter(role: string) {
+  if (role === "OFICIAL_CUMPLIMIENTO") {
+    return {
+      status: { in: [COMMERCE_INITIAL_STATUS, COMMERCE_STATUS_CHANGES_REQUIRED] },
+      onboardingStep: { in: [COMMERCE_STAGE_LEGAL_VALIDATION] },
+    };
+  }
+
+  return {
+    OR: [
+      {
+        status: { in: [COMMERCE_INITIAL_STATUS, COMMERCE_STATUS_CHANGES_REQUIRED] },
+        onboardingStep: { in: [COMMERCE_STAGE_LEGAL_VALIDATION] },
+      },
+      {
+        status: { in: [COMMERCE_INITIAL_STATUS, COMMERCE_STATUS_APPROVED, COMMERCE_STATUS_REJECTED] },
+        onboardingStep: COMMERCE_STAGE_FIELD_VALIDATION,
+      },
+    ],
+    NOT: {
+      status: COMMERCE_STATUS_ACTIVE,
+    },
+  };
+}
+
+type ApprovalsPageSearchParams = {
+  tab?: string;
+  decision?: string;
+};
+
+export default async function ApprovalsPage({
+  searchParams,
+}: {
+  searchParams?: Promise<ApprovalsPageSearchParams>;
+}) {
   const user = await getCurrentUser();
   if (!user) redirect("/login");
+  if (isStandardAdvisor(user)) redirect("/commerces");
   if (!["ADMIN", "OFICIAL_CUMPLIMIENTO"].includes(user.role)) {
     redirect("/overview");
   }
+  const resolvedSearchParams = searchParams ? await searchParams : undefined;
+  const initialTab = resolvedSearchParams?.tab === "history" ? "history" : "process";
+  const initialHistoryDecision =
+    resolvedSearchParams?.decision === "APPROVED" || resolvedSearchParams?.decision === "REJECTED"
+      ? resolvedSearchParams.decision
+      : "ALL";
 
-  const [commerces, resentCommerces] = await Promise.all([
-    prisma.commerce.findMany({
+  const auditScopeFilter = getAuditScopeFilter(user.role);
+  const managedHistoryFilter =
+    user.role === "OFICIAL_CUMPLIMIENTO"
+      ? {
+          complianceReviewedById: user.id,
+          complianceDecision: { not: null },
+        }
+      : {
+          complianceDecision: { not: null },
+        };
+
+  const [advisorDirectory, commerces, resentCommerces, managedCommerces] = await Promise.all([
+    prisma.user.findMany({
       where: {
-        status: COMMERCE_INITIAL_STATUS,
-        onboardingStep: COMMERCE_STAGE_LEGAL_VALIDATION,
+        role: { in: [...ADVISOR_COMPATIBLE_ROLES] },
+        active: true,
       },
+      select: {
+        id: true,
+        name: true,
+        email: true,
+        codigoAsesor: true,
+      },
+      orderBy: [{ name: "asc" }, { email: "asc" }],
+    }),
+    prisma.commerce.findMany({
+      where: auditScopeFilter,
       include: {
         attachments: true,
+        advisorOwner: {
+          select: {
+            id: true,
+            name: true,
+            email: true,
+            codigoAsesor: true,
+          },
+        },
       },
       orderBy: { updatedAt: "desc" },
     }),
@@ -45,6 +149,20 @@ export default async function ApprovalsPage() {
       orderBy: { updatedAt: "desc" },
       take: 3,
     }),
+    prisma.commerce.findMany({
+      where: managedHistoryFilter,
+      select: {
+        id: true,
+        businessName: true,
+        nit: true,
+        complianceDecision: true,
+        rejectionReason: true,
+        complianceReviewedAt: true,
+      },
+      orderBy: {
+        complianceReviewedAt: "desc",
+      },
+    }),
   ]);
 
   const commercesWithAccessUrls = await Promise.all(
@@ -58,14 +176,26 @@ export default async function ApprovalsPage() {
       ),
     })),
   );
+  const advisorOptions = advisorDirectory.map((advisor) => ({
+    id: advisor.id,
+    label: buildAdvisorDisplayLabel(advisor),
+  }));
+  const auditRows = commercesWithAccessUrls.map((commerce) => {
+    return {
+      ...commerce,
+      auditBusinessName: commerce.businessName,
+      auditStageLabel: getAuditStageLabel(commerce.onboardingStep, commerce.status),
+      auditStageBadgeClassName: getCommerceStageBadgeClassName(commerce.onboardingStep, commerce.status),
+      auditWaitingDaysLabel: getWaitingDaysLabel(commerce.updatedAt),
+      auditAdvisorResponsible: getAdvisorResponsibleLabel(commerce.advisorOwner),
+    };
+  });
 
   const resentCommerceIds = new Set(resentCommerces.map((commerce) => commerce.id));
 
   return (
     <div className="space-y-6">
-      <h2 className="text-3xl font-bold tracking-tight text-foreground">
-        {user.role === "OFICIAL_CUMPLIMIENTO" ? "Validación Jurídica" : "Aprobaciones"}
-      </h2>
+      <h2 className="text-3xl font-bold tracking-tight text-foreground">Auditoría</h2>
 
       {user.role === "OFICIAL_CUMPLIMIENTO" && resentCommerces.length > 0 && (
         <Card className="border-amber-200 bg-amber-50/70">
@@ -84,126 +214,43 @@ export default async function ApprovalsPage() {
         </Card>
       )}
 
-      <Card>
-        <CardHeader>
-          <CardTitle>
-            {user.role === "OFICIAL_CUMPLIMIENTO"
-              ? "Comercios pendientes por concepto jurídico"
-              : "Comercios pendientes en validación jurídica"}
-          </CardTitle>
-        </CardHeader>
-        <CardContent>
-          {commerces.length === 0 ? (
-            <div className="rounded-xl border border-dashed border-border bg-muted/20 p-6 text-sm text-muted-foreground">
-              No hay comercios pendientes en Validación Jurídica en este momento.
-            </div>
-          ) : (
-            <>
-          <div className="sm:hidden space-y-3">
-            {commercesWithAccessUrls.map((c) => (
-              <div key={c.id} className="rounded-xl border border-border bg-background p-4 shadow-sm">
-                <div className="flex items-start justify-between gap-3">
-                  <div className="min-w-0">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <div className="font-semibold text-foreground truncate">{c.businessName}</div>
-                      {resentCommerceIds.has(c.id) ? (
-                        <Badge variant="outline" className="border-amber-200 bg-amber-50 text-amber-700">
-                          Reenvio
-                        </Badge>
-                      ) : null}
-                    </div>
-                    <div className="mt-1 text-sm text-muted-foreground font-mono truncate">{c.nit}</div>
-                  </div>
-                  <Badge variant="outline" className="text-muted-foreground shrink-0">
-                    Docs: {c.attachments.length}
-                  </Badge>
-                </div>
-                <div className="mt-3 flex flex-wrap items-center gap-2">
-                  <Badge variant="secondary">{getCommerceStageLabel(c.onboardingStep, c.status)}</Badge>
-                  <Badge variant="outline" className="text-muted-foreground">
-                    Redescuento: {formatRedescuentoPercent(Number(c.redescuentoPct))}
-                  </Badge>
-                </div>
-                <div className="mt-3">
-                  <ApprovalActions
-                    commerceId={c.id}
-                    businessName={c.businessName}
-                    nit={c.nit}
-                    legalRep={c.legalRep}
-                    legalRepEmail={c.legalRepEmail}
-                    businessLine={c.businessLine}
-                    redescuentoLabel={formatRedescuentoPercent(Number(c.redescuentoPct))}
-                    attachments={c.attachments.map((attachment) => ({
-                      type: attachment.type,
-                      accessUrl: attachment.url,
-                    }))}
-                    rejectionReason={c.rejectionReason}
-                    advisorCorrectionNote={c.advisorCorrectionNote}
-                    onboardingStep={c.onboardingStep}
-                    role={user.role}
-                  />
-                </div>
-              </div>
-            ))}
-          </div>
-
-          <div className="hidden sm:block overflow-x-auto w-full">
-            <Table className="min-w-[720px]">
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Comercio</TableHead>
-                  <TableHead>NIT</TableHead>
-                  <TableHead>Etapa</TableHead>
-                  <TableHead>Docs</TableHead>
-                  <TableHead>Acciones</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {commercesWithAccessUrls.map((c) => (
-                  <TableRow key={c.id}>
-                    <TableCell>
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span className="font-medium">{c.businessName}</span>
-                        {resentCommerceIds.has(c.id) ? (
-                          <Badge variant="outline" className="border-amber-200 bg-amber-50 text-amber-700">
-                            Reenvio
-                          </Badge>
-                        ) : null}
-                      </div>
-                    </TableCell>
-                    <TableCell className="font-mono text-sm">{c.nit}</TableCell>
-                    <TableCell>
-                      <Badge variant="secondary">{getCommerceStageLabel(c.onboardingStep, c.status)}</Badge>
-                    </TableCell>
-                    <TableCell>{c.attachments.length}</TableCell>
-                    <TableCell>
-                      <ApprovalActions
-                        commerceId={c.id}
-                        businessName={c.businessName}
-                        nit={c.nit}
-                        legalRep={c.legalRep}
-                        legalRepEmail={c.legalRepEmail}
-                        businessLine={c.businessLine}
-                        redescuentoLabel={formatRedescuentoPercent(Number(c.redescuentoPct))}
-                        attachments={c.attachments.map((attachment) => ({
-                          type: attachment.type,
-                          accessUrl: attachment.url,
-                        }))}
-                        rejectionReason={c.rejectionReason}
-                        advisorCorrectionNote={c.advisorCorrectionNote}
-                        onboardingStep={c.onboardingStep}
-                        role={user.role}
-                      />
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          </div>
-            </>
-          )}
-        </CardContent>
-      </Card>
+      <AuditBoard
+        rows={auditRows.map((row) => ({
+          id: row.id,
+          nit: row.nit,
+          legalRep: row.legalRep,
+          legalRepEmail: row.legalRepEmail,
+          businessLine: row.businessLine,
+          redescuentoPct: Number(row.redescuentoPct),
+          rejectionReason: row.rejectionReason,
+          advisorCorrectionNote: row.advisorCorrectionNote,
+          onboardingStep: row.onboardingStep,
+          attachments: row.attachments.map((attachment) => ({
+            type: attachment.type,
+            accessUrl: attachment.url,
+          })),
+          attachmentCount: row.attachments.length,
+          auditBusinessName: row.auditBusinessName,
+          auditStageLabel: row.auditStageLabel,
+          auditStageBadgeClassName: row.auditStageBadgeClassName,
+          auditWaitingDaysLabel: row.auditWaitingDaysLabel,
+          auditAdvisorResponsible: row.auditAdvisorResponsible,
+          resent: resentCommerceIds.has(row.id),
+        }))}
+        historyRows={managedCommerces.map((commerce) => ({
+          id: commerce.id,
+          businessName: commerce.businessName,
+          nit: commerce.nit,
+          decision: commerce.complianceDecision ?? "PENDING",
+          decisionLabel: getComplianceDecisionLabel(commerce.complianceDecision),
+          rejectionReason: commerce.rejectionReason,
+          managedAt: commerce.complianceReviewedAt ? commerce.complianceReviewedAt.toISOString() : null,
+        }))}
+        advisorOptions={advisorOptions}
+        role={user.role}
+        initialTab={initialTab}
+        initialHistoryDecision={initialHistoryDecision}
+      />
     </div>
   );
 }

@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import * as XLSX from "xlsx";
+import { ChevronLeft, ChevronRight, RotateCcw } from "lucide-react";
 import { updateSaleOperationalState } from "@/app/actions";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -19,6 +20,8 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { getSaleSupportSummary } from "@/lib/ally-sales";
+import type { AdvisorFilterOption } from "@/lib/advisors";
+import { buildAdvisorDisplayLabel } from "@/lib/advisors";
 import { getCommerceAccountTypeLabel } from "@/lib/commerce-banking";
 import { toast } from "sonner";
 
@@ -40,7 +43,7 @@ type FinanceSale = {
     bankAccountNumber: string | null;
     bankAccountType: string | null;
     redescuentoPct: number;
-    advisorOwner: { name: string; codigoAsesor: string | null } | null;
+    advisorOwner: { id: string; name: string; email: string; codigoAsesor: string | null } | null;
   };
   client: {
     fullName: string;
@@ -154,7 +157,7 @@ function getAdvisorLabel(advisor: FinanceSale["commerce"]["advisorOwner"]) {
   if (!advisor) {
     return "Sin asesor";
   }
-  return advisor.codigoAsesor ? `${advisor.name} (${advisor.codigoAsesor})` : advisor.name;
+  return buildAdvisorDisplayLabel(advisor);
 }
 
 function getInitialPaymentStatus(sale: FinanceSale) {
@@ -268,6 +271,39 @@ function getTransferValue(saleValue: number, redescuentoPct: number) {
   return saleValue - getTotalRedescuentoValue(saleValue, redescuentoPct);
 }
 
+function buildConsolidatedPaymentRows(sales: FinanceSale[]) {
+  const grouped = new Map<
+    string,
+    {
+      businessName: string;
+      nit: string;
+      bankName: string | null;
+      bankAccountNumber: string | null;
+      bankAccountType: string | null;
+      totalTransferValue: number;
+      salesCount: number;
+    }
+  >();
+
+  for (const sale of sales) {
+    const current = grouped.get(sale.commerce.nit) ?? {
+      businessName: sale.commerce.businessName,
+      nit: sale.commerce.nit,
+      bankName: sale.commerce.bankName,
+      bankAccountNumber: sale.commerce.bankAccountNumber,
+      bankAccountType: sale.commerce.bankAccountType,
+      totalTransferValue: 0,
+      salesCount: 0,
+    };
+
+    current.totalTransferValue += getTransferValue(sale.saleValue, sale.commerce.redescuentoPct);
+    current.salesCount += 1;
+    grouped.set(sale.commerce.nit, current);
+  }
+
+  return Array.from(grouped.values()).sort((a, b) => a.businessName.localeCompare(b.businessName, "es"));
+}
+
 function getBusinessUtilityValue(saleValue: number, commercePct: number, alcanosPct: number) {
   return (
     getTotalRedescuentoValue(saleValue, commercePct) - getTotalRedescuentoValue(saleValue, alcanosPct)
@@ -283,12 +319,16 @@ const alcanosBlockCellClassName = "align-middle bg-emerald-50/55 py-4";
 const closingBlockHeadClassName =
   "bg-amber-50/90 text-center text-xs font-semibold uppercase tracking-wide text-amber-700";
 const closingBlockCellClassName = "align-middle bg-amber-50/45 py-4";
+const FINANCE_SALES_PAGE_SIZE = 10;
+const IS_LOCAL_DEV = process.env.NODE_ENV !== "production";
 
 export function FinanceSalesOverview({
   sales,
+  advisorOptions,
   viewerLabel = "Gestor Financiero",
 }: {
   sales: FinanceSale[];
+  advisorOptions: AdvisorFilterOption[];
   viewerLabel?: string;
 }) {
   const [selectedCommerce, setSelectedCommerce] = useState<string>("ALL");
@@ -301,6 +341,7 @@ export function FinanceSalesOverview({
   const [paymentScheduledDates, setPaymentScheduledDates] = useState<Record<string, string>>({});
   const [paymentPaidDates, setPaymentPaidDates] = useState<Record<string, string>>({});
   const [alcanosRedescuentoInputs, setAlcanosRedescuentoInputs] = useState<Record<string, string>>({});
+  const [currentPage, setCurrentPage] = useState(1);
   const [isSaving, startSaving] = useTransition();
   const dateFromRef = useRef<HTMLInputElement | null>(null);
   const dateToRef = useRef<HTMLInputElement | null>(null);
@@ -348,19 +389,6 @@ export function FinanceSalesOverview({
       .sort((a, b) => a.name.localeCompare(b.name, "es"));
   }, [sales]);
 
-  const advisors = useMemo(() => {
-    const unique = new Map<string, string>();
-    sales.forEach((sale) => {
-      const advisor = sale.commerce.advisorOwner;
-      if (!advisor) return;
-      const label = getAdvisorLabel(advisor);
-      unique.set(advisor.name, label);
-    });
-    return Array.from(unique.entries())
-      .map(([key, label]) => ({ key, label }))
-      .sort((a, b) => a.label.localeCompare(b.label, "es"));
-  }, [sales]);
-
   const supervisors = useMemo(() => {
     const unique = new Set<string>();
     sales.forEach((sale) => {
@@ -372,8 +400,8 @@ export function FinanceSalesOverview({
   const periodScopedSales = useMemo(() => {
     return sales.filter((sale) => {
       const matchesCommerce = selectedCommerce === "ALL" || sale.commerce.nit === selectedCommerce;
-      const advisorName = sale.commerce.advisorOwner?.name ?? "Sin asesor";
-      const matchesAdvisor = selectedAdvisor === "ALL" || advisorName === selectedAdvisor;
+      const advisorId = sale.commerce.advisorOwner?.id ?? "UNASSIGNED";
+      const matchesAdvisor = selectedAdvisor === "ALL" || advisorId === selectedAdvisor;
       const supervisorLabel = getSupervisorLabel(sale.commerce.avantiStatus);
       const matchesSupervisor = selectedSupervisor === "ALL" || supervisorLabel === selectedSupervisor;
       const saleDate = new Date(sale.createdAt);
@@ -403,42 +431,43 @@ export function FinanceSalesOverview({
     });
   }, [periodScopedSales, selectedStatus, paymentStatuses]);
 
-  const consolidatedPaymentRows = useMemo(() => {
-    const grouped = new Map<
-      string,
-      {
-        businessName: string;
-        nit: string;
-        bankName: string | null;
-        bankAccountNumber: string | null;
-        bankAccountType: string | null;
-        totalTransferValue: number;
-        salesCount: number;
-      }
-    >();
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [selectedCommerce, selectedAdvisor, selectedSupervisor, selectedStatus, dateFrom, dateTo]);
 
-    for (const sale of periodScopedSales) {
-      if (getResolvedPaymentStatus(sale) !== "Por pagar a comercio") {
-        continue;
-      }
+  const totalPages = Math.max(1, Math.ceil(filteredSales.length / FINANCE_SALES_PAGE_SIZE));
+  const safePage = Math.min(currentPage, totalPages);
 
-      const current = grouped.get(sale.commerce.nit) ?? {
-        businessName: sale.commerce.businessName,
-        nit: sale.commerce.nit,
-        bankName: sale.commerce.bankName,
-        bankAccountNumber: sale.commerce.bankAccountNumber,
-        bankAccountType: sale.commerce.bankAccountType,
-        totalTransferValue: 0,
-        salesCount: 0,
-      };
+  useEffect(() => {
+    if (currentPage !== safePage) {
+      setCurrentPage(safePage);
+    }
+  }, [currentPage, safePage]);
 
-      current.totalTransferValue += getTransferValue(sale.saleValue, sale.commerce.redescuentoPct);
-      current.salesCount += 1;
-      grouped.set(sale.commerce.nit, current);
+  const paginatedSales = useMemo(
+    () =>
+      filteredSales.slice(
+        (safePage - 1) * FINANCE_SALES_PAGE_SIZE,
+        safePage * FINANCE_SALES_PAGE_SIZE,
+      ),
+    [filteredSales, safePage],
+  );
+
+  const visiblePageNumbers = useMemo(() => {
+    if (totalPages <= 5) {
+      return Array.from({ length: totalPages }, (_, index) => index + 1);
     }
 
-    return Array.from(grouped.values()).sort((a, b) => a.businessName.localeCompare(b.businessName, "es"));
-  }, [periodScopedSales, paymentStatuses]);
+    if (safePage <= 3) {
+      return [1, 2, 3, 4, 5];
+    }
+
+    if (safePage >= totalPages - 2) {
+      return Array.from({ length: 5 }, (_, index) => totalPages - 4 + index);
+    }
+
+    return [safePage - 2, safePage - 1, safePage, safePage + 1, safePage + 2];
+  }, [safePage, totalPages]);
 
   function handleGenerateMassPaymentFile() {
     const effectiveDateFrom = dateFrom || dateFromRef.current?.value || "";
@@ -448,47 +477,124 @@ export function FinanceSalesOverview({
       return;
     }
 
-    if (consolidatedPaymentRows.length === 0) {
-      toast.error("No hay ventas en estado 'Por pagar a comercio' dentro del período seleccionado");
+    if (filteredSales.length === 0) {
+      toast.error("No hay ventas para exportar con los filtros seleccionados");
       return;
     }
 
-    const missingBankingData = consolidatedPaymentRows.filter(
-      (row) => !row.bankName || !row.bankAccountNumber || !row.bankAccountType,
+    const missingBankingData = filteredSales.filter(
+      (sale) => !sale.commerce.bankName || !sale.commerce.bankAccountNumber || !sale.commerce.bankAccountType,
     );
-    if (missingBankingData.length > 0) {
+    if (!IS_LOCAL_DEV && missingBankingData.length > 0) {
       toast.error(
         `Faltan datos bancarios obligatorios en: ${missingBankingData
           .slice(0, 3)
-          .map((row) => row.businessName)
+          .map((sale) => sale.commerce.businessName)
           .join(", ")}${missingBankingData.length > 3 ? "..." : ""}`,
       );
       return;
     }
 
-    const rows = consolidatedPaymentRows.map((row) => ({
-      "Nombre del Comercio": row.businessName,
-      NIT: row.nit,
-      Banco: row.bankName,
-      "Número de Cuenta": row.bankAccountNumber,
-      "Tipo de Cuenta": getCommerceAccountTypeLabel(row.bankAccountType),
-      "Valor Neto Consolidado a Transferir": Math.round(row.totalTransferValue),
-    }));
+    const rows = filteredSales.map((sale) => {
+      const paymentStatus = paymentStatuses[sale.id] || getInitialPaymentStatus(sale);
+      const paymentScheduledDate = paymentScheduledDates[sale.id] || formatDateInput(sale.paymentScheduledAt);
+      const paymentPaidDate = paymentPaidDates[sale.id] || formatDateInput(sale.paymentPaidAt);
+
+      const commerceRedescuentoPct = sale.commerce.redescuentoPct;
+      const commerceRedescuentoValue = getRedescuentoValue(sale.saleValue, commerceRedescuentoPct);
+      const commerceTransferValue = getTransferValue(sale.saleValue, commerceRedescuentoPct);
+
+      const alcanosPct = sanitizePercentInput(
+        alcanosRedescuentoInputs[sale.id] || String(DEFAULT_ALCANOS_REDESCUENTO_PCT * 100),
+      );
+      const alcanosRedescuentoValue = getRedescuentoValue(sale.saleValue, alcanosPct);
+      const alcanosIvaValue = getRedescuentoIvaValue(alcanosRedescuentoValue);
+      const alcanosTotalWithIva = getTotalRedescuentoValue(sale.saleValue, alcanosPct);
+      const alcanosReceiveValue = getTransferValue(sale.saleValue, alcanosPct);
+      const businessUtility = getBusinessUtilityValue(sale.saleValue, commerceRedescuentoPct, alcanosPct);
+
+      return {
+        "ID Transacción": buildTransactionCode(sale.id),
+        Fecha: formatDate(sale.createdAt),
+        Comercio: sale.commerce.businessName,
+        NIT: sale.commerce.nit,
+        Asesor: getAdvisorLabel(sale.commerce.advisorOwner),
+        Supervisor: getSupervisorLabel(sale.commerce.avantiStatus),
+        Banco: sale.commerce.bankName,
+        "Número de Cuenta": sale.commerce.bankAccountNumber,
+        "Tipo de Cuenta": sale.commerce.bankAccountType
+          ? getCommerceAccountTypeLabel(sale.commerce.bankAccountType)
+          : null,
+        "Valor Venta": sale.saleValue,
+        "% Redescuento Comercio": commerceRedescuentoPct,
+        "Valor Redescuento Comercio": commerceRedescuentoValue,
+        "Valor Neto a Transferir Comercio": commerceTransferValue,
+        "% Redescuento Alcanos": alcanosPct,
+        "Valor Redescuento Alcanos": alcanosRedescuentoValue,
+        "IVA Alcanos": alcanosIvaValue,
+        "Total con IVA Alcanos": alcanosTotalWithIva,
+        "Valor a Recibir Alcanos": alcanosReceiveValue,
+        "Utilidad Negocio": businessUtility,
+        "Estado de Pago": paymentStatus,
+        "Fecha de Pago Programada": paymentScheduledDate || null,
+        "Fecha de Pago Realizada": paymentPaidDate || null,
+      };
+    });
 
     const worksheet = XLSX.utils.json_to_sheet(rows);
     worksheet["!cols"] = [
-      { wch: 35 },
       { wch: 16 },
       { wch: 22 },
+      { wch: 34 },
+      { wch: 16 },
+      { wch: 24 },
+      { wch: 22 },
+      { wch: 20 },
+      { wch: 22 },
+      { wch: 20 },
+      { wch: 18 },
+      { wch: 18 },
+      { wch: 22 },
+      { wch: 26 },
+      { wch: 18 },
+      { wch: 22 },
+      { wch: 16 },
+      { wch: 20 },
       { wch: 22 },
       { wch: 18 },
+      { wch: 24 },
+      { wch: 22 },
       { wch: 22 },
     ];
 
+    const range = XLSX.utils.decode_range(worksheet["!ref"] || "A1");
+    const currencyColumns = [9, 11, 12, 14, 15, 16, 17, 18];
+    const percentColumns = [10, 13];
+
+    for (let row = range.s.r + 1; row <= range.e.r; row += 1) {
+      for (const column of currencyColumns) {
+        const cellAddress = XLSX.utils.encode_cell({ r: row, c: column });
+        const cell = worksheet[cellAddress];
+        if (cell) {
+          cell.t = "n";
+          cell.z = "#,##0";
+        }
+      }
+
+      for (const column of percentColumns) {
+        const cellAddress = XLSX.utils.encode_cell({ r: row, c: column });
+        const cell = worksheet[cellAddress];
+        if (cell) {
+          cell.t = "n";
+          cell.z = "0.0%";
+        }
+      }
+    }
+
     const workbook = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(workbook, worksheet, "Pagos");
-    XLSX.writeFile(workbook, `archivo-plano-pagos-${effectiveDateFrom}-a-${effectiveDateTo}.xlsx`);
-    toast.success("Archivo plano generado correctamente");
+    XLSX.utils.book_append_sheet(workbook, worksheet, "Transacciones");
+    XLSX.writeFile(workbook, `ventas-detalle-${effectiveDateFrom}-a-${effectiveDateTo}.xlsx`);
+    toast.success("Archivo Excel generado con el detalle financiero completo de las transacciones filtradas");
   }
 
   const totals = useMemo(() => {
@@ -524,6 +630,18 @@ export function FinanceSalesOverview({
 
       toast.success("Estado operativo actualizado");
     });
+  }
+
+  function handleClearFilters() {
+    setSelectedCommerce("ALL");
+    setSelectedAdvisor("ALL");
+    setSelectedSupervisor("ALL");
+    setSelectedStatus("ALL");
+    syncDateFrom("");
+    syncDateTo("");
+    if (dateFromRef.current) dateFromRef.current.value = "";
+    if (dateToRef.current) dateToRef.current.value = "";
+    setCurrentPage(1);
   }
 
   return (
@@ -571,12 +689,12 @@ export function FinanceSalesOverview({
             </p>
           </div>
 
-          <div className="grid gap-4 md:grid-cols-4 xl:grid-cols-6">
-            <div className="grid gap-2">
+          <div className="flex w-full flex-row flex-nowrap items-end gap-3 overflow-hidden">
+            <div className="flex min-w-0 flex-1 flex-col gap-2">
               <Label>Comercio Aliado</Label>
               <Select value={selectedCommerce} onValueChange={setSelectedCommerce}>
-                <SelectTrigger className="w-full">
-                  <SelectValue placeholder="Todos" />
+                <SelectTrigger className="w-full min-w-0 overflow-hidden">
+                  <SelectValue placeholder="Todos" className="block max-w-full truncate whitespace-nowrap" />
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="ALL">Todos</SelectItem>
@@ -589,29 +707,29 @@ export function FinanceSalesOverview({
               </Select>
             </div>
 
-            <div className="grid gap-2">
+            <div className="flex min-w-0 flex-[1.6] flex-col gap-2">
               <Label>Asesor Comercial</Label>
               <Select value={selectedAdvisor} onValueChange={setSelectedAdvisor}>
-                <SelectTrigger className="w-full">
-                  <SelectValue placeholder="Todos" />
+                <SelectTrigger className="w-full min-w-0 overflow-hidden">
+                  <SelectValue placeholder="Todos" className="block max-w-full truncate whitespace-nowrap" />
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="ALL">Todos</SelectItem>
-                  {advisors.map((advisor) => (
-                    <SelectItem key={advisor.key} value={advisor.key}>
+                  {advisorOptions.map((advisor) => (
+                    <SelectItem key={advisor.id} value={advisor.id}>
                       {advisor.label}
                     </SelectItem>
                   ))}
-                  <SelectItem value="Sin asesor">Sin asesor</SelectItem>
+                  <SelectItem value="UNASSIGNED">Sin asesor</SelectItem>
                 </SelectContent>
               </Select>
             </div>
 
-            <div className="grid gap-2">
+            <div className="flex min-w-0 flex-1 flex-col gap-2">
               <Label>Supervisor</Label>
               <Select value={selectedSupervisor} onValueChange={setSelectedSupervisor}>
-                <SelectTrigger className="w-full">
-                  <SelectValue placeholder="Todos" />
+                <SelectTrigger className="w-full min-w-0 overflow-hidden">
+                  <SelectValue placeholder="Todos" className="block max-w-full truncate whitespace-nowrap" />
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="ALL">Todos</SelectItem>
@@ -624,11 +742,11 @@ export function FinanceSalesOverview({
               </Select>
             </div>
 
-            <div className="grid gap-2">
+            <div className="flex min-w-0 flex-1 flex-col gap-2">
               <Label>Estado de Liquidación</Label>
               <Select value={selectedStatus} onValueChange={setSelectedStatus}>
-                <SelectTrigger className="w-full">
-                  <SelectValue placeholder="Todos" />
+                <SelectTrigger className="w-full min-w-0 overflow-hidden">
+                  <SelectValue placeholder="Todos" className="block max-w-full truncate whitespace-nowrap" />
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="ALL">Todos</SelectItem>
@@ -641,7 +759,7 @@ export function FinanceSalesOverview({
               </Select>
             </div>
 
-            <div className="grid gap-2">
+            <div className="flex w-[160px] shrink-0 flex-col gap-2">
               <Label>Fecha Desde</Label>
               <Input
                 ref={dateFromRef}
@@ -652,7 +770,7 @@ export function FinanceSalesOverview({
               />
             </div>
 
-            <div className="grid gap-2">
+            <div className="flex w-[160px] shrink-0 flex-col gap-2">
               <Label>Fecha Hasta</Label>
               <Input
                 ref={dateToRef}
@@ -662,6 +780,18 @@ export function FinanceSalesOverview({
                 onInput={(event) => syncDateTo((event.target as HTMLInputElement).value)}
               />
             </div>
+
+            <div className="shrink-0">
+              <Button
+                type="button"
+                variant="outline"
+                className="mt-6 h-10 gap-2 whitespace-nowrap"
+                onClick={handleClearFilters}
+              >
+                <RotateCcw className="h-4 w-4" />
+                Limpiar filtros
+              </Button>
+            </div>
           </div>
 
           {viewerLabel === "Gestor Financiero" && (
@@ -669,10 +799,10 @@ export function FinanceSalesOverview({
               <div>
                 <p className="text-sm font-semibold text-emerald-800">Transferencias masivas a comercios</p>
                 <p className="text-sm text-emerald-700">
-                  Consolida por comercio las ventas en estado <span className="font-semibold">Por pagar a comercio</span> dentro del período filtrado.
+                  Exporta el detalle individual de todas las transacciones filtradas dentro del período seleccionado.
                 </p>
                 <p className="mt-1 text-xs text-emerald-700">
-                  {consolidatedPaymentRows.length} comercios consolidados
+                  {filteredSales.length} transacciones filtradas
                 </p>
               </div>
               <Button type="button" onClick={handleGenerateMassPaymentFile} className="lg:min-w-[240px]">
@@ -687,9 +817,10 @@ export function FinanceSalesOverview({
               No hay ventas para los filtros seleccionados.
             </div>
           ) : (
-            <div className="w-full overflow-x-auto">
-              <Table className="min-w-[3820px]">
-                <TableHeader>
+            <>
+              <div className="w-full overflow-x-auto">
+                <Table className="min-w-[3820px]">
+                  <TableHeader>
                   <TableRow>
                     <TableHead colSpan={8} className="bg-background text-left text-xs font-semibold uppercase tracking-wide text-slate-600">
                       Identificación y trazabilidad
@@ -706,34 +837,34 @@ export function FinanceSalesOverview({
                   </TableRow>
                   <TableRow>
                     <TableHead className="sticky left-0 z-30 min-w-[170px] bg-background">ID Transacción</TableHead>
-                    <TableHead className="sticky left-[170px] z-30 min-w-[170px] bg-background">Fecha</TableHead>
+                    <TableHead className="min-w-[180px] whitespace-nowrap">Fecha</TableHead>
                     <TableHead className="min-w-[260px]">Comercio / Asesor</TableHead>
                     <TableHead className="min-w-[180px]">Supervisor</TableHead>
                     <TableHead className="min-w-[220px]">Cliente</TableHead>
                     <TableHead className="min-w-[170px]">Documento</TableHead>
                     <TableHead className="min-w-[170px]">Cuenta Contrato</TableHead>
                     <TableHead className="min-w-[240px]">Resumen de Compra</TableHead>
-                    <TableHead className={`min-w-[170px] ${commerceBlockHeadClassName}`}>Valor venta</TableHead>
+                    <TableHead className={`min-w-[140px] ${commerceBlockHeadClassName}`}>Valor venta</TableHead>
                     <TableHead className={`min-w-[150px] ${commerceBlockHeadClassName}`}>% redescuento</TableHead>
-                    <TableHead className={`min-w-[190px] ${commerceBlockHeadClassName}`}>Valor redescuento</TableHead>
-                    <TableHead className={`min-w-[170px] ${commerceBlockHeadClassName}`}>IVA</TableHead>
-                    <TableHead className={`min-w-[190px] ${commerceBlockHeadClassName}`}>Total redescuento</TableHead>
-                    <TableHead className={`min-w-[190px] ${commerceBlockHeadClassName}`}>Valor a transferir</TableHead>
-                    <TableHead className={`min-w-[170px] ${alcanosBlockHeadClassName}`}>Valor venta</TableHead>
+                    <TableHead className={`min-w-[140px] ${commerceBlockHeadClassName}`}>Valor redescuento</TableHead>
+                    <TableHead className={`min-w-[140px] ${commerceBlockHeadClassName}`}>IVA</TableHead>
+                    <TableHead className={`min-w-[140px] ${commerceBlockHeadClassName}`}>Total redescuento</TableHead>
+                    <TableHead className={`min-w-[140px] ${commerceBlockHeadClassName}`}>Valor a transferir</TableHead>
+                    <TableHead className={`min-w-[140px] ${alcanosBlockHeadClassName}`}>Valor venta</TableHead>
                     <TableHead className={`min-w-[180px] ${alcanosBlockHeadClassName}`}>% redescuento</TableHead>
-                    <TableHead className={`min-w-[210px] ${alcanosBlockHeadClassName}`}>Valor redescuento Alcanos</TableHead>
-                    <TableHead className={`min-w-[170px] ${alcanosBlockHeadClassName}`}>IVA Alcanos</TableHead>
-                    <TableHead className={`min-w-[220px] ${alcanosBlockHeadClassName}`}>Total con IVA de Alcanos</TableHead>
-                    <TableHead className={`min-w-[190px] ${alcanosBlockHeadClassName}`}>Valor a recibir</TableHead>
-                    <TableHead className={`min-w-[200px] ${closingBlockHeadClassName}`}>Utilidad negocio</TableHead>
+                    <TableHead className={`min-w-[140px] ${alcanosBlockHeadClassName}`}>Valor redescuento Alcanos</TableHead>
+                    <TableHead className={`min-w-[140px] ${alcanosBlockHeadClassName}`}>IVA Alcanos</TableHead>
+                    <TableHead className={`min-w-[140px] ${alcanosBlockHeadClassName}`}>Total con IVA de Alcanos</TableHead>
+                    <TableHead className={`min-w-[140px] ${alcanosBlockHeadClassName}`}>Valor a recibir</TableHead>
+                    <TableHead className={`min-w-[140px] ${closingBlockHeadClassName}`}>Utilidad negocio</TableHead>
                     <TableHead className={`min-w-[200px] ${closingBlockHeadClassName}`}>Soportes</TableHead>
                     <TableHead className={`min-w-[250px] ${closingBlockHeadClassName}`}>Estado de Pago</TableHead>
                     <TableHead className={`min-w-[220px] ${closingBlockHeadClassName}`}>Fecha de pago programada</TableHead>
                     <TableHead className={`min-w-[220px] ${closingBlockHeadClassName}`}>Fecha de pago realizado</TableHead>
                   </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {filteredSales.map((sale) => {
+                  </TableHeader>
+                  <TableBody>
+                  {paginatedSales.map((sale) => {
                     const paymentStatus = paymentStatuses[sale.id] || getInitialPaymentStatus(sale);
                     const supports = getSaleSupportSummary(sale.evidences);
                     const supervisorLabel = getSupervisorLabel(sale.commerce.avantiStatus);
@@ -756,7 +887,7 @@ export function FinanceSalesOverview({
                         <TableCell className="sticky left-0 z-20 align-middle bg-background py-4 text-sm font-medium text-foreground">
                           {buildTransactionCode(sale.id)}
                         </TableCell>
-                        <TableCell className="sticky left-[170px] z-20 align-middle bg-background py-4 text-sm text-muted-foreground">
+                        <TableCell className="min-w-[180px] whitespace-nowrap align-middle py-4 text-sm text-muted-foreground">
                           {formatDate(sale.createdAt)}
                         </TableCell>
                         <TableCell className="align-middle py-4">
@@ -782,25 +913,25 @@ export function FinanceSalesOverview({
                           <div className="font-medium text-foreground">{buildProductSummary(sale)}</div>
                           <div className="text-xs text-muted-foreground">{buildProductDescription(sale)}</div>
                         </TableCell>
-                        <TableCell className={`${commerceBlockCellClassName} text-right text-base font-semibold text-foreground`}>
+                        <TableCell className={`${commerceBlockCellClassName} min-w-[140px] text-right text-base font-semibold text-foreground`}>
                           {formatCurrency(sale.saleValue)}
                         </TableCell>
                         <TableCell className={`${commerceBlockCellClassName} text-right text-sm font-medium text-foreground`}>
                           {formatPercent(sale.commerce.redescuentoPct)}
                         </TableCell>
-                        <TableCell className={`${commerceBlockCellClassName} text-right text-sm text-slate-700`}>
+                        <TableCell className={`${commerceBlockCellClassName} min-w-[140px] text-right text-sm text-slate-700`}>
                           {formatCurrency(commerceRedescuentoValue)}
                         </TableCell>
-                        <TableCell className={`${commerceBlockCellClassName} text-right text-sm text-slate-700`}>
+                        <TableCell className={`${commerceBlockCellClassName} min-w-[140px] text-right text-sm text-slate-700`}>
                           {formatCurrency(commerceIvaValue)}
                         </TableCell>
-                        <TableCell className={`${commerceBlockCellClassName} border-r border-slate-200 text-right text-base font-semibold text-foreground`}>
+                        <TableCell className={`${commerceBlockCellClassName} min-w-[140px] border-r border-slate-200 text-right text-base font-semibold text-foreground`}>
                           {formatCurrency(commerceTotalRedescuento)}
                         </TableCell>
-                        <TableCell className={`${commerceBlockCellClassName} border-r border-slate-300 text-right text-base font-bold text-emerald-700`}>
+                        <TableCell className={`${commerceBlockCellClassName} min-w-[140px] border-r border-slate-300 text-right text-base font-bold text-emerald-700`}>
                           {formatCurrency(commerceTransferValue)}
                         </TableCell>
-                        <TableCell className={`${alcanosBlockCellClassName} text-right text-base font-semibold text-foreground`}>
+                        <TableCell className={`${alcanosBlockCellClassName} min-w-[140px] text-right text-base font-semibold text-foreground`}>
                           {formatCurrency(sale.saleValue)}
                         </TableCell>
                         <TableCell className={alcanosBlockCellClassName}>
@@ -821,19 +952,19 @@ export function FinanceSalesOverview({
                             <span className="text-xs text-muted-foreground">%</span>
                           </div>
                         </TableCell>
-                        <TableCell className={`${alcanosBlockCellClassName} text-right text-sm text-slate-700`}>
+                        <TableCell className={`${alcanosBlockCellClassName} min-w-[140px] text-right text-sm text-slate-700`}>
                           {formatCurrency(alcanosRedescuentoValue)}
                         </TableCell>
-                        <TableCell className={`${alcanosBlockCellClassName} text-right text-sm text-slate-700`}>
+                        <TableCell className={`${alcanosBlockCellClassName} min-w-[140px] text-right text-sm text-slate-700`}>
                           {formatCurrency(alcanosIvaValue)}
                         </TableCell>
-                        <TableCell className={`${alcanosBlockCellClassName} border-r border-emerald-200 text-right text-base font-semibold text-foreground`}>
+                        <TableCell className={`${alcanosBlockCellClassName} min-w-[140px] border-r border-emerald-200 text-right text-base font-semibold text-foreground`}>
                           {formatCurrency(alcanosTotalWithIva)}
                         </TableCell>
-                        <TableCell className={`${alcanosBlockCellClassName} border-r border-emerald-300 text-right text-base font-bold text-blue-700`}>
+                        <TableCell className={`${alcanosBlockCellClassName} min-w-[140px] border-r border-emerald-300 text-right text-base font-bold text-blue-700`}>
                           {formatCurrency(alcanosReceiveValue)}
                         </TableCell>
-                        <TableCell className={`${closingBlockCellClassName} text-right text-base font-bold text-amber-700`}>
+                        <TableCell className={`${closingBlockCellClassName} min-w-[140px] text-right text-base font-bold text-amber-700`}>
                           {formatCurrency(businessUtility)}
                         </TableCell>
                         <TableCell className={closingBlockCellClassName}>
@@ -982,9 +1113,51 @@ export function FinanceSalesOverview({
                       </TableRow>
                     );
                   })}
-                </TableBody>
-              </Table>
-            </div>
+                  </TableBody>
+                </Table>
+              </div>
+
+              <div className="flex justify-end">
+                <div className="flex items-center gap-1 rounded-lg border border-border bg-background p-1">
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    className="h-9 w-9 px-0"
+                    onClick={() => setCurrentPage((page) => Math.max(1, page - 1))}
+                    disabled={safePage === 1}
+                  >
+                    <ChevronLeft className="h-4 w-4" />
+                    <span className="sr-only">Página anterior</span>
+                  </Button>
+
+                  {visiblePageNumbers.map((pageNumber) => (
+                    <Button
+                      key={pageNumber}
+                      type="button"
+                      variant={pageNumber === safePage ? "default" : "ghost"}
+                      size="sm"
+                      className="h-9 min-w-9 px-3"
+                      onClick={() => setCurrentPage(pageNumber)}
+                    >
+                      {pageNumber}
+                    </Button>
+                  ))}
+
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    className="h-9 w-9 px-0"
+                    onClick={() => setCurrentPage((page) => Math.min(totalPages, page + 1))}
+                    disabled={safePage === totalPages}
+                  >
+                    <ChevronRight className="h-4 w-4" />
+                    <span className="sr-only">Página siguiente</span>
+                  </Button>
+                </div>
+              </div>
+            </>
           )}
         </CardContent>
       </Card>

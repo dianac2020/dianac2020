@@ -1,5 +1,6 @@
 'use client'
 
+import { useRouter } from "next/navigation";
 import type { FormEvent } from "react";
 import { useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -56,6 +57,7 @@ function normalizeNitForFolder(nit: string) {
 }
 
 export function CommerceOnboardingDialog() {
+  const router = useRouter();
   const [open, setOpen] = useState(false);
   const [step, setStep] = useState<Step>(1);
   const [loading, setLoading] = useState(false);
@@ -183,6 +185,7 @@ export function CommerceOnboardingDialog() {
         setStep(1);
         setDraft(null);
         setRedescuentoPct(COMMERCE_REDESCUENTO_OPTIONS[0]?.value ?? "0.01");
+        router.refresh();
         return;
       }
 
