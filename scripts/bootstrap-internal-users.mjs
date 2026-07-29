@@ -1,4 +1,4 @@
-﻿﻿﻿﻿﻿﻿﻿﻿﻿import { PrismaClient } from "@prisma/client";
+﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿import { PrismaClient } from "@prisma/client";
 import { hash } from "bcryptjs";
 
 const prisma = new PrismaClient();
@@ -56,7 +56,9 @@ const commerceDemoUser = {
 const defaultPassword =
   (process.env.INTERNAL_USERS_DEFAULT_PASSWORD || "Appmototool2026!").trim() || "Appmototool2026!";
 const shouldResetPassword = process.env.INTERNAL_USERS_FORCE_DEFAULT_PASSWORD !== "false";
-const enforceExclusiveInternalUsers = process.env.INTERNAL_USERS_ENFORCE_EXCLUSIVE !== "false";
+const enforceExclusiveInternalUsers = process.env.INTERNAL_USERS_ENFORCE_EXCLUSIVE === "true";
+
+const EXCLUSIVE_INTERNAL_ROLES = ["ADMIN", "OPERADOR", "ALIADO_AVANTI", "OFICIAL_CUMPLIMIENTO", "GESTOR_FINANCIERO"];
 
 async function upsertInternalUser(user, passwordHash) {
   const existingByEmail = await prisma.user.findUnique({
@@ -78,28 +80,6 @@ async function upsertInternalUser(user, passwordHash) {
       },
     });
     return { email: user.email, action: "updated_by_email" };
-  }
-
-  const existingByRole = await prisma.user.findFirst({
-    where: { role: user.role },
-    select: { id: true },
-  });
-
-  if (existingByRole) {
-    await prisma.user.update({
-      where: { id: existingByRole.id },
-      data: {
-        name: user.name,
-        email: user.email,
-        role: user.role,
-        active: true,
-        canCreateAdvisors: Boolean(user.canCreateAdvisors),
-        codigoAsesor: user.codigoAsesor ?? null,
-        cedula: user.cedula ?? null,
-        ...(shouldResetPassword ? { password: passwordHash } : {}),
-      },
-    });
-    return { email: user.email, action: "updated_by_role" };
   }
 
   await prisma.user.create({
@@ -202,14 +182,9 @@ async function main() {
   let cleanup = null;
   if (enforceExclusiveInternalUsers) {
     const allowedEmails = internalUsers.map((user) => user.email);
-    const internalRoles = [
-      ...new Set(
-        [...internalUsers.map((user) => user.role), "GESTOR_VANTI"].filter((role) => role !== "OPERADOR"),
-      ),
-    ];
     const deleted = await prisma.user.deleteMany({
       where: {
-        role: { in: internalRoles },
+        role: { in: EXCLUSIVE_INTERNAL_ROLES },
         email: { notIn: allowedEmails },
       },
     });
