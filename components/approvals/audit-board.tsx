@@ -24,6 +24,7 @@ import { formatRedescuentoPercent } from "@/lib/commerce-flow";
 
 export type AuditBoardRow = {
   id: string;
+  advisorOwnerId: string | null;
   nit: string;
   legalRep: string;
   legalRepEmail: string | null;
@@ -604,6 +605,8 @@ export function AuditBoard({
                       <div className="mt-3">
                         <ApprovalActions
                           commerceId={row.id}
+                          advisorOwnerId={row.advisorOwnerId}
+                          advisorOptions={advisorOptions}
                           businessName={row.auditBusinessName}
                           nit={row.nit}
                           legalRep={row.legalRep}
@@ -656,6 +659,8 @@ export function AuditBoard({
                             <div className="flex justify-center">
                               <ApprovalActions
                                 commerceId={row.id}
+                                advisorOwnerId={row.advisorOwnerId}
+                                advisorOptions={advisorOptions}
                                 businessName={row.auditBusinessName}
                                 nit={row.nit}
                                 legalRep={row.legalRep}

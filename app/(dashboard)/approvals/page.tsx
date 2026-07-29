@@ -217,6 +217,7 @@ export default async function ApprovalsPage({
       <AuditBoard
         rows={auditRows.map((row) => ({
           id: row.id,
+          advisorOwnerId: row.advisorOwner?.id ?? null,
           nit: row.nit,
           legalRep: row.legalRep,
           legalRepEmail: row.legalRepEmail,

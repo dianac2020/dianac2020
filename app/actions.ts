@@ -253,6 +253,61 @@ function normalizeMailNumber(value: number | null | undefined, fallback = 0) {
   return Number.isFinite(value) ? Number(value) : fallback;
 }
 
+export async function updateCommerceAdvisorOwner(input: {
+  commerceId: string;
+  advisorOwnerId: string;
+}) {
+  const auth = await requireUser(["ADMIN"]);
+  if (!auth.ok) {
+    return { success: false as const, error: auth.error };
+  }
+
+  const commerceId = input.commerceId.trim();
+  const advisorOwnerId = input.advisorOwnerId.trim();
+
+  if (!commerceId) {
+    return { success: false as const, error: "Comercio inválido" };
+  }
+
+  if (!advisorOwnerId) {
+    return { success: false as const, error: "Debe seleccionar un asesor responsable" };
+  }
+
+  const advisor = await prisma.user.findUnique({
+    where: {
+      id: advisorOwnerId,
+    },
+    select: {
+      id: true,
+      role: true,
+      active: true,
+      codigoAsesor: true,
+      email: true,
+      name: true,
+    },
+  });
+
+  if (!advisor || !advisor.active || !isAdvisorRole(advisor.role)) {
+    return { success: false as const, error: "Asesor seleccionado no es válido o está inactivo" };
+  }
+
+  await prisma.commerce.update({
+    where: {
+      id: commerceId,
+    },
+    data: {
+      advisorOwnerId: advisor.id,
+    },
+  });
+
+  revalidatePath("/commerces");
+  revalidatePath("/approvals");
+  revalidatePath("/tracking");
+  revalidatePath("/overview");
+
+  return { success: true as const };
+}
+
 function waitForMailRetry(delayMs: number) {
   return new Promise((resolve) => setTimeout(resolve, delayMs));
 }

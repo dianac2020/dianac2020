@@ -1,6 +1,6 @@
 'use client'
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { CheckCircle2, Eye, FileText, XCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -25,7 +25,7 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog";
 import { toast } from "sonner";
-import { complianceApproveCommerce, rejectCommerce } from "@/app/actions";
+import { complianceApproveCommerce, rejectCommerce, updateCommerceAdvisorOwner } from "@/app/actions";
 import {
   COMMERCE_STAGE_LEGAL_VALIDATION,
   COMPLIANCE_REJECTION_SUBSANABLE,
@@ -35,11 +35,14 @@ import {
 } from "@/lib/commerce-flow";
 import { isAdvisorRole } from "@/lib/role-access";
 import { uploadFileToS3 } from "@/lib/upload-to-s3";
+import type { AdvisorFilterOption } from "@/lib/advisors";
 
 type DecisionMode = "approve" | "reject" | null;
 
 export function ApprovalActions({
   commerceId,
+  advisorOwnerId,
+  advisorOptions,
   businessName,
   nit,
   legalRep,
@@ -53,6 +56,8 @@ export function ApprovalActions({
   role,
 }: {
   commerceId: string;
+  advisorOwnerId: string | null;
+  advisorOptions: AdvisorFilterOption[];
   businessName: string;
   nit: string;
   legalRep: string;
@@ -67,6 +72,9 @@ export function ApprovalActions({
 }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
+  const [assignOpen, setAssignOpen] = useState(false);
+  const [assignAdvisorId, setAssignAdvisorId] = useState(advisorOwnerId ?? "");
+  const [assignPending, startAssignTransition] = useTransition();
   const [decisionMode, setDecisionMode] = useState<DecisionMode>(null);
   const [decisionObservation, setDecisionObservation] = useState("");
   const [rejectionType, setRejectionType] = useState(COMPLIANCE_REJECTION_SUBSANABLE);
@@ -78,6 +86,10 @@ export function ApprovalActions({
   const canComplianceApprove = isCompliance && onboardingStep === COMMERCE_STAGE_LEGAL_VALIDATION;
   const canApprove = canComplianceApprove;
   const canReject = isCompliance;
+
+  useEffect(() => {
+    setAssignAdvisorId(advisorOwnerId ?? "");
+  }, [advisorOwnerId]);
 
   const requiredDocuments = useMemo(
     () =>
@@ -104,6 +116,32 @@ export function ApprovalActions({
     setRejectionType(COMPLIANCE_REJECTION_SUBSANABLE);
     setSignedDocumentFile(null);
     setLoadingAction(null);
+  }
+
+  function resetAssignState() {
+    setAssignAdvisorId(advisorOwnerId ?? "");
+  }
+
+  function handleAssignAdvisor() {
+    if (!assignAdvisorId.trim()) {
+      toast.error("Seleccione un asesor responsable para continuar");
+      return;
+    }
+
+    startAssignTransition(async () => {
+      const result = await updateCommerceAdvisorOwner({
+        commerceId,
+        advisorOwnerId: assignAdvisorId,
+      });
+      if (!result.success) {
+        toast.error(result.error || "No se pudo asignar el asesor responsable");
+        return;
+      }
+
+      toast.success("Asesor responsable actualizado correctamente");
+      setAssignOpen(false);
+      router.refresh();
+    });
   }
 
   async function uploadSignedDocument(target: "approve" | "reject") {
@@ -196,28 +234,92 @@ export function ApprovalActions({
   }
 
   return (
-    <Dialog
-      open={open}
-      onOpenChange={(nextOpen) => {
-        setOpen(nextOpen);
-        if (!nextOpen) {
-          resetDecisionState();
-        }
-      }}
-    >
-      <DialogTrigger asChild>
-        <Button size="sm" variant="outline" className="w-full gap-2 sm:w-auto">
-          <Eye className="h-4 w-4" />
-          Auditar Flujo
-        </Button>
-      </DialogTrigger>
-      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-4xl">
-        <DialogHeader className="space-y-2">
-          <DialogTitle>Detalle de Auditoría del Expediente</DialogTitle>
-          <DialogDescription>
-            Revise la trazabilidad documental del expediente y, si corresponde a su rol, emita el concepto de cumplimiento.
-          </DialogDescription>
-        </DialogHeader>
+    <div className="flex flex-col gap-2 sm:flex-row sm:justify-center">
+      {isAdmin ? (
+        <Dialog
+          open={assignOpen}
+          onOpenChange={(nextOpen) => {
+            setAssignOpen(nextOpen);
+            if (!nextOpen) {
+              resetAssignState();
+            }
+          }}
+        >
+          <DialogTrigger asChild>
+            <Button size="sm" variant="outline" className="w-full gap-2 sm:w-auto">
+              Asignar/Cambiar Asesor
+            </Button>
+          </DialogTrigger>
+          <DialogContent className="sm:max-w-lg">
+            <DialogHeader className="space-y-2">
+              <DialogTitle>Asignar/Cambiar Asesor Responsable</DialogTitle>
+              <DialogDescription>
+                Defina el asesor responsable para garantizar notificaciones y trazabilidad del expediente.
+              </DialogDescription>
+            </DialogHeader>
+
+            <div className="grid gap-4 py-2">
+              <div className="rounded-xl border border-border bg-muted/20 p-4">
+                <div className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Comercio</div>
+                <div className="mt-1 text-sm font-semibold text-foreground">{businessName}</div>
+                <div className="mt-1 text-xs text-muted-foreground">{nit}</div>
+              </div>
+
+              <div className="grid gap-2">
+                <Label htmlFor={`assign-advisor-${commerceId}`}>Asesor responsable</Label>
+                <Select value={assignAdvisorId} onValueChange={setAssignAdvisorId}>
+                  <SelectTrigger id={`assign-advisor-${commerceId}`} className="w-full">
+                    <SelectValue placeholder="Seleccione un asesor" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {advisorOptions.map((option) => (
+                      <SelectItem key={option.id} value={option.id}>
+                        {option.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
+
+            <DialogFooter>
+              <Button type="button" variant="outline" onClick={() => setAssignOpen(false)} disabled={assignPending}>
+                Cancelar
+              </Button>
+              <Button
+                type="button"
+                onClick={handleAssignAdvisor}
+                disabled={assignPending || !assignAdvisorId.trim()}
+              >
+                {assignPending ? "Guardando..." : "Confirmar"}
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+      ) : null}
+
+      <Dialog
+        open={open}
+        onOpenChange={(nextOpen) => {
+          setOpen(nextOpen);
+          if (!nextOpen) {
+            resetDecisionState();
+          }
+        }}
+      >
+        <DialogTrigger asChild>
+          <Button size="sm" variant="outline" className="w-full gap-2 sm:w-auto">
+            <Eye className="h-4 w-4" />
+            Auditar Flujo
+          </Button>
+        </DialogTrigger>
+        <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-4xl">
+          <DialogHeader className="space-y-2">
+            <DialogTitle>Detalle de Auditoría del Expediente</DialogTitle>
+            <DialogDescription>
+              Revise la trazabilidad documental del expediente y, si corresponde a su rol, emita el concepto de cumplimiento.
+            </DialogDescription>
+          </DialogHeader>
 
         <div className="grid gap-4 rounded-xl border border-border bg-muted/20 p-4 sm:grid-cols-2">
           <div>
@@ -462,7 +564,8 @@ export function ApprovalActions({
             )}
           </div>
         </DialogFooter>
-      </DialogContent>
-    </Dialog>
+        </DialogContent>
+      </Dialog>
+    </div>
   );
 }
