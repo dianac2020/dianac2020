@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { CheckCircle2, Download, FileText, MailCheck, ShieldCheck } from "lucide-react";
+import { jsPDF } from "jspdf";
 import { toast } from "sonner";
 import {
   activateCommerce,
@@ -11,6 +12,7 @@ import {
   updateCommerceRedescuento,
 } from "@/app/actions";
 import { COMMERCE_REDESCUENTO_OPTIONS, formatRedescuentoPercent } from "@/lib/commerce-flow";
+import { buildCorresponsabilidadContractText } from "@/lib/contracts/corresponsabilidad-contract";
 import { uploadFileToS3 } from "@/lib/upload-to-s3";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -56,15 +58,7 @@ const CONTRACT_SIGNATURE_STATUS_SIGNED_DIGITAL = "SIGNED_DIGITAL";
 const DIGITAL_SIGNED_CONTRACT_FILE_NAME = "Contrato_Firmado_Digitalmente.pdf";
 const DIGITAL_SIGNED_CONTRACT_MOCK_URL = "/mock-files/contrato_demo.pdf";
 
-function sanitizePdfText(value: string) {
-  return value
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .replace(/[\\()]/g, "\\$&")
-    .replace(/[^\x20-\x7E]/g, "");
-}
-
-function buildMockSignedContractPdf(commerce: ActivationCommerce, redescuentoLabel: string) {
+function buildDigitalSignatureCertificateSection(commerce: ActivationCommerce) {
   const signedAtLabel = commerce.contractSignedAt
     ? new Intl.DateTimeFormat("es-CO", {
         timeZone: "America/Bogota",
@@ -73,57 +67,122 @@ function buildMockSignedContractPdf(commerce: ActivationCommerce, redescuentoLab
       }).format(new Date(commerce.contractSignedAt))
     : "Pendiente de registro";
 
-  const lines = [
-    "Contrato de Corresponsabilidad - Firma Digital",
-    "",
-    `Comercio: ${commerce.businessName}`,
-    `NIT: ${commerce.nit}`,
-    `Representante Legal: ${commerce.legalRep}`,
-    `Correo Representante Legal: ${commerce.legalRepEmail?.trim() || "Correo no registrado"}`,
-    `Actividad Economica: ${commerce.businessLine}`,
-    `Redescuento: ${redescuentoLabel}`,
-    `Fecha de firma: ${signedAtLabel}`,
-    `IP registrada: ${commerce.contractSignedIp || "IP no disponible"}`,
-    "",
-    "Documento generado para pruebas locales de descarga.",
-    "El contrato fue marcado como firmado digitalmente via OTP.",
+  const ipLabel = commerce.contractSignedIp?.trim() || "IP no disponible";
+
+  return `\n\nCERTIFICADO DE FIRMA DIGITAL\n\nFecha y hora de la firma: ${signedAtLabel}\nIP registrada: ${ipLabel}\nMétodo de validación: OTP Digital`;
+}
+
+async function loadContractLogo() {
+  const candidates = [
+    { src: "/img/Logo_Real.jpeg", format: "JPEG" as const },
+    { src: "/img/Logo_Real.jpg", format: "JPEG" as const },
+    { src: "/img/Logo_Real.png", format: "PNG" as const },
   ];
 
-  const contentLines = [
-    "BT",
-    "/F1 12 Tf",
-    "50 760 Td",
-    ...lines.flatMap((line, index) =>
-      index === 0 ? [`(${sanitizePdfText(line)}) Tj`] : ["0 -18 Td", `(${sanitizePdfText(line)}) Tj`],
-    ),
-    "ET",
-  ];
+  for (const candidate of candidates) {
+    try {
+      const response = await fetch(candidate.src);
+      if (!response.ok) {
+        continue;
+      }
 
-  const streamContent = `${contentLines.join("\n")}\n`;
-  const pdfParts = [
-    "%PDF-1.4\n",
-    "1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n",
-    "2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n",
-    "3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>\nendobj\n",
-    "4 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>\nendobj\n",
-    `5 0 obj\n<< /Length ${streamContent.length} >>\nstream\n${streamContent}endstream\nendobj\n`,
-  ];
+      const blob = await response.blob();
+      const dataUrl = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result || ""));
+        reader.onerror = () => reject(new Error("No se pudo leer el logo"));
+        reader.readAsDataURL(blob);
+      });
 
-  let offset = 0;
-  const offsets = [0];
-  for (const part of pdfParts) {
-    offsets.push(offset);
-    offset += part.length;
+      if (!dataUrl) {
+        continue;
+      }
+
+      const img = new Image();
+      img.src = dataUrl;
+      await img.decode();
+      const ratio = img.width > 0 ? img.height / img.width : 0;
+
+      if (!Number.isFinite(ratio) || ratio <= 0) {
+        continue;
+      }
+
+      return {
+        dataUrl,
+        format: candidate.format,
+        ratio,
+      };
+    } catch {
+      continue;
+    }
   }
 
-  const xrefOffset = offset;
-  const xrefEntries = [
-    "0000000000 65535 f ",
-    ...offsets.slice(1).map((entryOffset) => `${entryOffset.toString().padStart(10, "0")} 00000 n `),
-  ];
+  return null;
+}
 
-  const pdf = `${pdfParts.join("")}xref\n0 6\n${xrefEntries.join("\n")}\ntrailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n${xrefOffset}\n%%EOF`;
-  return new Blob([pdf], { type: "application/pdf" });
+async function buildContractPdfDoc(contractText: string) {
+  const doc = new jsPDF({ orientation: "p", unit: "mm", format: "a4" });
+  const pageWidth = doc.internal.pageSize.getWidth();
+  const pageHeight = doc.internal.pageSize.getHeight();
+  const marginX = 20;
+  const marginTop = 25;
+  const marginBottom = 25;
+  const maxWidth = 170;
+  const titleY = 50;
+
+  const logo = await loadContractLogo();
+  if (logo) {
+    const logoWidth = 25;
+    const logoHeight = logoWidth * logo.ratio;
+    const logoY = 15;
+    doc.addImage(logo.dataUrl, logo.format, marginX, logoY, logoWidth, logoHeight);
+  }
+
+  const contractLines = contractText.split("\n").map((line) => line.replace(/\r/g, ""));
+  const firstNonEmptyIndex = contractLines.findIndex((line) => Boolean(line.trim()));
+  const title =
+    firstNonEmptyIndex >= 0 ? contractLines[firstNonEmptyIndex].trim() : "Contrato de Corresponsabilidad";
+  const body = firstNonEmptyIndex >= 0 ? contractLines.slice(firstNonEmptyIndex + 1) : contractLines;
+  while (body.length > 0 && !body[0]?.trim()) {
+    body.shift();
+  }
+
+  let y = titleY;
+
+  doc.setFont("times", "bold");
+  doc.setFontSize(14);
+  doc.text(title, pageWidth / 2, y, { align: "center" });
+  y += 12;
+
+  doc.setFont("times", "normal");
+  doc.setFontSize(11);
+
+  const lineHeight = 5.6;
+  const paragraphGap = 3.6;
+  const ensureSpace = (height: number) => {
+    if (y + height <= pageHeight - marginBottom) {
+      return;
+    }
+    doc.addPage();
+    y = marginTop;
+  };
+
+  for (const rawLine of body) {
+    if (!rawLine.trim()) {
+      ensureSpace(paragraphGap);
+      y += paragraphGap;
+      continue;
+    }
+
+    const wrapped = doc.splitTextToSize(rawLine, 170) as string[];
+    for (const piece of wrapped) {
+      ensureSpace(lineHeight);
+      doc.text(piece, marginX, y, { align: "justify", maxWidth });
+      y += lineHeight;
+    }
+  }
+
+  return doc;
 }
 
 export function ContractsActivationBoard({
@@ -147,6 +206,24 @@ export function ContractsActivationBoard({
     [commerces, selectedCommerceId],
   );
 
+  const contractPreviewText = useMemo(() => {
+    if (!selectedCommerce) {
+      return "";
+    }
+
+    const redescuentoLabel = formatRedescuentoPercent(
+      Number(redescuentoPctRaw || selectedCommerce.redescuentoPct),
+    );
+
+    return buildCorresponsabilidadContractText({
+      nombre_comercio: selectedCommerce.businessName,
+      nit_comercio: selectedCommerce.nit,
+      representante_legal: selectedCommerce.legalRep,
+      actividad_economica: selectedCommerce.businessLine,
+      tasa_redescuento: redescuentoLabel,
+    });
+  }, [redescuentoPctRaw, selectedCommerce]);
+
   const isPendingClientSignature =
     selectedCommerce?.contractSignatureStatus === CONTRACT_SIGNATURE_STATUS_PENDING_CLIENT;
   const isDigitallySigned =
@@ -155,6 +232,18 @@ export function ContractsActivationBoard({
   const canActivateWithManual = manualMode && Boolean(contractFile);
   const canActivateWithDigital = Boolean(isDigitallySigned && selectedCommerce?.contractUrl);
   const canActivate = !loading && (canActivateWithManual || canActivateWithDigital);
+
+  async function handleDownloadContractPdf() {
+    if (!selectedCommerce) {
+      toast.error("Seleccione un comercio para continuar");
+      return;
+    }
+
+    const doc = await buildContractPdfDoc(contractPreviewText);
+
+    const safeNit = selectedCommerce.nit.replace(/[^0-9A-Za-z-]/g, "").slice(0, 30) || "NIT";
+    doc.save(`Contrato_Corresponsabilidad_${safeNit}.pdf`);
+  }
 
   useEffect(() => {
     setContractFile(null);
@@ -193,17 +282,30 @@ export function ContractsActivationBoard({
       return;
     }
 
-    const mockPdf = buildMockSignedContractPdf(
-      selectedCommerce,
-      formatRedescuentoPercent(Number(redescuentoPctRaw || selectedCommerce.redescuentoPct)),
-    );
-    const objectUrl = URL.createObjectURL(mockPdf);
-    setSignedContractDownloadHref(objectUrl);
+    let cancelled = false;
+    let objectUrl: string | null = null;
+
+    (async () => {
+      const certificateSection = buildDigitalSignatureCertificateSection(selectedCommerce);
+      const doc = await buildContractPdfDoc(`${contractPreviewText}${certificateSection}`);
+      const blob = doc.output("blob");
+      objectUrl = URL.createObjectURL(blob);
+      if (cancelled) {
+        URL.revokeObjectURL(objectUrl);
+        return;
+      }
+      setSignedContractDownloadHref(objectUrl);
+    })().catch(() => {
+      toast.error("No se pudo generar el contrato firmado para descarga");
+    });
 
     return () => {
-      URL.revokeObjectURL(objectUrl);
+      cancelled = true;
+      if (objectUrl) {
+        URL.revokeObjectURL(objectUrl);
+      }
     };
-  }, [isDigitallySigned, redescuentoPctRaw, selectedCommerce]);
+  }, [contractPreviewText, isDigitallySigned, redescuentoPctRaw, selectedCommerce]);
 
   async function handleSaveRedescuento() {
     if (!selectedCommerce) {
@@ -466,30 +568,15 @@ export function ContractsActivationBoard({
                               Esta previsualización se arma automáticamente con los datos internos del comercio.
                             </DialogDescription>
                           </DialogHeader>
-                          <div className="rounded-xl border border-border bg-background p-5">
-                            <div className="space-y-3">
-                              <div className="text-sm font-semibold text-foreground">{selectedCommerce.businessName}</div>
-                              <div className="text-sm text-muted-foreground">NIT {selectedCommerce.nit}</div>
-                              <div className="text-sm text-muted-foreground">
-                                Razón social: {selectedCommerce.businessName}
-                              </div>
-                              <div className="text-sm text-muted-foreground">
-                                Representante legal: {selectedCommerce.legalRep || "No registrado"}
-                              </div>
-                              <div className="text-sm text-muted-foreground">
-                                Correo representante legal: {selectedCommerce.legalRepEmail?.trim() || "Correo no registrado"}
-                              </div>
-                              <div className="text-sm text-muted-foreground">
-                                Redescuento: {formatRedescuentoPercent(Number(redescuentoPctRaw || selectedCommerce.redescuentoPct))}
-                              </div>
-                              <div className="pt-4 text-sm leading-6 text-muted-foreground">
-                                El comercio declara conocer y aceptar las condiciones de corresponsabilidad y las políticas de
-                                operación vigentes, conforme a los parámetros aprobados en la validación y la formalización del
-                                contrato.
-                              </div>
-                            </div>
+                          <div className="max-h-[65vh] overflow-y-auto rounded-xl border border-border bg-background p-5">
+                            <pre className="whitespace-pre-wrap font-sans text-sm leading-6 text-foreground">
+                              {contractPreviewText}
+                            </pre>
                           </div>
                           <DialogFooter>
+                            <Button type="button" variant="outline" onClick={handleDownloadContractPdf} disabled={loading}>
+                              Descargar PDF
+                            </Button>
                             <DialogClose asChild>
                               <Button type="button">Cerrar</Button>
                             </DialogClose>
