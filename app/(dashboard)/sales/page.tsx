@@ -110,9 +110,40 @@ export default async function SalesPage({
       redirect("/login");
     }
 
+    const commerceEmail = typeof user.email === "string" ? user.email.trim().toLowerCase() : "";
+    const commerceNameFromDb = commerceData.commerceName?.trim() || "";
+    const userName = typeof user.name === "string" ? user.name.trim() : "";
+
+    const TEST_COMMERCE_EMAIL = "comercio.prueba@appmototool.com";
+    const BURNED_NAME = "comercio activado historico s.a.s";
+
+    function sanitizeCommerceName(value: string) {
+      const normalized = value.trim();
+      if (!normalized) return "";
+      if (normalized.toLowerCase() === BURNED_NAME) return "";
+
+      if (commerceEmail === TEST_COMMERCE_EMAIL) {
+        const withoutTestWord = normalized
+          .replace(/\bpruebas?\b/gi, "")
+          .replace(/\s{2,}/g, " ")
+          .trim();
+        if (!withoutTestWord) return "";
+        if (withoutTestWord.toLowerCase() === "comercio") return "";
+        if (/^comercio\s*$/i.test(withoutTestWord)) return "";
+        if (/^comercio\s+pruebas?$/i.test(normalized)) return "";
+        return withoutTestWord;
+      }
+
+      if (/^comercio\s+pruebas?$/i.test(normalized)) return "";
+
+      return normalized;
+    }
+
+    const resolvedName = sanitizeCommerceName(commerceNameFromDb) || sanitizeCommerceName(userName);
+
     return (
       <CommerceSalesPanel
-        commerceName={commerceData.commerceName}
+        commerceName={resolvedName}
         commerceId={commerceData.commerceId}
         sales={commerceData.sales}
       />

@@ -39,7 +39,9 @@ export function CommerceSalesPanel({
             <Badge variant="secondary">Comercio aliado</Badge>
             <div>
               <h2 className="text-3xl font-bold tracking-tight text-foreground">Portal de Comercio Aliado</h2>
-              <p className="mt-1 text-lg font-medium text-foreground">Bienvenido, {commerceName}</p>
+              <p className="mt-1 text-lg font-medium text-foreground">
+                {commerceName.trim() ? `Bienvenido, ${commerceName}` : "Bienvenido a tu Portal"}
+              </p>
               <p className="mt-2 max-w-2xl text-sm text-muted-foreground">
                 Radique ventas y cargue soportes obligatorios de manera segura desde este panel.
               </p>
