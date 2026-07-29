@@ -97,7 +97,7 @@ export function getCommerceStageLabel(onboardingStep: string, status: string) {
       onboardingStep === COMMERCE_STAGE_FIELD_VALIDATION ||
       onboardingStep === COMMERCE_STAGE_MANAGER_APPROVED
     ) {
-      return "Validacion Supervisor del Contrato";
+      return "Validación Supervisor del Contrato";
     }
 
     return "Validación Jurídica";
@@ -112,7 +112,7 @@ export function getCommerceStageLabel(onboardingStep: string, status: string) {
   }
 
   if (onboardingStep === COMMERCE_STAGE_FIELD_VALIDATION) {
-    return "Validacion Supervisor del Contrato";
+    return "Validación Supervisor del Contrato";
   }
 
   return "Validación Jurídica";
@@ -124,7 +124,7 @@ export function getCommerceStageBadgeClassName(onboardingStep: string, status: s
   switch (label) {
     case "Corrección Jurídica":
       return "bg-amber-50 text-amber-700 border border-amber-200";
-    case "Validacion Supervisor del Contrato":
+    case "Validación Supervisor del Contrato":
       return "bg-teal-50 text-teal-700 border border-teal-200";
     case "Listo para Contrato":
       return "bg-indigo-50 text-indigo-700 border border-indigo-200";
@@ -149,14 +149,14 @@ export function getCommerceTrackingObservation(status: string, onboardingStep: s
       onboardingStep === COMMERCE_STAGE_FIELD_VALIDATION ||
       onboardingStep === COMMERCE_STAGE_MANAGER_APPROVED
     ) {
-      return "El comercio fue rechazado durante la validacion del supervisor de contrato.";
+      return "El comercio fue rechazado durante la validación del supervisor de contrato.";
     }
 
     return "El expediente fue rechazado en validación jurídica. Revise el motivo indicado por cumplimiento antes de volver a radicar.";
   }
 
   if (status === COMMERCE_STATUS_APPROVED || onboardingStep === COMMERCE_STAGE_MANAGER_APPROVED) {
-    return "El comercio quedo listo para contrato y pendiente de gestion contractual con MF.";
+    return "El comercio quedó listo para contrato y pendiente de gestión contractual con MF.";
   }
 
   if (status === COMMERCE_STATUS_ACTIVE || onboardingStep === COMMERCE_STAGE_COMPLETED) {
@@ -164,7 +164,7 @@ export function getCommerceTrackingObservation(status: string, onboardingStep: s
   }
 
   if (onboardingStep === COMMERCE_STAGE_FIELD_VALIDATION) {
-    return "La validacion juridica fue aprobada. El expediente quedo pendiente para la validacion del supervisor de contrato.";
+    return "La validación jurídica fue aprobada. El expediente quedó pendiente para la validación del supervisor de contrato.";
   }
 
   return "La radicación está en revisión jurídica inicial. Espere el concepto de Cumplimiento para avanzar a la siguiente etapa.";

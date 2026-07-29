@@ -150,7 +150,7 @@ function buildDigitallySignedContractPdfBuffer(input: {
     `Fecha de firma: ${signedAtLabel}`,
     `IP registrada: ${input.ipAddress || "IP no disponible"}`,
     "",
-    "Documento generado automaticamente tras la firma digital via OTP.",
+    "Documento generado automáticamente tras la firma digital vía OTP.",
   ];
 
   const contentLines = [

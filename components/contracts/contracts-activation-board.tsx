@@ -321,7 +321,7 @@ export function ContractsActivationBoard({
                   <div className="mt-1 text-sm text-muted-foreground">{commerce.nit}</div>
                   <div className="mt-3 flex flex-wrap gap-2">
                     <Badge variant="outline" className="border-sky-200 bg-sky-50 text-sky-700">
-                      Validacion aprobada
+                      Validación aprobada
                     </Badge>
                     <Badge variant="outline" className="text-muted-foreground">
                       {formatRedescuentoPercent(commerce.redescuentoPct)}
@@ -533,7 +533,7 @@ export function ContractsActivationBoard({
                           onClick={(event) => {
                             if (!signedContractDownloadHref) {
                               event.preventDefault();
-                              toast.error("El archivo firmado todavia no esta disponible para descarga");
+                              toast.error("El archivo firmado todavía no está disponible para descarga");
                             }
                           }}
                         >

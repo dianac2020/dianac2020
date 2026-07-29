@@ -146,7 +146,7 @@ export function ApprovalActions({
         throw new Error(result.error || "No se pudo aprobar el comercio");
       }
 
-      toast.success("Comercio aprobado y enviado a Validacion Supervisor del Contrato");
+      toast.success("Comercio aprobado y enviado a Validación Supervisor del Contrato");
       setOpen(false);
       resetDecisionState();
       router.refresh();

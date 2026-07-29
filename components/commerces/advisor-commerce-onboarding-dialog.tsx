@@ -87,14 +87,14 @@ export function AdvisorCommerceOnboardingDialog({
 
   const missingFields = useMemo(() => {
     const missing: string[] = [];
-    if (!form.advisorCode.trim()) missing.push("Codigo de Asesor");
-    if (!form.businessName.trim()) missing.push("Razon Social");
-    if (!form.nit.trim()) missing.push("NIT / Cedula");
+    if (!form.advisorCode.trim()) missing.push("Código de Asesor");
+    if (!form.businessName.trim()) missing.push("Razón Social");
+    if (!form.nit.trim()) missing.push("NIT / Cédula");
     if (!form.city.trim()) missing.push("Ciudad");
     if (!form.department.trim()) missing.push("Departamento");
     if (!form.legalRepresentative.trim()) missing.push("Nombre del Representante Legal");
-    if (!form.legalRepEmail.trim()) missing.push("Correo Electronico del Representante Legal");
-    if (!form.businessLine.trim()) missing.push("Actividad Economica");
+    if (!form.legalRepEmail.trim()) missing.push("Correo Electrónico del Representante Legal");
+    if (!form.businessLine.trim()) missing.push("Actividad Económica");
     if (!form.productToSell.trim()) missing.push("Producto a Vender");
     if (!form.bankName.trim()) missing.push("Entidad Bancaria");
     if (!form.bankAccountNumber.trim()) missing.push("Número de Cuenta");
@@ -250,7 +250,7 @@ export function AdvisorCommerceOnboardingDialog({
         <form onSubmit={handleSubmit} className="space-y-6">
           <div className="grid gap-4 md:grid-cols-2">
             <div className="grid gap-2">
-              <Label htmlFor="advisorCode">Codigo de Asesor</Label>
+              <Label htmlFor="advisorCode">Código de Asesor</Label>
               <Input
                 id="advisorCode"
                 value={form.advisorCode}
@@ -270,7 +270,7 @@ export function AdvisorCommerceOnboardingDialog({
               )}
             </div>
             <div className="grid gap-2">
-              <Label htmlFor="nit">NIT / Cedula</Label>
+              <Label htmlFor="nit">NIT / Cédula</Label>
               <Input
                 id="nit"
                 value={form.nit}
@@ -280,7 +280,7 @@ export function AdvisorCommerceOnboardingDialog({
               />
             </div>
             <div className="grid gap-2 md:col-span-2">
-              <Label htmlFor="businessName">Razon Social</Label>
+              <Label htmlFor="businessName">Razón Social</Label>
               <Input
                 id="businessName"
                 value={form.businessName}
@@ -333,7 +333,7 @@ export function AdvisorCommerceOnboardingDialog({
               />
             </div>
             <div className="grid gap-2">
-              <Label htmlFor="businessLine">Actividad Economica</Label>
+              <Label htmlFor="businessLine">Actividad Económica</Label>
               <Input
                 id="businessLine"
                 value={form.businessLine}

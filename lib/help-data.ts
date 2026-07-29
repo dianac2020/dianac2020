@@ -118,7 +118,7 @@ Como admin, usted define quién puede registrar comercios, aprobar y registrar v
 
 Flujo del demo:
 
-Registro -> Carga de 6 documentos obligatorios -> Validacion Juridica -> Validacion Supervisor -> Creacion de Contrato MF
+Registro -> Carga de 6 documentos obligatorios -> Validación Jurídica -> Validación Supervisor -> Creación de Contrato MF
 
 ### Estados
 
@@ -142,22 +142,22 @@ Registro -> Carga de 6 documentos obligatorios -> Validacion Juridica -> Validac
           "Una vez envías el formulario, el Gestor Jurídico (Abogada Andrea) recibe una alerta automática. Ella revisa la legalidad de los documentos y genera formalmente la carta de aprobación o negación. Si es negado por riesgos legales, el proceso del comercio finaliza de inmediato.",
       },
       {
-        title: "Etapas 2 y 3 - Validacion Supervisor y Contratacion MF",
+        title: "Etapas 2 y 3 - Validación Supervisor y Contratación MF",
         content:
-          "Si cumplimiento aprueba, el caso pasa al Supervisor de Contrato, quien visitara el local fisico para validar su existencia, el representante legal y la actividad autorizada mediante un formulario en sitio. Si el supervisor da el visto bueno, el comercio queda listo para contrato con MF.",
+          "Si cumplimiento aprueba, el caso pasa al Supervisor de Contrato, quien visitará el local físico para validar su existencia, el representante legal y la actividad autorizada mediante un formulario en sitio. Si el supervisor da el visto bueno, el comercio queda listo para contrato con MF.",
       },
       {
         title: "Esquema de Comisiones del Negocio",
         content:
-          "Recuerda las bases financieras pactadas en el convenio: MF cobra al comercio una comision del 10% por financiar el valor de los productos (el comercio recibe el 900.000 de cada 1.000.000 financiado). De ese porcentaje, el supervisor de contrato participa en la operacion en terreno y uso de plataforma, dejando el componente restante para la gestion de MF.",
+          "Recuerda las bases financieras pactadas en el convenio: MF cobra al comercio una comisión del 10% por financiar el valor de los productos (el comercio recibe el 900.000 de cada 1.000.000 financiado). De ese porcentaje, el supervisor de contrato participa en la operación en terreno y uso de plataforma, dejando el componente restante para la gestión de MF.",
       },
     ],
     content: `
 ## Seguimiento del trámite
 
-- Oficial Cumplimiento: valida la documentacion y aprueba para pasar a la validacion del Supervisor de Contrato.
+- Oficial Cumplimiento: valida la documentación y aprueba para pasar a la validación del Supervisor de Contrato.
 - Asesor comercial: solo radica el expediente y consulta el estado del trámite.
-- Supervisor de Contrato: realiza la validacion en sitio y decide si el caso queda listo para contrato con MF.
+- Supervisor de Contrato: realiza la validación en sitio y decide si el caso queda listo para contrato con MF.
 - Si el expediente es rechazado, debe revisar observaciones y volver a subsanar documentos.
 `,
   },
@@ -226,8 +226,8 @@ Si falta la foto del cliente, la foto del producto o la geolocalización, la ven
     content: `
 ## Módulos priorizados
 
-- Supervisor de Contrato: Validacion Supervisor.
-- Gestor Financiero / Admin: Contratos y Activacion y Control Financiero de Ventas.
+- Supervisor de Contrato: Validación Supervisor.
+- Gestor Financiero / Admin: Contratos y Activación y Control Financiero de Ventas.
 - Comercio Aliado: Nueva Solicitud de Venta.
 
 Use esta referencia cuando reporte incidencias o solicite soporte funcional sobre las pantallas del backlog activo.
