@@ -3,8 +3,7 @@ import prisma from "@/lib/prisma";
 import { helpArticles } from "@/lib/help-data";
 import { HelpCenterContent } from "@/components/help/help-center-content";
 import { getLocalSupportTickets } from "@/lib/support-ticket-storage";
-import { includesAllowedRole, isStandardAdvisor } from "@/lib/role-access";
-import { redirect } from "next/navigation";
+import { includesAllowedRole } from "@/lib/role-access";
 
 function getCommerceHelpArticles() {
   return [
@@ -52,9 +51,6 @@ export default async function HelpCenterPage() {
   const user = await getCurrentUser();
 
   if (!user) return null;
-  if (isStandardAdvisor(user)) {
-    redirect("/commerces");
-  }
 
   const allowedArticles =
     user.role === "COMERCIO"

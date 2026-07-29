@@ -4,6 +4,12 @@ import { FormEvent, useEffect, useMemo, useState } from "react";
 import * as XLSX from "xlsx";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
 import { CommercesFilters } from "@/components/commerces/commerces-filters";
@@ -19,6 +25,7 @@ import {
 } from "@/lib/commerce-flow";
 import { isAdvisorRole } from "@/lib/role-access";
 import { toast } from "sonner";
+import { Download } from "lucide-react";
 
 type FilterOption = {
   value: string;
@@ -160,9 +167,9 @@ export function CommercesList({
     [filteredCommerces, pageSize, safePage],
   );
 
-  const handleExport = () => {
+  const handleExport = (format: "xlsx" | "csv") => {
     if (filteredCommerces.length === 0) {
-      toast.error("No hay comercios para exportar con los filtros actuales");
+      toast.error(`No hay comercios para exportar en formato ${format.toUpperCase()}`);
       return;
     }
 
@@ -189,8 +196,10 @@ export function CommercesList({
     XLSX.utils.book_append_sheet(workbook, worksheet, "Comercios");
 
     const today = new Date().toISOString().slice(0, 10);
-    XLSX.writeFile(workbook, `comercios-admin-${today}.xlsx`);
-    toast.success("Archivo Excel generado correctamente");
+    XLSX.writeFile(workbook, `comercios-${today}.${format === "csv" ? "csv" : "xlsx"}`, {
+      bookType: format,
+    });
+    toast.success(`Archivo ${format.toUpperCase()} generado correctamente`);
   };
 
   return (
@@ -211,16 +220,32 @@ export function CommercesList({
             onStageChange={setStage}
             onApply={applyFilters}
             onClear={clearFilters}
-            onExport={advisorRole ? undefined : handleExport}
+            onExport={advisorRole ? undefined : () => handleExport("xlsx")}
           />
         </CardContent>
       </Card>
 
       <Card>
-        <CardHeader>
-          <CardTitle>
-            {advisorRole ? "Historial de Mis Comercios Radicados" : "Listado"}
-          </CardTitle>
+        <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <CardTitle>{advisorRole ? "Historial de Mis Comercios Radicados" : "Listado"}</CardTitle>
+          {advisorRole ? (
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button type="button" variant="outline" className="gap-2">
+                  <Download className="h-4 w-4" />
+                  Exportar Reporte
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end">
+                <DropdownMenuItem onClick={() => handleExport("xlsx")}>
+                  Exportar a Excel (.xlsx)
+                </DropdownMenuItem>
+                <DropdownMenuItem onClick={() => handleExport("csv")}>
+                  Exportar a CSV (.csv)
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          ) : null}
         </CardHeader>
         <CardContent>
           {filteredCommerces.length === 0 ? (
