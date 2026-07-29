@@ -110,6 +110,12 @@ export async function Sidebar({ isMobile }: SidebarProps = {}) {
       roles: ['ADMIN', 'OPERADOR', 'OFICIAL_CUMPLIMIENTO', 'ALIADO_AVANTI', 'COMERCIO', 'ASESOR', 'ASESOR_COMERCIAL']
     },
     {
+      title: "Historial de Validaciones",
+      href: "/avanti/history",
+      iconName: "ClipboardList",
+      roles: ["ALIADO_AVANTI", "ADMIN"],
+    },
+    {
       title: "Comercios",
       href: "/commerces",
       iconName: "Store",
