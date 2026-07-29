@@ -72,11 +72,6 @@ export async function Sidebar({ isMobile }: SidebarProps = {}) {
       href: "/tracking",
       iconName: "Gauge",
     },
-    {
-      title: "Perfil",
-      href: "/settings",
-      iconName: "Settings",
-    },
   ];
 
   const commerceSidebarItems: SidebarItem[] = [

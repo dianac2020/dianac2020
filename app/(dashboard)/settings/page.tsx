@@ -3,11 +3,13 @@ import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { getCurrentUser } from "@/app/auth-actions";
+import { isStandardAdvisor } from "@/lib/role-access";
 import { redirect } from "next/navigation";
 
 export default async function SettingsPage() {
   const user = await getCurrentUser();
   if (!user) redirect("/login");
+  if (isStandardAdvisor(user)) redirect("/tracking");
 
   return (
     <div className="space-y-6">

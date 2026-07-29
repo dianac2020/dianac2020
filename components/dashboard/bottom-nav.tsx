@@ -11,7 +11,6 @@ import {
   CreditCard,
   ReceiptText,
   Landmark,
-  Settings,
   Menu
 } from "lucide-react";
 import { includesAllowedRole, isAdvisorRole } from "@/lib/role-access";
@@ -64,11 +63,6 @@ export function BottomNav({ userRole, userCanCreateAdvisors, sidebarComponent }:
       title: "Seguimiento",
       href: "/tracking",
       icon: Gauge,
-    },
-    {
-      title: "Perfil",
-      href: "/settings",
-      icon: Settings,
     },
   ];
 
