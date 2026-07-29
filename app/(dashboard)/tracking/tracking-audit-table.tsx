@@ -30,6 +30,7 @@ export type TrackingAuditItem = {
   id: string;
   nit: string;
   businessName: string;
+  advisorLabel?: string | null;
   status: string;
   statusLabel: string;
   stageLabel: string;
@@ -38,6 +39,12 @@ export type TrackingAuditItem = {
 };
 
 const TRACKING_PAGE_SIZE = 10;
+const TRACKING_STAGE_OPTIONS = [
+  { value: "Validación Jurídica", label: "Validación Jurídica" },
+  { value: "Listo para Contrato", label: "Listo para Contrato" },
+  { value: "Validación Supervisor del Contrato", label: "Validación Supervisor del Contrato" },
+  { value: "Creación de Contrato MF", label: "Creación de Contrato MF" },
+];
 
 function getStatusBadgeClassName(status: string) {
   if (status === "APPROVED" || status === "ACTIVE") {
@@ -78,14 +85,8 @@ export function TrackingAuditTable({ items }: { items: TrackingAuditItem[] }) {
   const [statusFilter, setStatusFilter] = useState("ALL");
   const [stageFilter, setStageFilter] = useState("ALL");
   const [currentPage, setCurrentPage] = useState(1);
-
-  const stageOptions = useMemo(
-    () =>
-      Array.from(new Set(items.map((item) => item.stageLabel)))
-        .sort((a, b) => a.localeCompare(b, "es"))
-        .map((label) => ({ value: label, label })),
-    [items],
-  );
+  const showAdvisorColumn = items.some((item) => Boolean(item.advisorLabel?.trim()));
+  const queryPlaceholder = showAdvisorColumn ? "Buscar por comercio, NIT o asesor..." : "Buscar por comercio o NIT...";
 
   const filteredItems = useMemo(() => {
     const normalizedQuery = normalizeFilterText(query);
@@ -94,12 +95,13 @@ export function TrackingAuditTable({ items }: { items: TrackingAuditItem[] }) {
       const matchesQuery =
         !normalizedQuery ||
         normalizeFilterText(item.businessName).includes(normalizedQuery) ||
-        normalizeFilterText(item.nit).includes(normalizedQuery);
+        normalizeFilterText(item.nit).includes(normalizedQuery) ||
+        (showAdvisorColumn && normalizeFilterText(item.advisorLabel || "").includes(normalizedQuery));
       const matchesStage = stageFilter === "ALL" || item.stageLabel === stageFilter;
 
       return matchesQuery && matchesStatusFilter(item, statusFilter) && matchesStage;
     });
-  }, [items, query, stageFilter, statusFilter]);
+  }, [items, query, showAdvisorColumn, stageFilter, statusFilter]);
 
   useEffect(() => {
     setCurrentPage(1);
@@ -137,6 +139,7 @@ export function TrackingAuditTable({ items }: { items: TrackingAuditItem[] }) {
       filteredItems.map((item) => ({
         Comercio: item.businessName,
         NIT: item.nit,
+        ...(showAdvisorColumn ? { Asesor: item.advisorLabel?.trim() || "—" } : {}),
         Estado: item.statusLabel,
         "Etapa Actual": item.stageLabel,
         Observaciones: item.observation,
@@ -146,6 +149,7 @@ export function TrackingAuditTable({ items }: { items: TrackingAuditItem[] }) {
     worksheet["!cols"] = [
       { wch: 34 },
       { wch: 18 },
+      ...(showAdvisorColumn ? [{ wch: 28 }] : []),
       { wch: 20 },
       { wch: 28 },
       { wch: 54 },
@@ -170,7 +174,7 @@ export function TrackingAuditTable({ items }: { items: TrackingAuditItem[] }) {
   if (items.length === 0) {
     return (
       <div className="rounded-xl border border-dashed border-border bg-muted/20 p-6 text-sm text-muted-foreground">
-        Aún no tienes trámites en seguimiento. Cuando una radicación empiece a avanzar por cumplimiento,
+        Aún no hay trámites en seguimiento. Cuando una radicación empiece a avanzar por cumplimiento,
         aquí podrás revisar el estado, la etapa actual y las observaciones del proceso.
       </div>
     );
@@ -184,7 +188,7 @@ export function TrackingAuditTable({ items }: { items: TrackingAuditItem[] }) {
             <Input
               value={query}
               onChange={(event) => setQuery(event.target.value)}
-              placeholder="Buscar por comercio o NIT..."
+              placeholder={queryPlaceholder}
               className="h-10 min-w-0 flex-1"
             />
             <Select value={statusFilter} onValueChange={setStatusFilter}>
@@ -205,7 +209,7 @@ export function TrackingAuditTable({ items }: { items: TrackingAuditItem[] }) {
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value="ALL">Todas las etapas</SelectItem>
-                {stageOptions.map((option) => (
+                {TRACKING_STAGE_OPTIONS.map((option) => (
                   <SelectItem key={option.value} value={option.value}>
                     {option.label}
                   </SelectItem>
@@ -256,6 +260,9 @@ export function TrackingAuditTable({ items }: { items: TrackingAuditItem[] }) {
                     <div className="grid gap-1">
                       <span className="font-semibold text-foreground">{item.businessName}</span>
                       <span className="text-sm font-mono text-muted-foreground">{item.nit}</span>
+                      {showAdvisorColumn && item.advisorLabel?.trim() ? (
+                        <span className="text-sm text-muted-foreground">{item.advisorLabel.trim()}</span>
+                      ) : null}
                     </div>
                     <div className="flex flex-wrap gap-2">
                       <Badge variant="outline" className={getStatusBadgeClassName(item.status)}>
@@ -280,6 +287,7 @@ export function TrackingAuditTable({ items }: { items: TrackingAuditItem[] }) {
                   <TableRow>
                     <TableHead>Comercio</TableHead>
                     <TableHead>NIT</TableHead>
+                    {showAdvisorColumn ? <TableHead>Asesor</TableHead> : null}
                     <TableHead>Estado</TableHead>
                     <TableHead>Etapa Actual</TableHead>
                     <TableHead>Observaciones</TableHead>
@@ -290,6 +298,7 @@ export function TrackingAuditTable({ items }: { items: TrackingAuditItem[] }) {
                     <TableRow key={item.id}>
                       <TableCell className="font-medium">{item.businessName}</TableCell>
                       <TableCell className="font-mono text-sm">{item.nit}</TableCell>
+                      {showAdvisorColumn ? <TableCell>{item.advisorLabel?.trim() || "—"}</TableCell> : null}
                       <TableCell>
                         <Badge variant="outline" className={getStatusBadgeClassName(item.status)}>
                           {item.statusLabel}
