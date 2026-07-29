@@ -46,6 +46,7 @@ import {
   COMPLIANCE_DECISION_REJECTED,
   COMPLIANCE_REJECTION_SUBSANABLE,
   COMPLIANCE_REJECTION_TERMINAL,
+  formatRedescuentoPercent,
   LEGACY_COMMERCE_DOCUMENT_TYPES,
   isValidCommerceRedescuento,
 } from "@/lib/commerce-flow";
@@ -73,6 +74,8 @@ import {
   validateSaleItems,
   validateSaleSupportPayload,
 } from "@/lib/sale-radication";
+import { buildCorresponsabilidadContractText } from "@/lib/contracts/corresponsabilidad-contract";
+import { buildContractPdfDoc, buildDigitalSignatureCertificateSection } from "@/lib/contracts/contract-pdf";
 
 type AdvisorPersonalDocumentKey = "ASESOR_CEDULA" | "ASESOR_HOJA_VIDA";
 
@@ -128,10 +131,12 @@ function sanitizePdfText(value: string) {
     .replace(/[^\x20-\x7E]/g, "");
 }
 
-function buildDigitallySignedContractPdfBuffer(input: {
+async function buildDigitallySignedContractPdfBuffer(input: {
   businessName: string;
   nit: string;
   legalRepresentative: string;
+  businessLine: string;
+  redescuentoPct: number;
   signedAt: Date;
   ipAddress: string;
 }) {
@@ -141,53 +146,24 @@ function buildDigitallySignedContractPdfBuffer(input: {
     timeStyle: "short",
   }).format(input.signedAt);
 
-  const lines = [
-    "Contrato de Corresponsabilidad - Firma Digital",
-    "",
-    `Comercio: ${input.businessName}`,
-    `NIT: ${input.nit}`,
-    `Representante Legal: ${input.legalRepresentative || "No registrado"}`,
-    `Fecha de firma: ${signedAtLabel}`,
-    `IP registrada: ${input.ipAddress || "IP no disponible"}`,
-    "",
-    "Documento generado automáticamente tras la firma digital vía OTP.",
-  ];
+  const tasaLabel = formatRedescuentoPercent(Number(input.redescuentoPct));
+  const contractText = buildCorresponsabilidadContractText({
+    nombre_comercio: input.businessName,
+    nit_comercio: input.nit,
+    representante_legal: input.legalRepresentative,
+    actividad_economica: input.businessLine,
+    tasa_redescuento: tasaLabel,
+  });
 
-  const contentLines = [
-    "BT",
-    "/F1 12 Tf",
-    "50 760 Td",
-    ...lines.flatMap((line, index) =>
-      index === 0 ? [`(${sanitizePdfText(line)}) Tj`] : ["0 -18 Td", `(${sanitizePdfText(line)}) Tj`],
-    ),
-    "ET",
-  ];
+  const certificateSection = buildDigitalSignatureCertificateSection({
+    signedAtLabel,
+    ipLabel: input.ipAddress || "IP no disponible",
+    methodLabel: "OTP Digital",
+  });
 
-  const streamContent = `${contentLines.join("\n")}\n`;
-  const pdfParts = [
-    "%PDF-1.4\n",
-    "1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n",
-    "2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n",
-    "3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>\nendobj\n",
-    "4 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>\nendobj\n",
-    `5 0 obj\n<< /Length ${streamContent.length} >>\nstream\n${streamContent}endstream\nendobj\n`,
-  ];
-
-  let offset = 0;
-  const offsets = [0];
-  for (const part of pdfParts) {
-    offsets.push(offset);
-    offset += part.length;
-  }
-
-  const xrefOffset = offset;
-  const xrefEntries = [
-    "0000000000 65535 f ",
-    ...offsets.slice(1).map((entryOffset) => `${entryOffset.toString().padStart(10, "0")} 00000 n `),
-  ];
-
-  const pdf = `${pdfParts.join("")}xref\n0 6\n${xrefEntries.join("\n")}\ntrailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n${xrefOffset}\n%%EOF`;
-  return Buffer.from(pdf, "utf-8");
+  const doc = await buildContractPdfDoc(`${contractText}${certificateSection}`);
+  const buffer = doc.output("arraybuffer") as ArrayBuffer;
+  return Buffer.from(buffer);
 }
 
 async function getRequestIpAddress() {
@@ -2281,6 +2257,8 @@ export async function confirmCommerceContractOtpSignature(input: {
         nit: true,
         legalRep: true,
         legalRepresentative: true,
+        businessLine: true,
+        redescuentoPct: true,
         contractSignatureStatus: true,
         contractSignatureOtpHash: true,
         contractSignatureOtpExpiresAt: true,
@@ -2312,10 +2290,12 @@ export async function confirmCommerceContractOtpSignature(input: {
     let signedContractUrl = DIGITAL_SIGNED_CONTRACT_MOCK_URL;
 
     try {
-      const pdfBuffer = buildDigitallySignedContractPdfBuffer({
+      const pdfBuffer = await buildDigitallySignedContractPdfBuffer({
         businessName: commerce.businessName,
         nit: commerce.nit,
         legalRepresentative: commerce.legalRepresentative?.trim() || commerce.legalRep,
+        businessLine: commerce.businessLine,
+        redescuentoPct: Number(commerce.redescuentoPct),
         signedAt,
         ipAddress,
       });

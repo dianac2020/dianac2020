@@ -6,6 +6,71 @@ type ContractLogo = {
   ratio: number;
 };
 
+function getPngRatio(buffer: Uint8Array) {
+  if (buffer.length < 24) return null;
+  const signature = buffer.slice(0, 8);
+  const expected = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10]);
+  for (let i = 0; i < expected.length; i += 1) {
+    if (signature[i] !== expected[i]) return null;
+  }
+  const width = (buffer[16] << 24) | (buffer[17] << 16) | (buffer[18] << 8) | buffer[19];
+  const height = (buffer[20] << 24) | (buffer[21] << 16) | (buffer[22] << 8) | buffer[23];
+  if (!Number.isFinite(width) || !Number.isFinite(height) || width <= 0 || height <= 0) return null;
+  return height / width;
+}
+
+function getJpegRatio(buffer: Uint8Array) {
+  if (buffer.length < 4) return null;
+  if (buffer[0] !== 0xff || buffer[1] !== 0xd8) return null;
+
+  let offset = 2;
+  while (offset + 4 < buffer.length) {
+    if (buffer[offset] !== 0xff) {
+      offset += 1;
+      continue;
+    }
+
+    let marker = buffer[offset + 1];
+    while (marker === 0xff) {
+      offset += 1;
+      marker = buffer[offset + 1];
+    }
+
+    const isSOF =
+      marker === 0xc0 ||
+      marker === 0xc1 ||
+      marker === 0xc2 ||
+      marker === 0xc3 ||
+      marker === 0xc5 ||
+      marker === 0xc6 ||
+      marker === 0xc7 ||
+      marker === 0xc9 ||
+      marker === 0xca ||
+      marker === 0xcb ||
+      marker === 0xcd ||
+      marker === 0xce ||
+      marker === 0xcf;
+
+    if (isSOF) {
+      if (offset + 8 >= buffer.length) return null;
+      const height = (buffer[offset + 5] << 8) | buffer[offset + 6];
+      const width = (buffer[offset + 7] << 8) | buffer[offset + 8];
+      if (!Number.isFinite(width) || !Number.isFinite(height) || width <= 0 || height <= 0) return null;
+      return height / width;
+    }
+
+    if (marker === 0xd9 || marker === 0xda) {
+      break;
+    }
+
+    const segmentLength = (buffer[offset + 2] << 8) | buffer[offset + 3];
+    if (!Number.isFinite(segmentLength) || segmentLength <= 2) return null;
+    offset += 2 + segmentLength;
+  }
+
+  return null;
+}
+
 async function loadContractLogo(): Promise<ContractLogo | null> {
   const candidates = [
     { src: "/img/Logo_Real.jpeg", format: "JPEG" as const },
@@ -15,6 +80,26 @@ async function loadContractLogo(): Promise<ContractLogo | null> {
 
   for (const candidate of candidates) {
     try {
+      if (typeof window === "undefined") {
+        const fs = await import("node:fs/promises");
+        const path = await import("node:path");
+        const filePath = path.join(process.cwd(), "public", candidate.src.replace(/^\//, ""));
+        const file = await fs.readFile(filePath);
+        const bytes = new Uint8Array(file);
+        const ratio = candidate.format === "PNG" ? getPngRatio(bytes) : getJpegRatio(bytes);
+        if (!ratio || !Number.isFinite(ratio) || ratio <= 0) {
+          continue;
+        }
+        const mime = candidate.format === "PNG" ? "image/png" : "image/jpeg";
+        const dataUrl = `data:${mime};base64,${file.toString("base64")}`;
+
+        return {
+          dataUrl,
+          format: candidate.format,
+          ratio,
+        };
+      }
+
       const response = await fetch(candidate.src);
       if (!response.ok) {
         continue;
