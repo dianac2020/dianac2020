@@ -21,7 +21,6 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { getSaleSupportSummary } from "@/lib/ally-sales";
 import type { AdvisorFilterOption } from "@/lib/advisors";
-import { buildAdvisorDisplayLabel } from "@/lib/advisors";
 import { getCommerceAccountTypeLabel } from "@/lib/commerce-banking";
 import { toast } from "sonner";
 
@@ -155,9 +154,9 @@ function getSupervisorLabel(avantiStatus: string) {
 
 function getAdvisorLabel(advisor: FinanceSale["commerce"]["advisorOwner"]) {
   if (!advisor) {
-    return "Sin asesor";
+    return "Sin asignar";
   }
-  return buildAdvisorDisplayLabel(advisor);
+  return advisor.name?.trim() || advisor.email?.trim() || "Sin asignar";
 }
 
 function getInitialPaymentStatus(sale: FinanceSale) {
@@ -518,8 +517,7 @@ export function FinanceSalesOverview({
         Fecha: formatDate(sale.createdAt),
         Comercio: sale.commerce.businessName,
         NIT: sale.commerce.nit,
-        Asesor: getAdvisorLabel(sale.commerce.advisorOwner),
-        Supervisor: getSupervisorLabel(sale.commerce.avantiStatus),
+        "Asesor Comercial": getAdvisorLabel(sale.commerce.advisorOwner),
         Banco: sale.commerce.bankName,
         "Número de Cuenta": sale.commerce.bankAccountNumber,
         "Tipo de Cuenta": sale.commerce.bankAccountType
@@ -548,7 +546,6 @@ export function FinanceSalesOverview({
       { wch: 34 },
       { wch: 16 },
       { wch: 24 },
-      { wch: 22 },
       { wch: 20 },
       { wch: 22 },
       { wch: 20 },
@@ -568,8 +565,8 @@ export function FinanceSalesOverview({
     ];
 
     const range = XLSX.utils.decode_range(worksheet["!ref"] || "A1");
-    const currencyColumns = [9, 11, 12, 14, 15, 16, 17, 18];
-    const percentColumns = [10, 13];
+    const currencyColumns = [8, 10, 11, 13, 14, 15, 16, 17];
+    const percentColumns = [9, 12];
 
     for (let row = range.s.r + 1; row <= range.e.r; row += 1) {
       for (const column of currencyColumns) {
@@ -720,7 +717,7 @@ export function FinanceSalesOverview({
                       {advisor.label}
                     </SelectItem>
                   ))}
-                  <SelectItem value="UNASSIGNED">Sin asesor</SelectItem>
+                  <SelectItem value="UNASSIGNED">Sin asignar</SelectItem>
                 </SelectContent>
               </Select>
             </div>
@@ -838,8 +835,8 @@ export function FinanceSalesOverview({
                   <TableRow>
                     <TableHead className="sticky left-0 z-30 min-w-[170px] bg-background">ID Transacción</TableHead>
                     <TableHead className="min-w-[180px] whitespace-nowrap">Fecha</TableHead>
-                    <TableHead className="min-w-[260px]">Comercio / Asesor</TableHead>
-                    <TableHead className="min-w-[180px]">Supervisor</TableHead>
+                    <TableHead className="min-w-[260px]">Comercio Aliado</TableHead>
+                    <TableHead className="min-w-[220px]">Asesor Comercial</TableHead>
                     <TableHead className="min-w-[220px]">Cliente</TableHead>
                     <TableHead className="min-w-[170px]">Documento</TableHead>
                     <TableHead className="min-w-[170px]">Cuenta Contrato</TableHead>
@@ -867,7 +864,6 @@ export function FinanceSalesOverview({
                   {paginatedSales.map((sale) => {
                     const paymentStatus = paymentStatuses[sale.id] || getInitialPaymentStatus(sale);
                     const supports = getSaleSupportSummary(sale.evidences);
-                    const supervisorLabel = getSupervisorLabel(sale.commerce.avantiStatus);
                     const commerceRedescuentoValue = getRedescuentoValue(sale.saleValue, sale.commerce.redescuentoPct);
                     const commerceIvaValue = getRedescuentoIvaValue(commerceRedescuentoValue);
                     const commerceTotalRedescuento = commerceRedescuentoValue + commerceIvaValue;
@@ -893,12 +889,9 @@ export function FinanceSalesOverview({
                         <TableCell className="align-middle py-4">
                           <div className="font-medium text-foreground">{sale.commerce.businessName}</div>
                           <div className="text-xs text-muted-foreground">NIT {sale.commerce.nit}</div>
-                          <div className="font-medium text-foreground">{getAdvisorLabel(sale.commerce.advisorOwner)}</div>
                         </TableCell>
                         <TableCell className="align-middle py-4">
-                          <Badge variant="outline" className="font-medium">
-                            {supervisorLabel}
-                          </Badge>
+                          <div className="font-medium text-foreground">{getAdvisorLabel(sale.commerce.advisorOwner)}</div>
                         </TableCell>
                         <TableCell className="align-middle py-4">
                           <div className="font-medium text-foreground">{sale.client.fullName}</div>
