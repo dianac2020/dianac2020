@@ -2,9 +2,13 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { ChevronLeft, ChevronRight, ExternalLink, FileText } from "lucide-react";
+import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { formatRedescuentoPercent } from "@/lib/commerce-flow";
+import { buildCorresponsabilidadContractText } from "@/lib/contracts/corresponsabilidad-contract";
+import { buildContractPdfDoc, buildDigitalSignatureCertificateSection } from "@/lib/contracts/contract-pdf";
 
 export type ActivationHistoryRow = {
   id: string;
@@ -13,6 +17,10 @@ export type ActivationHistoryRow = {
   nit: string;
   activatedAt: string | null;
   contractUrl: string | null;
+  legalRep: string;
+  businessLine: string;
+  redescuentoPct: number;
+  contractSignedIp: string | null;
 };
 
 const ACTIVATION_HISTORY_PAGE_SIZE = 10;
@@ -31,6 +39,44 @@ function formatActivatedAt(value: string | null) {
 
 export function ActivationHistoryBoard({ rows }: { rows: ActivationHistoryRow[] }) {
   const [currentPage, setCurrentPage] = useState(1);
+  const [downloadingId, setDownloadingId] = useState<string | null>(null);
+
+  function isMockContractUrl(url: string | null) {
+    if (!url) return true;
+    return url.includes("contrato_demo.pdf") || url.startsWith("/mock-files/");
+  }
+
+  async function handleDownloadContract(commerce: ActivationHistoryRow) {
+    if (!isMockContractUrl(commerce.contractUrl)) {
+      window.open(`/api/commerce-contracts/${commerce.id}?download=1`, "_blank", "noreferrer");
+      return;
+    }
+
+    setDownloadingId(commerce.id);
+    try {
+      const contractText = buildCorresponsabilidadContractText({
+        nombre_comercio: commerce.businessName,
+        nit_comercio: commerce.nit,
+        representante_legal: commerce.legalRep,
+        actividad_economica: commerce.businessLine,
+        tasa_redescuento: formatRedescuentoPercent(commerce.redescuentoPct),
+      });
+
+      const certificateSection = buildDigitalSignatureCertificateSection({
+        signedAtLabel: formatActivatedAt(commerce.activatedAt),
+        ipLabel: commerce.contractSignedIp?.trim() || "IP no disponible",
+        methodLabel: "OTP Digital",
+      });
+
+      const doc = await buildContractPdfDoc(`${contractText}${certificateSection}`);
+      const safeNit = commerce.nit.replace(/[^0-9A-Za-z-]/g, "").slice(0, 30) || "NIT";
+      doc.save(`Contrato_Corresponsabilidad_${safeNit}.pdf`);
+    } catch {
+      toast.error("No se pudo generar el contrato para descarga");
+    } finally {
+      setDownloadingId((current) => (current === commerce.id ? null : current));
+    }
+  }
 
   const totalPages = Math.max(1, Math.ceil(rows.length / ACTIVATION_HISTORY_PAGE_SIZE));
   const safePage = Math.min(currentPage, totalPages);
@@ -92,11 +138,16 @@ export function ActivationHistoryBoard({ rows }: { rows: ActivationHistoryRow[] 
                   <div className="text-xs text-muted-foreground">{commerce.nit}</div>
                 </div>
                 {commerce.contractUrl ? (
-                  <Button asChild variant="outline" size="sm" className="shrink-0">
-                    <a href={`/api/commerce-contracts/${commerce.id}`} target="_blank" rel="noreferrer">
-                      <FileText className="h-4 w-4" />
-                      Ver PDF
-                    </a>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    className="shrink-0"
+                    onClick={() => handleDownloadContract(commerce)}
+                    disabled={downloadingId === commerce.id}
+                  >
+                    <FileText className="h-4 w-4" />
+                    {downloadingId === commerce.id ? "Generando..." : "Abrir contrato"}
                   </Button>
                 ) : null}
               </div>
@@ -131,11 +182,15 @@ export function ActivationHistoryBoard({ rows }: { rows: ActivationHistoryRow[] 
                   </TableCell>
                   <TableCell>
                     {commerce.contractUrl ? (
-                      <Button asChild variant="outline" size="sm">
-                        <a href={`/api/commerce-contracts/${commerce.id}`} target="_blank" rel="noreferrer">
-                          <ExternalLink className="h-4 w-4" />
-                          Abrir contrato
-                        </a>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={() => handleDownloadContract(commerce)}
+                        disabled={downloadingId === commerce.id}
+                      >
+                        <ExternalLink className="h-4 w-4" />
+                        {downloadingId === commerce.id ? "Generando..." : "Abrir contrato"}
                       </Button>
                     ) : (
                       <span className="text-sm text-muted-foreground">—</span>

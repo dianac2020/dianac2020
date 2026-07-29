@@ -36,8 +36,12 @@ export default async function ActivationHistoryPage() {
       commerceCode: true,
       businessName: true,
       nit: true,
+      legalRep: true,
+      businessLine: true,
+      redescuentoPct: true,
       activatedAt: true,
       contractUrl: true,
+      contractSignedIp: true,
     },
     orderBy: {
       activatedAt: "desc",
@@ -59,8 +63,12 @@ export default async function ActivationHistoryPage() {
           commerceCode: commerce.commerceCode ?? null,
           businessName: commerce.businessName,
           nit: commerce.nit,
+          legalRep: commerce.legalRep,
+          businessLine: commerce.businessLine,
+          redescuentoPct: Number(commerce.redescuentoPct),
           activatedAt: commerce.activatedAt?.toISOString() ?? null,
           contractUrl: commerce.contractUrl ?? null,
+          contractSignedIp: commerce.contractSignedIp ?? null,
         }))}
       />
     </div>

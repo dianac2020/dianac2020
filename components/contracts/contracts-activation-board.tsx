@@ -4,7 +4,6 @@ import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { CheckCircle2, Download, FileText, MailCheck, ShieldCheck } from "lucide-react";
-import { jsPDF } from "jspdf";
 import { toast } from "sonner";
 import {
   activateCommerce,
@@ -13,6 +12,7 @@ import {
 } from "@/app/actions";
 import { COMMERCE_REDESCUENTO_OPTIONS, formatRedescuentoPercent } from "@/lib/commerce-flow";
 import { buildCorresponsabilidadContractText } from "@/lib/contracts/corresponsabilidad-contract";
+import { buildContractPdfDoc, buildDigitalSignatureCertificateSection } from "@/lib/contracts/contract-pdf";
 import { uploadFileToS3 } from "@/lib/upload-to-s3";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -57,133 +57,6 @@ const CONTRACT_SIGNATURE_STATUS_PENDING_CLIENT = "PENDING_CLIENT_SIGNATURE";
 const CONTRACT_SIGNATURE_STATUS_SIGNED_DIGITAL = "SIGNED_DIGITAL";
 const DIGITAL_SIGNED_CONTRACT_FILE_NAME = "Contrato_Firmado_Digitalmente.pdf";
 const DIGITAL_SIGNED_CONTRACT_MOCK_URL = "/mock-files/contrato_demo.pdf";
-
-function buildDigitalSignatureCertificateSection(commerce: ActivationCommerce) {
-  const signedAtLabel = commerce.contractSignedAt
-    ? new Intl.DateTimeFormat("es-CO", {
-        timeZone: "America/Bogota",
-        dateStyle: "medium",
-        timeStyle: "short",
-      }).format(new Date(commerce.contractSignedAt))
-    : "Pendiente de registro";
-
-  const ipLabel = commerce.contractSignedIp?.trim() || "IP no disponible";
-
-  return `\n\nCERTIFICADO DE FIRMA DIGITAL\n\nFecha y hora de la firma: ${signedAtLabel}\nIP registrada: ${ipLabel}\nMétodo de validación: OTP Digital`;
-}
-
-async function loadContractLogo() {
-  const candidates = [
-    { src: "/img/Logo_Real.jpeg", format: "JPEG" as const },
-    { src: "/img/Logo_Real.jpg", format: "JPEG" as const },
-    { src: "/img/Logo_Real.png", format: "PNG" as const },
-  ];
-
-  for (const candidate of candidates) {
-    try {
-      const response = await fetch(candidate.src);
-      if (!response.ok) {
-        continue;
-      }
-
-      const blob = await response.blob();
-      const dataUrl = await new Promise<string>((resolve, reject) => {
-        const reader = new FileReader();
-        reader.onload = () => resolve(String(reader.result || ""));
-        reader.onerror = () => reject(new Error("No se pudo leer el logo"));
-        reader.readAsDataURL(blob);
-      });
-
-      if (!dataUrl) {
-        continue;
-      }
-
-      const img = new Image();
-      img.src = dataUrl;
-      await img.decode();
-      const ratio = img.width > 0 ? img.height / img.width : 0;
-
-      if (!Number.isFinite(ratio) || ratio <= 0) {
-        continue;
-      }
-
-      return {
-        dataUrl,
-        format: candidate.format,
-        ratio,
-      };
-    } catch {
-      continue;
-    }
-  }
-
-  return null;
-}
-
-async function buildContractPdfDoc(contractText: string) {
-  const doc = new jsPDF({ orientation: "p", unit: "mm", format: "a4" });
-  const pageWidth = doc.internal.pageSize.getWidth();
-  const pageHeight = doc.internal.pageSize.getHeight();
-  const marginX = 20;
-  const marginTop = 25;
-  const marginBottom = 25;
-  const maxWidth = 170;
-  const titleY = 50;
-
-  const logo = await loadContractLogo();
-  if (logo) {
-    const logoWidth = 25;
-    const logoHeight = logoWidth * logo.ratio;
-    const logoY = 15;
-    doc.addImage(logo.dataUrl, logo.format, marginX, logoY, logoWidth, logoHeight);
-  }
-
-  const contractLines = contractText.split("\n").map((line) => line.replace(/\r/g, ""));
-  const firstNonEmptyIndex = contractLines.findIndex((line) => Boolean(line.trim()));
-  const title =
-    firstNonEmptyIndex >= 0 ? contractLines[firstNonEmptyIndex].trim() : "Contrato de Corresponsabilidad";
-  const body = firstNonEmptyIndex >= 0 ? contractLines.slice(firstNonEmptyIndex + 1) : contractLines;
-  while (body.length > 0 && !body[0]?.trim()) {
-    body.shift();
-  }
-
-  let y = titleY;
-
-  doc.setFont("times", "bold");
-  doc.setFontSize(14);
-  doc.text(title, pageWidth / 2, y, { align: "center" });
-  y += 12;
-
-  doc.setFont("times", "normal");
-  doc.setFontSize(11);
-
-  const lineHeight = 5.6;
-  const paragraphGap = 3.6;
-  const ensureSpace = (height: number) => {
-    if (y + height <= pageHeight - marginBottom) {
-      return;
-    }
-    doc.addPage();
-    y = marginTop;
-  };
-
-  for (const rawLine of body) {
-    if (!rawLine.trim()) {
-      ensureSpace(paragraphGap);
-      y += paragraphGap;
-      continue;
-    }
-
-    const wrapped = doc.splitTextToSize(rawLine, 170) as string[];
-    for (const piece of wrapped) {
-      ensureSpace(lineHeight);
-      doc.text(piece, marginX, y, { align: "justify", maxWidth });
-      y += lineHeight;
-    }
-  }
-
-  return doc;
-}
 
 export function ContractsActivationBoard({
   commerces,
@@ -286,7 +159,19 @@ export function ContractsActivationBoard({
     let objectUrl: string | null = null;
 
     (async () => {
-      const certificateSection = buildDigitalSignatureCertificateSection(selectedCommerce);
+      const signedAtLabel = selectedCommerce.contractSignedAt
+        ? new Intl.DateTimeFormat("es-CO", {
+            timeZone: "America/Bogota",
+            dateStyle: "medium",
+            timeStyle: "short",
+          }).format(new Date(selectedCommerce.contractSignedAt))
+        : "Pendiente de registro";
+      const ipLabel = selectedCommerce.contractSignedIp?.trim() || "IP no disponible";
+      const certificateSection = buildDigitalSignatureCertificateSection({
+        signedAtLabel,
+        ipLabel,
+        methodLabel: "OTP Digital",
+      });
       const doc = await buildContractPdfDoc(`${contractPreviewText}${certificateSection}`);
       const blob = doc.output("blob");
       objectUrl = URL.createObjectURL(blob);
