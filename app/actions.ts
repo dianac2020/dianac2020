@@ -159,6 +159,11 @@ async function buildDigitallySignedContractPdfBuffer(input: {
     signedAtLabel,
     ipLabel: input.ipAddress || "IP no disponible",
     methodLabel: "OTP Digital",
+    businessName: input.businessName,
+    nit: input.nit,
+    legalRepresentative: input.legalRepresentative,
+    redescuentoLabel: tasaLabel,
+    legend: "Contrato firmado digitalmente vía OTP - Evidencia Electrónica Válida",
   });
 
   const doc = await buildContractPdfDoc(`${contractText}${certificateSection}`);

@@ -147,49 +147,7 @@ export function ContractsActivationBoard({
       return;
     }
 
-    const shouldUseMockDownload =
-      !selectedCommerce.contractUrl || selectedCommerce.contractUrl.startsWith(DIGITAL_SIGNED_CONTRACT_MOCK_URL);
-
-    if (!shouldUseMockDownload) {
-      setSignedContractDownloadHref(`/api/commerce-contracts/${selectedCommerce.id}?download=1`);
-      return;
-    }
-
-    let cancelled = false;
-    let objectUrl: string | null = null;
-
-    (async () => {
-      const signedAtLabel = selectedCommerce.contractSignedAt
-        ? new Intl.DateTimeFormat("es-CO", {
-            timeZone: "America/Bogota",
-            dateStyle: "medium",
-            timeStyle: "short",
-          }).format(new Date(selectedCommerce.contractSignedAt))
-        : "Pendiente de registro";
-      const ipLabel = selectedCommerce.contractSignedIp?.trim() || "IP no disponible";
-      const certificateSection = buildDigitalSignatureCertificateSection({
-        signedAtLabel,
-        ipLabel,
-        methodLabel: "OTP Digital",
-      });
-      const doc = await buildContractPdfDoc(`${contractPreviewText}${certificateSection}`);
-      const blob = doc.output("blob");
-      objectUrl = URL.createObjectURL(blob);
-      if (cancelled) {
-        URL.revokeObjectURL(objectUrl);
-        return;
-      }
-      setSignedContractDownloadHref(objectUrl);
-    })().catch(() => {
-      toast.error("No se pudo generar el contrato firmado para descarga");
-    });
-
-    return () => {
-      cancelled = true;
-      if (objectUrl) {
-        URL.revokeObjectURL(objectUrl);
-      }
-    };
+    setSignedContractDownloadHref(`/api/commerce-contracts/${selectedCommerce.id}?download=1`);
   }, [contractPreviewText, isDigitallySigned, redescuentoPctRaw, selectedCommerce]);
 
   async function handleSaveRedescuento() {

@@ -143,12 +143,30 @@ export function buildDigitalSignatureCertificateSection(input: {
   signedAtLabel: string;
   ipLabel: string;
   methodLabel: string;
+  businessName?: string;
+  nit?: string;
+  legalRepresentative?: string;
+  redescuentoLabel?: string;
+  legend?: string;
 }) {
   const signedAt = input.signedAtLabel.trim() || "Pendiente de registro";
   const ip = input.ipLabel.trim() || "IP no disponible";
   const method = input.methodLabel.trim() || "OTP Digital";
+  const businessName = (input.businessName ?? "").trim();
+  const nit = (input.nit ?? "").trim();
+  const legalRepresentative = (input.legalRepresentative ?? "").trim();
+  const redescuento = (input.redescuentoLabel ?? "").trim();
+  const legend = (input.legend ?? "").trim() || "Contrato firmado digitalmente vía OTP - Evidencia Electrónica Válida";
 
-  return `\n\nCERTIFICADO DE FIRMA DIGITAL\n\nFecha y hora de la firma: ${signedAt}\nIP registrada: ${ip}\nMétodo de validación: ${method}`;
+  const extraLines: string[] = [];
+  if (businessName) extraLines.push(`Razón Social: ${businessName}`);
+  if (nit) extraLines.push(`NIT: ${nit}`);
+  if (legalRepresentative) extraLines.push(`Representante Legal: ${legalRepresentative}`);
+  if (redescuento) extraLines.push(`Tasa de redescuento: ${redescuento}`);
+
+  const details = extraLines.length > 0 ? `\n${extraLines.join("\n")}` : "";
+
+  return `\n\nCERTIFICADO DE FIRMA DIGITAL\n${details}\n\nFecha y hora de la firma: ${signedAt}\nIP registrada: ${ip}\nMétodo de validación: ${method}\n\n${legend}`;
 }
 
 export async function buildContractPdfDoc(contractText: string) {
