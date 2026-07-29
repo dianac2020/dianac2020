@@ -333,10 +333,10 @@ function getBusinessUtilityValue(saleValue: number, commercePct: number, alcanos
 }
 
 const commerceBlockHeadClassName =
-  "bg-slate-50/90 text-right text-xs font-semibold uppercase tracking-wide text-slate-600";
+  "bg-slate-50/90 text-center text-xs font-semibold uppercase tracking-wide text-slate-600";
 const commerceBlockCellClassName = "align-middle bg-slate-50/55 py-4";
 const alcanosBlockHeadClassName =
-  "bg-emerald-50/90 text-right text-xs font-semibold uppercase tracking-wide text-emerald-700";
+  "bg-emerald-50/90 text-center text-xs font-semibold uppercase tracking-wide text-emerald-700";
 const alcanosBlockCellClassName = "align-middle bg-emerald-50/55 py-4";
 const closingBlockHeadClassName =
   "bg-amber-50/90 text-center text-xs font-semibold uppercase tracking-wide text-amber-700";
@@ -842,7 +842,7 @@ export function FinanceSalesOverview({
                 <Table className="w-full min-w-[3820px]">
                   <TableHeader>
                   <TableRow>
-                    <TableHead colSpan={8} className="bg-background text-left text-xs font-semibold uppercase tracking-wide text-slate-600">
+                    <TableHead colSpan={8} className="bg-background text-center text-xs font-semibold uppercase tracking-wide text-slate-600">
                       Identificación y trazabilidad
                     </TableHead>
                     <TableHead colSpan={6} className="min-w-[1080px] bg-slate-50 text-center text-xs font-semibold uppercase tracking-wide text-slate-600">
@@ -941,25 +941,25 @@ export function FinanceSalesOverview({
                             ))}
                           </div>
                         </TableCell>
-                        <TableCell className={`${commerceBlockCellClassName} min-w-[140px] text-right text-base font-semibold text-foreground`}>
+                        <TableCell className={`${commerceBlockCellClassName} min-w-[140px] text-center text-base font-semibold text-foreground`}>
                           {formatCurrency(sale.saleValue)}
                         </TableCell>
-                        <TableCell className={`${commerceBlockCellClassName} text-right text-sm font-medium text-foreground`}>
+                        <TableCell className={`${commerceBlockCellClassName} text-center text-sm font-medium text-foreground`}>
                           {formatPercent(sale.commerce.redescuentoPct)}
                         </TableCell>
-                        <TableCell className={`${commerceBlockCellClassName} min-w-[140px] text-right text-sm text-slate-700`}>
+                        <TableCell className={`${commerceBlockCellClassName} min-w-[140px] text-center text-sm text-slate-700`}>
                           {formatCurrency(commerceRedescuentoValue)}
                         </TableCell>
-                        <TableCell className={`${commerceBlockCellClassName} min-w-[140px] text-right text-sm text-slate-700`}>
+                        <TableCell className={`${commerceBlockCellClassName} min-w-[140px] text-center text-sm text-slate-700`}>
                           {formatCurrency(commerceIvaValue)}
                         </TableCell>
-                        <TableCell className={`${commerceBlockCellClassName} min-w-[140px] border-r border-slate-200 text-right text-base font-semibold text-foreground`}>
+                        <TableCell className={`${commerceBlockCellClassName} min-w-[140px] border-r border-slate-200 text-center text-base font-semibold text-foreground`}>
                           {formatCurrency(commerceTotalRedescuento)}
                         </TableCell>
-                        <TableCell className={`${commerceBlockCellClassName} min-w-[140px] border-r border-slate-300 text-right text-base font-bold text-emerald-700`}>
+                        <TableCell className={`${commerceBlockCellClassName} min-w-[140px] border-r border-slate-300 text-center text-base font-bold text-emerald-700`}>
                           {formatCurrency(commerceTransferValue)}
                         </TableCell>
-                        <TableCell className={`${alcanosBlockCellClassName} min-w-[140px] text-right text-base font-semibold text-foreground`}>
+                        <TableCell className={`${alcanosBlockCellClassName} min-w-[140px] text-center text-base font-semibold text-foreground`}>
                           {formatCurrency(sale.saleValue)}
                         </TableCell>
                         <TableCell className={alcanosBlockCellClassName}>
@@ -975,24 +975,24 @@ export function FinanceSalesOverview({
                                   [sale.id]: event.target.value,
                                 }))
                               }
-                              className="h-9 text-right"
+                              className="h-9 text-center"
                             />
                             <span className="text-xs text-muted-foreground">%</span>
                           </div>
                         </TableCell>
-                        <TableCell className={`${alcanosBlockCellClassName} min-w-[140px] text-right text-sm text-slate-700`}>
+                        <TableCell className={`${alcanosBlockCellClassName} min-w-[140px] text-center text-sm text-slate-700`}>
                           {formatCurrency(alcanosRedescuentoValue)}
                         </TableCell>
-                        <TableCell className={`${alcanosBlockCellClassName} min-w-[140px] text-right text-sm text-slate-700`}>
+                        <TableCell className={`${alcanosBlockCellClassName} min-w-[140px] text-center text-sm text-slate-700`}>
                           {formatCurrency(alcanosIvaValue)}
                         </TableCell>
-                        <TableCell className={`${alcanosBlockCellClassName} min-w-[140px] border-r border-emerald-200 text-right text-base font-semibold text-foreground`}>
+                        <TableCell className={`${alcanosBlockCellClassName} min-w-[140px] border-r border-emerald-200 text-center text-base font-semibold text-foreground`}>
                           {formatCurrency(alcanosTotalWithIva)}
                         </TableCell>
-                        <TableCell className={`${alcanosBlockCellClassName} min-w-[140px] border-r border-emerald-300 text-right text-base font-bold text-blue-700`}>
+                        <TableCell className={`${alcanosBlockCellClassName} min-w-[140px] border-r border-emerald-300 text-center text-base font-bold text-blue-700`}>
                           {formatCurrency(alcanosReceiveValue)}
                         </TableCell>
-                        <TableCell className={`${closingBlockCellClassName} min-w-[140px] text-right text-base font-bold text-amber-700`}>
+                        <TableCell className={`${closingBlockCellClassName} min-w-[140px] text-center text-base font-bold text-amber-700`}>
                           {formatCurrency(businessUtility)}
                         </TableCell>
                         <TableCell className={closingBlockCellClassName}>
