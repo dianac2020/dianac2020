@@ -1,4 +1,4 @@
-﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿import { PrismaClient } from "@prisma/client";
+﻿﻿﻿﻿﻿﻿﻿﻿﻿import { PrismaClient } from "@prisma/client";
 import { hash } from "bcryptjs";
 
 const prisma = new PrismaClient();
@@ -53,7 +53,8 @@ const commerceDemoUser = {
   email: "comercio.prueba@appmototool.com",
 };
 
-const defaultPassword = process.env.INTERNAL_USERS_DEFAULT_PASSWORD || "Appmototool2026!";
+const defaultPassword =
+  (process.env.INTERNAL_USERS_DEFAULT_PASSWORD || "Appmototool2026!").trim() || "Appmototool2026!";
 const shouldResetPassword = process.env.INTERNAL_USERS_FORCE_DEFAULT_PASSWORD !== "false";
 const enforceExclusiveInternalUsers = process.env.INTERNAL_USERS_ENFORCE_EXCLUSIVE !== "false";
 

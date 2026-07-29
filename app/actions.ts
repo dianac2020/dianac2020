@@ -2808,7 +2808,8 @@ export async function resetAdvisorPassword(advisorId: string) {
       return { success: false, error: "Asesor no encontrado" };
     }
 
-    const defaultPassword = process.env.INTERNAL_USERS_DEFAULT_PASSWORD || "Appmototool2026!";
+    const defaultPassword =
+      (process.env.INTERNAL_USERS_DEFAULT_PASSWORD || "Appmototool2026!").trim() || "Appmototool2026!";
     const passwordHash = await hash(defaultPassword, 10);
     await prisma.user.update({
       where: { id: advisor.id },
