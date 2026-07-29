@@ -4,6 +4,7 @@ import { Input } from "@/components/ui/input";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { getCurrentUser } from "@/app/auth-actions";
 import { redirect } from "next/navigation";
+import { PreferencesPanel } from "@/components/settings/preferences-panel";
 
 export default async function SettingsPage() {
   const user = await getCurrentUser();
@@ -54,9 +55,7 @@ export default async function SettingsPage() {
             <CardDescription>Configuración de la aplicación</CardDescription>
           </CardHeader>
           <CardContent>
-             <p className="text-base text-muted-foreground">
-               Las opciones de configuración estarán disponibles próximamente.
-             </p>
+            <PreferencesPanel />
           </CardContent>
         </Card>
       </div>
