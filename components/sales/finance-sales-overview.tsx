@@ -201,27 +201,50 @@ function formatDateInput(value: string | null) {
   return date.toISOString().slice(0, 10);
 }
 
-function buildProductSummary(sale: FinanceSale) {
-  if (sale.lineItems.length > 0) {
-    return sale.lineItems.map((item) => item.businessLine).join(" | ");
-  }
-  if (sale.product?.name) {
-    return `${sale.commerce.businessLine} / ${sale.product.name}`;
-  }
-  return sale.commerce.businessLine;
+function splitListValue(value: string) {
+  return value
+    .split("\n")
+    .flatMap((part) => part.split("|"))
+    .map((part) => part.trim())
+    .filter(Boolean);
 }
 
-function buildProductDescription(sale: FinanceSale) {
+function buildProductCategoryLabels(sale: FinanceSale) {
+  if (sale.lineItems.length > 0) {
+    const unique = new Set<string>();
+    const categories: string[] = [];
+
+    for (const item of sale.lineItems) {
+      for (const category of splitListValue(item.businessLine || "")) {
+        const key = category.toLowerCase();
+        if (unique.has(key)) continue;
+        unique.add(key);
+        categories.push(category);
+      }
+    }
+
+    if (categories.length > 0) {
+      return categories;
+    }
+  }
+
+  const fallback = splitListValue(sale.commerce.businessLine || "");
+  return fallback.length > 0 ? fallback : ["General"];
+}
+
+function buildProductLineLabels(sale: FinanceSale) {
   if (sale.lineItems.length > 0) {
     return sale.lineItems
-      .map((item) => `${item.quantity} x ${item.description}`)
-      .join(" | ");
+      .flatMap((item) => splitListValue(`${item.quantity} x ${item.description}`))
+      .filter(Boolean);
   }
-  const details = [sale.product?.name || "Producto no registrado"];
-  if (sale.serial) {
-    details.push(`Serial: ${sale.serial}`);
+
+  const details = splitListValue(sale.product?.name || "Producto no registrado");
+  if (sale.serial?.trim()) {
+    details.push(`Serial: ${sale.serial.trim()}`);
   }
-  return details.join(" | ");
+
+  return details;
 }
 
 function getEvidenceHref(evidence: { id?: string } | null) {
@@ -903,8 +926,20 @@ export function FinanceSalesOverview({
                           {sale.client.contractAccount?.trim() || "No registrada"}
                         </TableCell>
                         <TableCell className="align-middle py-4">
-                          <div className="font-medium text-foreground">{buildProductSummary(sale)}</div>
-                          <div className="text-xs text-muted-foreground">{buildProductDescription(sale)}</div>
+                          <div className="flex flex-wrap gap-1">
+                            {buildProductCategoryLabels(sale).map((category) => (
+                              <Badge key={category} variant="secondary" className="rounded-full px-2 py-0.5 text-[11px] font-medium">
+                                {category}
+                              </Badge>
+                            ))}
+                          </div>
+                          <div className="mt-2 space-y-1 text-xs text-muted-foreground">
+                            {buildProductLineLabels(sale).map((line, index) => (
+                              <div key={`${sale.id}-product-${index}`} className="leading-snug">
+                                {line}
+                              </div>
+                            ))}
+                          </div>
                         </TableCell>
                         <TableCell className={`${commerceBlockCellClassName} min-w-[140px] text-right text-base font-semibold text-foreground`}>
                           {formatCurrency(sale.saleValue)}
@@ -1011,7 +1046,13 @@ export function FinanceSalesOverview({
                               </div>
                               <div className="rounded-xl border border-border p-4">
                                 <p className="text-sm font-medium text-foreground">Detalle de compra</p>
-                                <p className="mt-2 text-sm text-muted-foreground">{buildProductDescription(sale)}</p>
+                                <div className="mt-2 space-y-1 text-sm text-muted-foreground">
+                                  {buildProductLineLabels(sale).map((line, index) => (
+                                    <div key={`${sale.id}-detail-${index}`} className="leading-snug">
+                                      {line}
+                                    </div>
+                                  ))}
+                                </div>
                               </div>
                             </DialogContent>
                           </Dialog>
