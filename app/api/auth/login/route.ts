@@ -3,6 +3,7 @@ import { compare } from "bcryptjs";
 import crypto from "node:crypto";
 import { NextResponse } from "next/server";
 import { isAdvisorRole } from "@/lib/role-access";
+import type { User } from "@prisma/client";
 
 const SUPERVISOR_CONTRACT_EMAIL = "supervisor.contrato@appmototool.com";
 const LEGACY_SUPERVISOR_EMAIL = "visitas.alcanos@appmototool.com";
@@ -34,6 +35,21 @@ function signJwt(payload: JwtPayload) {
     .update(data)
     .digest("base64url");
   return `${data}.${signature}`;
+}
+
+async function findUserByEmail(email: string): Promise<User | null> {
+  const normalizedEmail = email.trim();
+  if (!normalizedEmail) return null;
+
+  const direct = await prisma.user.findUnique({ where: { email: normalizedEmail } });
+  if (direct) return direct;
+
+  const rows = await prisma.$queryRaw<User[]>`
+    SELECT * FROM "User"
+    WHERE lower("email") = lower(${normalizedEmail})
+    LIMIT 1
+  `;
+  return rows[0] ?? null;
 }
 
 function getPostLoginRedirect(role: string) {
@@ -78,9 +94,9 @@ export async function POST(request: Request): Promise<NextResponse> {
     }
 
     const user =
-      (await prisma.user.findUnique({ where: { email } })) ??
+      (await findUserByEmail(email)) ??
       (email === SUPERVISOR_CONTRACT_EMAIL
-        ? await prisma.user.findUnique({ where: { email: LEGACY_SUPERVISOR_EMAIL } })
+        ? await findUserByEmail(LEGACY_SUPERVISOR_EMAIL)
         : null);
     if (!user) {
       if (wantsJson) {

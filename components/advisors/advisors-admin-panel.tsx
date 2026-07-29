@@ -13,12 +13,14 @@ import {
   FolderOpen,
   ShieldCheck,
   Eye,
+  KeyRound,
 } from "lucide-react";
 import type { AdvisorDirectoryItem, AdvisorPerformanceSummaryItem } from "@/lib/advisors";
 import {
   deleteAdvisor,
   deleteAdvisorTestRecords,
   type getAdvisorPermissionSelections,
+  resetAdvisorPassword,
   toggleAdvisorStatus,
   updateAdvisorPermissionSelection,
 } from "@/app/actions";
@@ -69,6 +71,7 @@ export function AdvisorsAdminPanel({
   const [detailAdvisor, setDetailAdvisor] = useState<AdvisorDirectoryItem | null>(null);
   const [togglingAdvisorId, setTogglingAdvisorId] = useState<string | null>(null);
   const [deletingAdvisorId, setDeletingAdvisorId] = useState<string | null>(null);
+  const [resettingAdvisorId, setResettingAdvisorId] = useState<string | null>(null);
   const [cleaningTests, setCleaningTests] = useState(false);
   const [confirmCleanDialogOpen, setConfirmCleanDialogOpen] = useState(false);
   const [confirmCleanText, setConfirmCleanText] = useState("");
@@ -298,6 +301,30 @@ export function AdvisorsAdminPanel({
     });
   }
 
+  function handleResetPassword(advisor: AdvisorDirectoryItem) {
+    const confirmed = window.confirm(
+      `Vas a restablecer la contraseña del asesor ${advisor.name}. Esto permite ingresar con la contraseña operativa estándar.`,
+    );
+    if (!confirmed) return;
+
+    setResettingAdvisorId(advisor.id);
+    startTransition(async () => {
+      try {
+        const response = await resetAdvisorPassword(advisor.id);
+        if (!response.success) {
+          toast.error(response.error || "No se pudo restablecer la contraseña del asesor");
+          return;
+        }
+        toast.success("Contraseña restablecida correctamente");
+        router.refresh();
+      } catch {
+        toast.error("No se pudo restablecer la contraseña del asesor");
+      } finally {
+        setResettingAdvisorId(null);
+      }
+    });
+  }
+
   function handleDeleteTests() {
     setCleaningTests(true);
 
@@ -466,7 +493,18 @@ export function AdvisorsAdminPanel({
                               <CommissionStatusBadge status={row.status} active={row.advisor.active} />
                             </TableCell>
                             <TableCell className="align-middle">
-                              <div className="flex justify-end">
+                              <div className="flex justify-end gap-2">
+                                {canManageAdvisors ? (
+                                  <Button
+                                    variant="outline"
+                                    size="sm"
+                                    onClick={() => handleResetPassword(row.advisor)}
+                                    disabled={resettingAdvisorId === row.advisor.id || isPending}
+                                  >
+                                    <KeyRound className="h-4 w-4" />
+                                    Restablecer
+                                  </Button>
+                                ) : null}
                                 <Button variant="outline" size="sm" onClick={() => setDetailAdvisor(row.advisor)}>
                                   <Eye className="h-4 w-4" />
                                   Ver Detalle

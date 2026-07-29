@@ -5,6 +5,7 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { compare } from "bcryptjs";
 import { hash } from "bcryptjs";
+import type { User } from "@prisma/client";
 import crypto from "node:crypto";
 import { isAdvisorRole } from "@/lib/role-access";
 
@@ -92,6 +93,21 @@ function getPostLoginRedirect(role: string) {
   return "/overview";
 }
 
+async function findUserByEmail(email: string): Promise<User | null> {
+  const normalizedEmail = email.trim();
+  if (!normalizedEmail) return null;
+
+  const direct = await prisma.user.findUnique({ where: { email: normalizedEmail } });
+  if (direct) return direct;
+
+  const rows = await prisma.$queryRaw<User[]>`
+    SELECT * FROM "User"
+    WHERE lower("email") = lower(${normalizedEmail})
+    LIMIT 1
+  `;
+  return rows[0] ?? null;
+}
+
 export async function login(formData: FormData) {
   const email = (formData.get('email') as string | null)?.trim().toLowerCase();
   const password = (formData.get('password') as string | null)?.trim();
@@ -102,11 +118,9 @@ export async function login(formData: FormData) {
 
   try {
     const user =
-      (await prisma.user.findUnique({
-        where: { email },
-      })) ??
+      (await findUserByEmail(email)) ??
       (email === SUPERVISOR_CONTRACT_EMAIL
-        ? await prisma.user.findUnique({ where: { email: LEGACY_SUPERVISOR_EMAIL } })
+        ? await findUserByEmail(LEGACY_SUPERVISOR_EMAIL)
         : null);
 
     if (!user) {

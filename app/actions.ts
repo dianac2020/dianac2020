@@ -2785,6 +2785,44 @@ export async function deleteAdvisor(advisorId: string) {
   }
 }
 
+export async function resetAdvisorPassword(advisorId: string) {
+  const auth = await requireUser();
+  if (!auth.ok) return { success: false, error: auth.error };
+
+  if (!canManageAdvisorDirectory(auth.user)) {
+    return { success: false, error: "No autorizado" };
+  }
+
+  const normalizedId = advisorId.trim();
+  if (!normalizedId) {
+    return { success: false, error: "Asesor no válido" };
+  }
+
+  try {
+    const advisor = await prisma.user.findFirst({
+      where: { id: normalizedId, role: { in: [...ADVISOR_COMPATIBLE_ROLES] } },
+      select: { id: true },
+    });
+
+    if (!advisor) {
+      return { success: false, error: "Asesor no encontrado" };
+    }
+
+    const defaultPassword = process.env.INTERNAL_USERS_DEFAULT_PASSWORD || "Appmototool2026!";
+    const passwordHash = await hash(defaultPassword, 10);
+    await prisma.user.update({
+      where: { id: advisor.id },
+      data: { password: passwordHash },
+    });
+
+    revalidatePath("/advisors");
+    revalidatePath("/users");
+    return { success: true as const };
+  } catch {
+    return { success: false as const, error: "No se pudo restablecer la contraseña del asesor" };
+  }
+}
+
 export async function deleteAdvisorTestRecords() {
   const auth = await requireUser(["ADMIN"]);
   if (!auth.ok) return { success: false, error: auth.error };
