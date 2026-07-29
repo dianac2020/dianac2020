@@ -839,7 +839,7 @@ export function FinanceSalesOverview({
           ) : (
             <>
               <div className="w-full overflow-x-auto">
-                <Table className="min-w-[3820px]">
+                <Table className="w-full min-w-[3820px]">
                   <TableHeader>
                   <TableRow>
                     <TableHead colSpan={8} className="bg-background text-left text-xs font-semibold uppercase tracking-wide text-slate-600">
