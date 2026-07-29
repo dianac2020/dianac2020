@@ -492,6 +492,44 @@ function isPrismaUniqueConstraintError(error: unknown) {
   );
 }
 
+function getPrismaUniqueConstraintTargets(error: unknown) {
+  if (typeof error !== "object" || error === null || !("meta" in error)) {
+    return [];
+  }
+
+  const meta = (error as { meta?: unknown }).meta as { target?: unknown } | undefined;
+  if (!meta?.target) {
+    return [];
+  }
+
+  if (Array.isArray(meta.target)) {
+    return meta.target.map((value) => String(value));
+  }
+
+  if (typeof meta.target === "string") {
+    return [meta.target];
+  }
+
+  return [];
+}
+
+class SaleIdempotencyConflictError extends Error {
+  constructor() {
+    super("DUPLICATE_SALE");
+  }
+}
+
+function buildSaleIdempotencyKey(input: {
+  commerceId: string;
+  clientId: string;
+  saleValue: number;
+  now: Date;
+}) {
+  const bucket = Math.floor(input.now.getTime() / 60000);
+  const raw = `${input.commerceId}|${input.clientId}|${input.saleValue}|${bucket}`;
+  return crypto.createHash("sha256").update(raw).digest("hex");
+}
+
 async function buildNextSaleOperationCode(
   tx: Prisma.TransactionClient,
   businessLines: string[],
@@ -1589,11 +1627,20 @@ export async function createSale(formData: FormData) {
         nit: true,
         city: true,
         department: true,
+        advisorOwnerId: true,
       },
     });
 
     if (!commerce) {
       return { success: false, error: "No se encontró el comercio asociado a la venta" };
+    }
+
+    if (!commerce.advisorOwnerId) {
+      return {
+        success: false,
+        error:
+          "El comercio no tiene un asesor comercial asignado. Solicite al administrador asignar un asesor antes de radicar ventas.",
+      };
     }
 
     const client = await prisma.client.upsert({
@@ -1621,6 +1668,14 @@ export async function createSale(formData: FormData) {
 
     const resolvedSerial =
       normalizedItems.length === 1 ? normalizedItems[0]?.itemIdentifier ?? serial ?? null : null;
+    const requestTimestamp = new Date();
+    const idempotencyThreshold = new Date(requestTimestamp.getTime() - 60000);
+    const idempotencyKey = buildSaleIdempotencyKey({
+      commerceId,
+      clientId: client.id,
+      saleValue,
+      now: requestTimestamp,
+    });
     let createdSale:
       | {
           id: string;
@@ -1632,6 +1687,24 @@ export async function createSale(formData: FormData) {
     for (let attempt = 0; attempt < 3; attempt += 1) {
       try {
         createdSale = await prisma.$transaction(async (tx) => {
+          const existingSale = await tx.sale.findFirst({
+            where: {
+              commerceId,
+              clientId: client.id,
+              saleValue,
+              createdAt: {
+                gte: idempotencyThreshold,
+              },
+            },
+            select: {
+              id: true,
+            },
+          });
+
+          if (existingSale) {
+            throw new SaleIdempotencyConflictError();
+          }
+
           const operationCode = await buildNextSaleOperationCode(
             tx,
             normalizedItems.map((item) => item.businessLine),
@@ -1640,8 +1713,10 @@ export async function createSale(formData: FormData) {
           return tx.sale.create({
             data: {
               operationCode,
+              idempotencyKey,
               commerceId,
               clientId: client.id,
+              advisorOwnerId: commerce.advisorOwnerId,
               productId: product?.id ?? null,
               saleValue,
               installments,
@@ -1688,6 +1763,11 @@ export async function createSale(formData: FormData) {
         });
         break;
       } catch (error) {
+        const targets = getPrismaUniqueConstraintTargets(error);
+        if (targets.includes("idempotencyKey")) {
+          throw new SaleIdempotencyConflictError();
+        }
+
         if (attempt < 2 && isPrismaUniqueConstraintError(error)) {
           continue;
         }
@@ -1728,8 +1808,20 @@ export async function createSale(formData: FormData) {
     revalidatePath("/overview");
     revalidatePath("/dashboard");
     return { success: true, operationCode: createdSale.operationCode };
-  } catch {
-    return { success: false, error: "Error al registrar venta" };
+  } catch (error) {
+    if (error instanceof SaleIdempotencyConflictError) {
+      return {
+        success: false,
+        error:
+          "Ya existe una venta idéntica radicada hace menos de 60 segundos. Espere un momento y verifique el historial antes de intentar de nuevo.",
+        status: 409,
+      };
+    }
+
+    return {
+      success: false,
+      error: error instanceof Error ? error.message : "Error al registrar venta",
+    };
   }
 }
 

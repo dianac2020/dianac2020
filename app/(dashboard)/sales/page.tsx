@@ -175,6 +175,14 @@ export default async function SalesPage({
         paymentStatus: true,
         paymentScheduledAt: true,
         paymentPaidAt: true,
+        advisorOwner: {
+          select: {
+            id: true,
+            name: true,
+            email: true,
+            codigoAsesor: true,
+          },
+        },
         commerce: {
           select: {
             businessName: true,
@@ -229,7 +237,10 @@ export default async function SalesPage({
         viewerLabel="Gestor Financiero"
         advisorOptions={advisorOptions}
         sales={sales.map((sale, saleIndex) => {
-          const advisorOwner = resolveSaleAdvisorOwner(sale.commerce.advisorOwner, saleIndex);
+          const advisorOwner = resolveSaleAdvisorOwner(
+            sale.advisorOwner ?? sale.commerce.advisorOwner,
+            saleIndex,
+          );
           return {
           id: sale.id,
           createdAt: sale.createdAt.toISOString(),
@@ -272,6 +283,14 @@ export default async function SalesPage({
       paymentStatus: true,
       paymentScheduledAt: true,
       paymentPaidAt: true,
+      advisorOwner: {
+        select: {
+          id: true,
+          name: true,
+          email: true,
+          codigoAsesor: true,
+        },
+      },
       commerce: {
         select: {
           businessName: true,
@@ -326,7 +345,7 @@ export default async function SalesPage({
       viewerLabel={user.role === "ADMIN" ? "Administrador" : "Operación"}
       advisorOptions={advisorOptions}
       sales={sales.map((sale, saleIndex) => {
-        const advisorOwner = resolveSaleAdvisorOwner(sale.commerce.advisorOwner, saleIndex);
+        const advisorOwner = resolveSaleAdvisorOwner(sale.advisorOwner ?? sale.commerce.advisorOwner, saleIndex);
         return {
         id: sale.id,
         createdAt: sale.createdAt.toISOString(),

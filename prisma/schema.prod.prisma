@@ -30,6 +30,7 @@ model User {
   clientId String? @unique
 
   advisorOwnedCommerces Commerce[] @relation("AdvisorOwnedCommerces")
+  advisorOwnedSales  Sale[] @relation("SaleAdvisorOwner")
   documents          Document[]
   tickets            Ticket[]
   saleOperationalEvents SaleOperationalEvent[]
@@ -173,10 +174,13 @@ model Product {
 model Sale {
   id                 String   @id @default(uuid())
   operationCode      String?  @unique
+  idempotencyKey     String?  @unique
   commerceId         String
   commerce           Commerce @relation(fields: [commerceId], references: [id], onDelete: Cascade)
   clientId           String
   client             Client   @relation(fields: [clientId], references: [id])
+  advisorOwnerId     String?
+  advisorOwner       User?    @relation("SaleAdvisorOwner", fields: [advisorOwnerId], references: [id], onDelete: SetNull)
   productId          String?
   product            Product? @relation(fields: [productId], references: [id])
   saleValue          Decimal

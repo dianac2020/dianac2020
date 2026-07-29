@@ -16,7 +16,7 @@ import { toast } from "sonner";
 import { createSale } from "@/app/actions";
 import { uploadFileToS3 } from "@/lib/upload-to-s3";
 import { Badge } from "@/components/ui/badge";
-import { Plus, Trash2 } from "lucide-react";
+import { Loader2, Plus, Trash2 } from "lucide-react";
 import { SALE_BUSINESS_LINE_OPTIONS } from "@/lib/sale-business-lines";
 import {
   buildSaleItemSupportInputName,
@@ -814,7 +814,14 @@ export function SaleForm({
                 size="lg"
                 className="min-w-[240px] bg-primary px-8 font-semibold shadow-sm hover:bg-primary/90"
               >
-                {loading ? "Radicando..." : "Radicar Venta"}
+                {loading ? (
+                  <span className="inline-flex items-center justify-center gap-2">
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                    Radicando...
+                  </span>
+                ) : (
+                  "Radicar Venta"
+                )}
               </Button>
               {!isSubmitEnabled ? (
                 <p className="text-center text-xs text-muted-foreground">
