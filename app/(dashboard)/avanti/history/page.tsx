@@ -67,6 +67,13 @@ export default async function AvantiValidationHistoryPage() {
     timeStyle: "short",
   });
 
+  const historyDateKeyFormatter = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "America/Bogota",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  });
+
   const items = history.map((item) => {
     const notes = item.avantiNotes?.trim() ? item.avantiNotes.trim() : "—";
     const statusLabel = getCommerceStatusLabel(item.status);
@@ -80,6 +87,7 @@ export default async function AvantiValidationHistoryPage() {
       finalStatus,
       finalStatusLabel,
       managedAtLabel: historyDateFormatter.format(item.updatedAt),
+      managedAtDateKey: historyDateKeyFormatter.format(item.updatedAt),
       notes,
     };
   });

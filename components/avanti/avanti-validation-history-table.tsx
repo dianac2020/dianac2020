@@ -13,6 +13,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 
@@ -23,6 +24,7 @@ export type AvantiValidationHistoryItem = {
   finalStatus: "APPROVED" | "REJECTED";
   finalStatusLabel: string;
   managedAtLabel: string;
+  managedAtDateKey: string;
   notes: string;
 };
 
@@ -39,6 +41,8 @@ function normalizeFilterText(value: string) {
 export function AvantiValidationHistoryTable({ items }: { items: AvantiValidationHistoryItem[] }) {
   const [query, setQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState<"ALL" | "APPROVED" | "REJECTED">("ALL");
+  const [fromDate, setFromDate] = useState("");
+  const [toDate, setToDate] = useState("");
   const [currentPage, setCurrentPage] = useState(1);
 
   const filteredItems = useMemo(() => {
@@ -51,13 +55,16 @@ export function AvantiValidationHistoryTable({ items }: { items: AvantiValidatio
         normalizeFilterText(item.nit).includes(normalizedQuery);
 
       const matchesStatus = statusFilter === "ALL" || item.finalStatus === statusFilter;
-      return matchesQuery && matchesStatus;
+      const matchesFromDate = !fromDate || item.managedAtDateKey >= fromDate;
+      const matchesToDate = !toDate || item.managedAtDateKey <= toDate;
+
+      return matchesQuery && matchesStatus && matchesFromDate && matchesToDate;
     });
-  }, [items, query, statusFilter]);
+  }, [fromDate, items, query, statusFilter, toDate]);
 
   useEffect(() => {
     setCurrentPage(1);
-  }, [query, statusFilter]);
+  }, [query, statusFilter, fromDate, toDate]);
 
   const totalPages = Math.max(1, Math.ceil(filteredItems.length / HISTORY_PAGE_SIZE));
   const safePage = Math.min(currentPage, totalPages);
@@ -114,6 +121,8 @@ export function AvantiValidationHistoryTable({ items }: { items: AvantiValidatio
   function handleClearFilters() {
     setQuery("");
     setStatusFilter("ALL");
+    setFromDate("");
+    setToDate("");
     setCurrentPage(1);
   }
 
@@ -128,7 +137,7 @@ export function AvantiValidationHistoryTable({ items }: { items: AvantiValidatio
   return (
     <div className="space-y-4">
       <div className="flex w-full items-center justify-between gap-3 rounded-xl border border-border bg-muted/20 p-4">
-        <div className="flex min-w-0 flex-1 items-center gap-3">
+        <div className="flex min-w-0 flex-1 flex-wrap items-end gap-3">
           <Input
             value={query}
             onChange={(event) => setQuery(event.target.value)}
@@ -140,11 +149,37 @@ export function AvantiValidationHistoryTable({ items }: { items: AvantiValidatio
               <SelectValue placeholder="Filtrar por Estado Final" />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="ALL">Todos</SelectItem>
+              <SelectItem value="ALL">Todos los estados</SelectItem>
               <SelectItem value="APPROVED">Listo para Contrato</SelectItem>
               <SelectItem value="REJECTED">Rechazado</SelectItem>
             </SelectContent>
           </Select>
+          <div className="grid gap-1">
+            <Label htmlFor="avanti-history-from" className="text-xs text-muted-foreground">
+              Fecha desde
+            </Label>
+            <Input
+              id="avanti-history-from"
+              type="date"
+              value={fromDate}
+              onChange={(event) => setFromDate(event.target.value)}
+              max={toDate || undefined}
+              className="h-10 w-[170px]"
+            />
+          </div>
+          <div className="grid gap-1">
+            <Label htmlFor="avanti-history-to" className="text-xs text-muted-foreground">
+              Fecha hasta
+            </Label>
+            <Input
+              id="avanti-history-to"
+              type="date"
+              value={toDate}
+              onChange={(event) => setToDate(event.target.value)}
+              min={fromDate || undefined}
+              className="h-10 w-[170px]"
+            />
+          </div>
         </div>
 
         <div className="flex shrink-0 items-center gap-2">
@@ -153,7 +188,7 @@ export function AvantiValidationHistoryTable({ items }: { items: AvantiValidatio
             variant="outline"
             className="gap-2"
             onClick={handleClearFilters}
-            disabled={query.length === 0 && statusFilter === "ALL"}
+            disabled={query.length === 0 && statusFilter === "ALL" && fromDate.length === 0 && toDate.length === 0}
           >
             Limpiar filtros
           </Button>
