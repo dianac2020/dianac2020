@@ -1,4 +1,5 @@
 import prisma from "@/lib/prisma";
+import { Prisma } from "@prisma/client";
 import { getCurrentUser } from "@/app/auth-actions";
 import { redirect } from "next/navigation";
 import { buildAdvisorDisplayLabel } from "@/lib/advisors";
@@ -40,6 +41,23 @@ export default async function SalesPage({
   }
 
   const resolvedSearchParams = await searchParams;
+
+  async function backfillSaleAdvisorOwnerIds() {
+    try {
+      await prisma.$executeRaw(
+        Prisma.sql`UPDATE "Sale"
+          SET "advisorOwnerId" = (
+            SELECT "advisorOwnerId" FROM "Commerce" WHERE "Commerce"."id" = "Sale"."commerceId"
+          )
+          WHERE "advisorOwnerId" IS NULL
+            AND "commerceId" IN (
+              SELECT "id" FROM "Commerce" WHERE "advisorOwnerId" IS NOT NULL
+            );`,
+      );
+    } catch {
+      return;
+    }
+  }
 
   function getSearchParamValue(value: string | string[] | undefined) {
     return Array.isArray(value) ? value[0] : value;
@@ -165,6 +183,7 @@ export default async function SalesPage({
   }
 
   if (user.role === "GESTOR_FINANCIERO") {
+    await backfillSaleAdvisorOwnerIds();
     const sales = await prisma.sale.findMany({
       select: {
         id: true,

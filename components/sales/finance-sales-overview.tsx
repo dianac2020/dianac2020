@@ -156,7 +156,12 @@ function getAdvisorLabel(advisor: FinanceSale["commerce"]["advisorOwner"]) {
   if (!advisor) {
     return "Sin asignar";
   }
-  return advisor.name?.trim() || advisor.email?.trim() || "Sin asignar";
+  return (
+    advisor.name?.trim() ||
+    advisor.codigoAsesor?.trim() ||
+    advisor.email?.trim() ||
+    "Sin asignar"
+  );
 }
 
 function getInitialPaymentStatus(sale: FinanceSale) {
