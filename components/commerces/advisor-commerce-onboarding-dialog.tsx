@@ -17,18 +17,11 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import {
   ADVISOR_RADICATION_DOCUMENTS,
   ADVISOR_OPTIONAL_RADICATION_DOCUMENTS,
   buildAdvisorCommerceUploadFolder,
-  COMMERCE_REDESCUENTO_OPTIONS,
 } from "@/lib/commerce-flow";
 import { uploadFileToS3 } from "@/lib/upload-to-s3";
 import {
@@ -66,7 +59,7 @@ const EMPTY_FORM: FormState = {
   bankName: "",
   bankAccountNumber: "",
   bankAccountType: "",
-  redescuentoPct: COMMERCE_REDESCUENTO_OPTIONS[0]?.value ?? "0.01",
+  redescuentoPct: "1",
 };
 
 export function AdvisorCommerceOnboardingDialog({
@@ -99,6 +92,7 @@ export function AdvisorCommerceOnboardingDialog({
     if (!form.bankName.trim()) missing.push("Entidad Bancaria");
     if (!form.bankAccountNumber.trim()) missing.push("Número de Cuenta");
     if (!form.bankAccountType.trim()) missing.push("Tipo de Cuenta");
+    if (!form.redescuentoPct.trim()) missing.push("Redescuento");
     return missing;
   }, [form]);
 
@@ -183,6 +177,11 @@ export function AdvisorCommerceOnboardingDialog({
       );
 
       const submission = new FormData();
+      const redescuentoPctInput = Number.parseFloat(form.redescuentoPct);
+      if (!Number.isFinite(redescuentoPctInput)) {
+        throw new Error("Seleccione un porcentaje de redescuento válido");
+      }
+      const redescuentoPctFraction = redescuentoPctInput / 100;
       submission.set("advisorCode", form.advisorCode.trim());
       submission.set("nit", form.nit.trim());
       submission.set("businessName", form.businessName.trim());
@@ -192,7 +191,7 @@ export function AdvisorCommerceOnboardingDialog({
       submission.set("legalRep", form.legalRepresentative.trim());
       submission.set("legalRepEmail", form.legalRepEmail.trim());
       submission.set("businessLine", form.businessLine.trim());
-      submission.set("redescuentoPct", form.redescuentoPct);
+      submission.set("redescuentoPct", redescuentoPctFraction.toString());
       submission.set("productToSell", form.productToSell.trim());
       submission.set("bankName", form.bankName.trim());
       submission.set("bankAccountNumber", form.bankAccountNumber.trim());
@@ -354,21 +353,27 @@ export function AdvisorCommerceOnboardingDialog({
             </div>
             <div className="grid gap-2 md:col-span-2">
               <Label htmlFor="redescuentoPct">Redescuento</Label>
-              <Select
-                value={form.redescuentoPct}
-                onValueChange={(value) => setForm((current) => ({ ...current, redescuentoPct: value }))}
-              >
-                <SelectTrigger id="redescuentoPct" className="w-full">
-                  <SelectValue placeholder="Seleccione el redescuento" />
-                </SelectTrigger>
-                <SelectContent>
-                  {COMMERCE_REDESCUENTO_OPTIONS.map((option) => (
-                    <SelectItem key={option.value} value={option.value}>
-                      {option.label}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+              <div className="relative">
+                <Input
+                  id="redescuentoPct"
+                  type="number"
+                  min={1}
+                  max={10}
+                  step="any"
+                  value={form.redescuentoPct}
+                  onChange={(event) =>
+                    setForm((current) => ({
+                      ...current,
+                      redescuentoPct: event.target.value,
+                    }))
+                  }
+                  className="pr-10"
+                  required
+                />
+                <div className="pointer-events-none absolute inset-y-0 right-3 flex items-center text-sm text-muted-foreground">
+                  %
+                </div>
+              </div>
             </div>
             <div className="grid gap-2">
               <Label htmlFor="bankName">Entidad bancaria</Label>
