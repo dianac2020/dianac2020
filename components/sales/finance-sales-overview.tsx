@@ -33,6 +33,7 @@ type FinanceSale = {
   paymentStatus: string;
   paymentScheduledAt: string | null;
   paymentPaidAt: string | null;
+  advisorOwner: { id: string; name: string; email: string; codigoAsesor: string | null } | null;
   commerce: {
     businessName: string;
     nit: string;
@@ -427,7 +428,7 @@ export function FinanceSalesOverview({
   const periodScopedSales = useMemo(() => {
     return sales.filter((sale) => {
       const matchesCommerce = selectedCommerce === "ALL" || sale.commerce.nit === selectedCommerce;
-      const advisorId = sale.commerce.advisorOwner?.id ?? "UNASSIGNED";
+      const advisorId = (sale.advisorOwner ?? sale.commerce.advisorOwner)?.id ?? "UNASSIGNED";
       const matchesAdvisor = selectedAdvisor === "ALL" || advisorId === selectedAdvisor;
       const supervisorLabel = getSupervisorLabel(sale.commerce.avantiStatus);
       const matchesSupervisor = selectedSupervisor === "ALL" || supervisorLabel === selectedSupervisor;
@@ -545,7 +546,7 @@ export function FinanceSalesOverview({
         Fecha: formatDate(sale.createdAt),
         Comercio: sale.commerce.businessName,
         NIT: sale.commerce.nit,
-        "Asesor Comercial": getAdvisorLabel(sale.commerce.advisorOwner),
+        "Asesor Comercial": getAdvisorLabel(sale.advisorOwner ?? sale.commerce.advisorOwner),
         Banco: sale.commerce.bankName,
         "Número de Cuenta": sale.commerce.bankAccountNumber,
         "Tipo de Cuenta": sale.commerce.bankAccountType
@@ -919,7 +920,9 @@ export function FinanceSalesOverview({
                           <div className="text-xs text-muted-foreground">NIT {sale.commerce.nit}</div>
                         </TableCell>
                         <TableCell className="align-middle py-4">
-                          <div className="font-medium text-foreground">{getAdvisorLabel(sale.commerce.advisorOwner)}</div>
+                          <div className="font-medium text-foreground">
+                            {getAdvisorLabel(sale.advisorOwner ?? sale.commerce.advisorOwner)}
+                          </div>
                         </TableCell>
                         <TableCell className="align-middle py-4">
                           <div className="font-medium text-foreground">{sale.client.fullName}</div>

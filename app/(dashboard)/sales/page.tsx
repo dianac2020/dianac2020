@@ -269,6 +269,7 @@ export default async function SalesPage({
           paymentStatus: sale.paymentStatus,
           paymentScheduledAt: sale.paymentScheduledAt?.toISOString() ?? null,
           paymentPaidAt: sale.paymentPaidAt?.toISOString() ?? null,
+          advisorOwner,
           commerce: {
             ...sale.commerce,
             redescuentoPct: Number(sale.commerce.redescuentoPct),
@@ -374,6 +375,7 @@ export default async function SalesPage({
         paymentStatus: sale.paymentStatus,
         paymentScheduledAt: sale.paymentScheduledAt?.toISOString() ?? null,
         paymentPaidAt: sale.paymentPaidAt?.toISOString() ?? null,
+        advisorOwner,
         commerce: {
           ...sale.commerce,
           redescuentoPct: Number(sale.commerce.redescuentoPct),
