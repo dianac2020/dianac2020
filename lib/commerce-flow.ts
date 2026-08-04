@@ -186,7 +186,7 @@ export function formatRedescuentoPercent(value: number | string) {
 }
 
 export function isValidCommerceRedescuento(value: number) {
-  return COMMERCE_REDESCUENTO_OPTIONS.some((option) => Number(option.value) === value);
+  return Number.isFinite(value) && value >= 0.01 && value <= 0.1;
 }
 
 export function getCommerceRequiredDocuments() {

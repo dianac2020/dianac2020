@@ -1,10 +1,10 @@
 import prisma from "@/lib/prisma";
-import { CommerceOnboardingDialog } from "@/components/commerces/commerce-onboarding-dialog";
 import { AdvisorCommerceOnboardingDialog } from "@/components/commerces/advisor-commerce-onboarding-dialog";
 import { CommercesList } from "@/components/commerces/commerces-list";
 import { getCurrentUser } from "@/app/auth-actions";
 import { redirect } from "next/navigation";
-import { isAdvisorRole } from "@/lib/role-access";
+import { buildAdvisorDisplayLabel } from "@/lib/advisors";
+import { ADVISOR_COMPATIBLE_ROLES, isAdvisorRole } from "@/lib/role-access";
 
 const COMMERCES_PAGE_SIZE = 10;
 
@@ -44,6 +44,31 @@ export default async function CommercesPage({
   const rawStage = searchParams?.stage?.trim() ?? "ALL";
   const stageFilter = STAGE_OPTIONS.some((option) => option.value === rawStage) ? rawStage : "ALL";
   const currentPage = Math.max(1, Number.parseInt(searchParams?.page ?? "1", 10) || 1);
+
+  const adminAdvisorOptions =
+    user.role === "ADMIN" || user.role === "OPERADOR"
+      ? (
+          await prisma.user.findMany({
+            where: {
+              role: { in: [...ADVISOR_COMPATIBLE_ROLES] },
+              active: true,
+              codigoAsesor: { not: null },
+            },
+            select: {
+              id: true,
+              name: true,
+              email: true,
+              codigoAsesor: true,
+            },
+            orderBy: [{ name: "asc" }, { email: "asc" }],
+          })
+        )
+          .map((advisor) => ({
+            code: advisor.codigoAsesor?.trim() ?? "",
+            label: buildAdvisorDisplayLabel(advisor),
+          }))
+          .filter((advisor) => Boolean(advisor.code))
+      : [];
 
   const commerceScopeFilter = isAdvisorRole(user.role)
     ? {
@@ -92,7 +117,15 @@ export default async function CommercesPage({
               currentAdvisorCode={user.codigoAsesor ?? null}
             />
           )}
-          {(user.role === "ADMIN" || user.role === "OPERADOR") && <CommerceOnboardingDialog />}
+          {(user.role === "ADMIN" || user.role === "OPERADOR") && (
+            <AdvisorCommerceOnboardingDialog
+              currentUserId={user.id}
+              currentAdvisorCode={user.codigoAsesor ?? null}
+              mode="ADMIN"
+              advisorOptions={adminAdvisorOptions}
+              triggerLabel="Nuevo Comercio"
+            />
+          )}
         </div>
       </div>
 

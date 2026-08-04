@@ -30,6 +30,13 @@ import {
   COMMERCE_BANK_OPTIONS,
 } from "@/lib/commerce-banking";
 
+type DialogMode = "ADVISOR" | "ADMIN";
+
+type AdvisorCodeOption = {
+  code: string;
+  label: string;
+};
+
 type FormState = {
   advisorCode: string;
   businessName: string;
@@ -65,9 +72,15 @@ const EMPTY_FORM: FormState = {
 export function AdvisorCommerceOnboardingDialog({
   currentUserId,
   currentAdvisorCode,
+  mode = "ADVISOR",
+  advisorOptions,
+  triggerLabel,
 }: {
   currentUserId: string;
   currentAdvisorCode?: string | null;
+  mode?: DialogMode;
+  advisorOptions?: AdvisorCodeOption[];
+  triggerLabel?: string;
 }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
@@ -77,10 +90,11 @@ export function AdvisorCommerceOnboardingDialog({
     advisorCode: currentAdvisorCode?.trim() ?? "",
   }));
   const [files, setFiles] = useState<Record<string, File | null>>({});
+  const isAdvisorMode = mode === "ADVISOR";
 
   const missingFields = useMemo(() => {
     const missing: string[] = [];
-    if (!form.advisorCode.trim()) missing.push("Código de Asesor");
+    if (isAdvisorMode && !form.advisorCode.trim()) missing.push("Código de Asesor");
     if (!form.businessName.trim()) missing.push("Razón Social");
     if (!form.nit.trim()) missing.push("NIT / Cédula");
     if (!form.city.trim()) missing.push("Ciudad");
@@ -94,7 +108,7 @@ export function AdvisorCommerceOnboardingDialog({
     if (!form.bankAccountType.trim()) missing.push("Tipo de Cuenta");
     if (!form.redescuentoPct.trim()) missing.push("Redescuento");
     return missing;
-  }, [form]);
+  }, [form, isAdvisorMode]);
 
   const missingDocuments = useMemo(() => {
     const missing: string[] = ADVISOR_RADICATION_DOCUMENTS.filter(
@@ -131,9 +145,11 @@ export function AdvisorCommerceOnboardingDialog({
 
     setLoading(true);
     try {
+      const advisorCodeForFolder =
+        form.advisorCode.trim() || currentAdvisorCode?.trim() || (isAdvisorMode ? "" : "ADMIN");
       const uploadFolder = buildAdvisorCommerceUploadFolder(
         currentUserId,
-        form.advisorCode,
+        advisorCodeForFolder,
         form.nit,
       );
 
@@ -182,7 +198,10 @@ export function AdvisorCommerceOnboardingDialog({
         throw new Error("Seleccione un porcentaje de redescuento válido");
       }
       const redescuentoPctFraction = redescuentoPctInput / 100;
-      submission.set("advisorCode", form.advisorCode.trim());
+      const normalizedAdvisorCode = form.advisorCode.trim();
+      if (normalizedAdvisorCode) {
+        submission.set("advisorCode", normalizedAdvisorCode);
+      }
       submission.set("nit", form.nit.trim());
       submission.set("businessName", form.businessName.trim());
       submission.set("city", form.city.trim());
@@ -233,16 +252,15 @@ export function AdvisorCommerceOnboardingDialog({
     >
       <DialogTrigger asChild>
         <Button className="gap-2 shadow-sm">
-          ➕ Registrar Nuevo Comercio
+          {triggerLabel ?? "➕ Registrar Nuevo Comercio"}
         </Button>
       </DialogTrigger>
       <DialogContent className="max-h-[92vh] overflow-y-auto sm:max-w-3xl">
         <DialogHeader>
           <DialogTitle>Radicación de Nuevo Comercio</DialogTitle>
           <DialogDescription>
-            Diligencie el codigo del asesor, los datos del comercio y cargue los 6
-            documentos obligatorios. La radicacion solo se envía cuando todos los
-            archivos suben correctamente a S3.
+            Diligencie los datos del comercio y cargue los soportes obligatorios. La radicación solo se envía cuando
+            todos los archivos suben correctamente a S3.
           </DialogDescription>
         </DialogHeader>
 
@@ -250,21 +268,48 @@ export function AdvisorCommerceOnboardingDialog({
           <div className="grid gap-4 md:grid-cols-2">
             <div className="grid gap-2">
               <Label htmlFor="advisorCode">Código de Asesor</Label>
+              {!isAdvisorMode && (advisorOptions?.length ?? 0) > 0 ? (
+                <Select
+                  value={form.advisorCode}
+                  onValueChange={(value) =>
+                    setForm((current) => ({
+                      ...current,
+                      advisorCode: value,
+                    }))
+                  }
+                >
+                  <SelectTrigger className="w-full">
+                    <SelectValue placeholder="Seleccione un asesor (opcional)" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {advisorOptions?.map((option) => (
+                      <SelectItem key={option.code} value={option.code}>
+                        {option.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              ) : null}
               <Input
                 id="advisorCode"
                 value={form.advisorCode}
                 onChange={(event) => setForm((current) => ({ ...current, advisorCode: event.target.value }))}
-                placeholder="Ej. PAOLA-001"
-                readOnly={Boolean(currentAdvisorCode)}
-                required
+                placeholder={isAdvisorMode ? "Ej. PAOLA-001" : "Ej. PAOLA-001 (opcional)"}
+                readOnly={isAdvisorMode && Boolean(currentAdvisorCode)}
+                required={isAdvisorMode}
               />
-              {currentAdvisorCode ? (
+              {isAdvisorMode && currentAdvisorCode ? (
                 <p className="text-xs text-muted-foreground">
                   Código validado para tu sesión. La radicación quedará asociada a este asesor.
                 </p>
-              ) : (
+              ) : isAdvisorMode ? (
                 <p className="text-xs text-muted-foreground">
                   Debe coincidir con un código de asesor activo registrado en el directorio comercial.
+                </p>
+              ) : (
+                <p className="text-xs text-muted-foreground">
+                  Si selecciona o diligencia un código válido, el expediente quedará asignado a ese asesor. Si lo deja
+                  vacío, se radicará sin asignación inicial.
                 </p>
               )}
             </div>

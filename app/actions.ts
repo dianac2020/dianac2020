@@ -930,36 +930,38 @@ export async function createCommerce(formData: FormData) {
     return { success: false, error: "El codigo de asesor es obligatorio para radicar el comercio" };
   }
 
-  if (isAdvisorRole(auth.user.role) && !productToSell) {
+  if (!productToSell) {
     return { success: false, error: "El producto a vender es obligatorio para la radicacion" };
   }
 
-  if (isAdvisorRole(auth.user.role)) {
-    const normalizedAdvisorCode = advisorCode?.trim();
-    const advisorOwner = normalizedAdvisorCode
-      ? await prisma.user.findFirst({
-          where: {
-            codigoAsesor: normalizedAdvisorCode,
-            role: { in: [...ADVISOR_COMPATIBLE_ROLES] },
-            active: true,
-          },
-          select: {
-            id: true,
-            codigoAsesor: true,
-          },
-        })
-      : null;
+  const normalizedAdvisorCode = advisorCode?.trim() ?? "";
+  const selectedAdvisorOwner = normalizedAdvisorCode
+    ? await prisma.user.findFirst({
+        where: {
+          codigoAsesor: normalizedAdvisorCode,
+          role: { in: [...ADVISOR_COMPATIBLE_ROLES] },
+          active: true,
+        },
+        select: {
+          id: true,
+          codigoAsesor: true,
+        },
+      })
+    : null;
 
-    if (!advisorOwner) {
+  if (isAdvisorRole(auth.user.role)) {
+    if (!selectedAdvisorOwner) {
       return { success: false, error: "El codigo de asesor no es válido o no se encuentra activo" };
     }
 
-    if (auth.user.codigoAsesor && auth.user.codigoAsesor !== advisorOwner.codigoAsesor) {
+    if (auth.user.codigoAsesor && auth.user.codigoAsesor !== selectedAdvisorOwner.codigoAsesor) {
       return {
         success: false,
         error: "Solo puede radicar comercios con su propio codigo de asesor",
       };
     }
+  } else if (normalizedAdvisorCode && !selectedAdvisorOwner) {
+    return { success: false, error: "El codigo de asesor no es válido o no se encuentra activo" };
   }
 
   const redescuentoPct = Number(redescuentoPctRaw);
@@ -975,7 +977,7 @@ export async function createCommerce(formData: FormData) {
   try {
     const commerce = await prisma.commerce.create({
       data: {
-        advisorOwnerId: isAdvisorRole(auth.user.role) ? auth.user.id : null,
+        advisorOwnerId: isAdvisorRole(auth.user.role) ? auth.user.id : (selectedAdvisorOwner?.id ?? null),
         nit,
         businessName,
         city,
