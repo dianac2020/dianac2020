@@ -10,6 +10,8 @@ import { FinanceSalesOverview } from "@/components/sales/finance-sales-overview"
 import { getAdminGeneralSalesControlData } from "@/lib/admin-general-sales";
 import { getCommerceSalesPortalData } from "@/lib/commerce-sales";
 
+export const dynamic = "force-dynamic";
+
 export default async function SalesPage({
   searchParams,
 }: {
@@ -17,6 +19,7 @@ export default async function SalesPage({
     | Promise<{
         commerceId?: string | string[];
         businessLine?: string | string[];
+        financialEntity?: string | string[];
         status?: string | string[];
         from?: string | string[];
         to?: string | string[];
@@ -25,6 +28,7 @@ export default async function SalesPage({
     | {
         commerceId?: string | string[];
         businessLine?: string | string[];
+        financialEntity?: string | string[];
         status?: string | string[];
         from?: string | string[];
         to?: string | string[];
@@ -129,6 +133,48 @@ export default async function SalesPage({
     }
 
     const commerceEmail = typeof user.email === "string" ? user.email.trim().toLowerCase() : "";
+    const linkedCommerces = commerceEmail
+      ? (
+          await prisma.commerce.findMany({
+            where: {
+              legalRepEmail: {
+                not: null,
+              },
+            },
+            select: {
+              id: true,
+              businessName: true,
+              financialEntity: true,
+              legalRepEmail: true,
+            },
+            orderBy: {
+              businessName: "asc",
+            },
+          })
+        )
+          .filter((commerce) => commerce.legalRepEmail?.trim().toLowerCase() === commerceEmail)
+          .map(({ id, businessName, financialEntity }) => ({
+            id,
+            businessName,
+            financialEntity,
+          }))
+      : [];
+    const commerceOptions = (() => {
+      const fallback = [
+        {
+          id: commerceData.commerceId,
+          businessName: commerceData.commerceName,
+          financialEntity: commerceData.commerceFinancialEntity,
+        },
+      ];
+
+      const candidates = linkedCommerces.length ? linkedCommerces : fallback;
+      const unique = new Map<string, (typeof candidates)[number]>();
+      for (const commerce of candidates) {
+        unique.set(commerce.id, commerce);
+      }
+      return Array.from(unique.values());
+    })();
     const commerceNameFromDb = commerceData.commerceName?.trim() || "";
     const userName = typeof user.name === "string" ? user.name.trim() : "";
 
@@ -163,6 +209,8 @@ export default async function SalesPage({
       <CommerceSalesPanel
         commerceName={resolvedName}
         commerceId={commerceData.commerceId}
+        commerceFinancialEntity={commerceData.commerceFinancialEntity}
+        commerces={commerceOptions}
         sales={commerceData.sales}
       />
     );
@@ -172,6 +220,7 @@ export default async function SalesPage({
     const adminSalesData = await getAdminGeneralSalesControlData({
       commerceId: getSearchParamValue(resolvedSearchParams?.commerceId),
       businessLine: getSearchParamValue(resolvedSearchParams?.businessLine),
+      financialEntity: getSearchParamValue(resolvedSearchParams?.financialEntity),
       status: getSearchParamValue(resolvedSearchParams?.status),
       from: getSearchParamValue(resolvedSearchParams?.from),
       to: getSearchParamValue(resolvedSearchParams?.to),
@@ -182,7 +231,7 @@ export default async function SalesPage({
     return <AdminGeneralSalesControl data={adminSalesData} />;
   }
 
-  if (user.role === "GESTOR_FINANCIERO") {
+  if (user.role === "GESTOR_FINANCIERO" || user.role === "OPERADOR") {
     await backfillSaleAdvisorOwnerIds();
     const sales = await prisma.sale.findMany({
       select: {
@@ -191,6 +240,7 @@ export default async function SalesPage({
         saleValue: true,
         installments: true,
         serial: true,
+        financialEntity: true,
         paymentStatus: true,
         paymentScheduledAt: true,
         paymentPaidAt: true,
@@ -253,7 +303,7 @@ export default async function SalesPage({
 
     return (
       <FinanceSalesOverview
-        viewerLabel="Gestor Financiero"
+        viewerLabel={user.role === "OPERADOR" ? "Operador" : "Gestor Financiero"}
         advisorOptions={advisorOptions}
         sales={sales.map((sale, saleIndex) => {
           const advisorOwner = resolveSaleAdvisorOwner(
@@ -266,6 +316,7 @@ export default async function SalesPage({
           saleValue: Number(sale.saleValue),
           installments: sale.installments,
           serial: sale.serial,
+          financialEntity: sale.financialEntity,
           paymentStatus: sale.paymentStatus,
           paymentScheduledAt: sale.paymentScheduledAt?.toISOString() ?? null,
           paymentPaidAt: sale.paymentPaidAt?.toISOString() ?? null,
@@ -300,6 +351,7 @@ export default async function SalesPage({
       saleValue: true,
       installments: true,
       serial: true,
+      financialEntity: true,
       paymentStatus: true,
       paymentScheduledAt: true,
       paymentPaidAt: true,
@@ -372,6 +424,7 @@ export default async function SalesPage({
         saleValue: Number(sale.saleValue),
         installments: sale.installments,
         serial: sale.serial,
+        financialEntity: sale.financialEntity,
         paymentStatus: sale.paymentStatus,
         paymentScheduledAt: sale.paymentScheduledAt?.toISOString() ?? null,
         paymentPaidAt: sale.paymentPaidAt?.toISOString() ?? null,

@@ -222,6 +222,7 @@ export default async function ApprovalsPage({
           legalRep: row.legalRep,
           legalRepEmail: row.legalRepEmail,
           businessLine: row.businessLine,
+          financialEntity: row.financialEntity ?? "ALCANOS",
           redescuentoPct: Number(row.redescuentoPct),
           rejectionReason: row.rejectionReason,
           advisorCorrectionNote: row.advisorCorrectionNote,

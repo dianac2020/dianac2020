@@ -10,9 +10,10 @@ import {
   sendCommerceContractForSignature,
   updateCommerceRedescuento,
 } from "@/app/actions";
-import { COMMERCE_REDESCUENTO_OPTIONS, formatRedescuentoPercent } from "@/lib/commerce-flow";
+import { formatRedescuentoPercent } from "@/lib/commerce-flow";
 import { buildCorresponsabilidadContractText } from "@/lib/contracts/corresponsabilidad-contract";
 import { buildContractPdfDoc, buildDigitalSignatureCertificateSection } from "@/lib/contracts/contract-pdf";
+import { getFinancialEntityLabel } from "@/lib/financial-entities";
 import { uploadFileToS3 } from "@/lib/upload-to-s3";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -29,7 +30,6 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 
 type ActivationCommerce = {
   id: string;
@@ -38,7 +38,8 @@ type ActivationCommerce = {
   legalRep: string;
   legalRepEmail?: string | null;
   businessLine: string;
-  redescuentoPct: number;
+  financialEntity: string;
+  redescuentoPct: string;
   complianceReviewedAt: string | null;
   avantiNotes: string | null;
   commerceEmail: string | null;
@@ -58,6 +59,54 @@ const CONTRACT_SIGNATURE_STATUS_SIGNED_DIGITAL = "SIGNED_DIGITAL";
 const DIGITAL_SIGNED_CONTRACT_FILE_NAME = "Contrato_Firmado_Digitalmente.pdf";
 const DIGITAL_SIGNED_CONTRACT_MOCK_URL = "/mock-files/contrato_demo.pdf";
 
+function shiftDecimalString(value: string, places: number) {
+  const normalized = value.trim();
+  if (!normalized) {
+    return "";
+  }
+
+  const negative = normalized.startsWith("-");
+  const unsigned = negative ? normalized.slice(1) : normalized;
+  if (!/^\d+(\.\d+)?$/.test(unsigned)) {
+    return "";
+  }
+
+  const [intPartRaw, fracPartRaw = ""] = unsigned.split(".");
+  const digits = `${intPartRaw}${fracPartRaw}`;
+  const currentDecimalIndex = intPartRaw.length;
+  let nextDecimalIndex = currentDecimalIndex + places;
+  let paddedDigits = digits;
+
+  if (nextDecimalIndex < 0) {
+    paddedDigits = paddedDigits.padStart(paddedDigits.length + Math.abs(nextDecimalIndex), "0");
+    nextDecimalIndex = 0;
+  }
+
+  if (nextDecimalIndex > paddedDigits.length) {
+    paddedDigits = paddedDigits.padEnd(nextDecimalIndex, "0");
+  }
+
+  const integerPart = paddedDigits.slice(0, nextDecimalIndex) || "0";
+  const fractionPart = paddedDigits.slice(nextDecimalIndex);
+  const rawResult = fractionPart ? `${integerPart}.${fractionPart}` : integerPart;
+  const normalizedResult = rawResult.startsWith(".") ? `0${rawResult}` : rawResult;
+  const cleaned = normalizedResult.replace(/^0+(?=\d)/, "") || "0";
+  const trimmed = cleaned.includes(".") ? cleaned.replace(/\.?0+$/, "") : cleaned;
+  return negative && trimmed !== "0" ? `-${trimmed}` : trimmed;
+}
+
+function formatRedescuentoPctInputValue(value: string | null | undefined) {
+  if (!value?.trim()) {
+    return "";
+  }
+
+  return shiftDecimalString(value, 2);
+}
+
+function buildRedescuentoPctFractionValue(value: string) {
+  return shiftDecimalString(value, -2);
+}
+
 export function ContractsActivationBoard({
   commerces,
 }: {
@@ -67,7 +116,9 @@ export function ContractsActivationBoard({
   const [selectedCommerceId, setSelectedCommerceId] = useState<string | null>(commerces[0]?.id ?? null);
   const [contractFile, setContractFile] = useState<File | null>(null);
   const [loading, setLoading] = useState(false);
-  const [redescuentoPctRaw, setRedescuentoPctRaw] = useState<string>(commerces[0]?.redescuentoPct?.toString() ?? "");
+  const [redescuentoPctRaw, setRedescuentoPctRaw] = useState<string>(
+    formatRedescuentoPctInputValue(commerces[0]?.redescuentoPct),
+  );
   const [savingRedescuento, setSavingRedescuento] = useState(false);
   const [sendingToSignature, setSendingToSignature] = useState(false);
   const [manualMode, setManualMode] = useState(false);
@@ -84,15 +135,18 @@ export function ContractsActivationBoard({
       return "";
     }
 
-    const redescuentoLabel = formatRedescuentoPercent(
-      Number(redescuentoPctRaw || selectedCommerce.redescuentoPct),
-    );
+    const redescuentoPctInput = Number.parseFloat(redescuentoPctRaw);
+    const redescuentoPctFractionValue = Number.isFinite(redescuentoPctInput)
+      ? buildRedescuentoPctFractionValue(redescuentoPctRaw)
+      : selectedCommerce.redescuentoPct;
+    const redescuentoLabel = formatRedescuentoPercent(redescuentoPctFractionValue);
 
     return buildCorresponsabilidadContractText({
       nombre_comercio: selectedCommerce.businessName,
       nit_comercio: selectedCommerce.nit,
       representante_legal: selectedCommerce.legalRep,
       actividad_economica: selectedCommerce.businessLine,
+      entidad_financiera: getFinancialEntityLabel(selectedCommerce.financialEntity),
       tasa_redescuento: redescuentoLabel,
     });
   }, [redescuentoPctRaw, selectedCommerce]);
@@ -126,7 +180,7 @@ export function ContractsActivationBoard({
         ? `/contract-sign/${selectedCommerce.contractSignatureLinkToken}`
         : null,
     );
-    setRedescuentoPctRaw(selectedCommerce?.redescuentoPct?.toString() ?? "");
+    setRedescuentoPctRaw(formatRedescuentoPctInputValue(selectedCommerce?.redescuentoPct));
   }, [selectedCommerceId]);
 
   useEffect(() => {
@@ -156,9 +210,16 @@ export function ContractsActivationBoard({
       return;
     }
 
+    const redescuentoPctInput = Number.parseFloat(redescuentoPctRaw);
+    if (!Number.isFinite(redescuentoPctInput)) {
+      toast.error("Seleccione un porcentaje de redescuento válido");
+      return;
+    }
+
     setSavingRedescuento(true);
     try {
-      const result = await updateCommerceRedescuento(selectedCommerce.id, redescuentoPctRaw);
+      const redescuentoPctFraction = buildRedescuentoPctFractionValue(redescuentoPctRaw);
+      const result = await updateCommerceRedescuento(selectedCommerce.id, redescuentoPctFraction);
       if (!result.success) {
         throw new Error(result.error || "No se pudo actualizar el redescuento");
       }
@@ -369,18 +430,21 @@ export function ContractsActivationBoard({
                   <div className="grid gap-2">
                     <Label>Redescuento (excepcional)</Label>
                     <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-                      <Select value={redescuentoPctRaw} onValueChange={setRedescuentoPctRaw} disabled={loading || savingRedescuento}>
-                        <SelectTrigger className="w-full sm:w-[220px]">
-                          <SelectValue placeholder="Seleccione un porcentaje" />
-                        </SelectTrigger>
-                        <SelectContent>
-                          {COMMERCE_REDESCUENTO_OPTIONS.map((option) => (
-                            <SelectItem key={option.value} value={option.value}>
-                              {option.label}
-                            </SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
+                      <div className="relative w-full sm:w-[220px]">
+                        <Input
+                          type="number"
+                          min={1}
+                          max={10}
+                          step="0.01"
+                          value={redescuentoPctRaw}
+                          onChange={(event) => setRedescuentoPctRaw(event.target.value)}
+                          className="pr-10"
+                          disabled={loading || savingRedescuento}
+                        />
+                        <div className="pointer-events-none absolute inset-y-0 right-3 flex items-center text-sm text-muted-foreground">
+                          %
+                        </div>
+                      </div>
                       <Button
                         type="button"
                         variant="outline"

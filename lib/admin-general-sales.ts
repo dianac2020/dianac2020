@@ -7,6 +7,7 @@ import {
   getItemSpecificSaleSupportDefinitions,
   getNormalizedSaleBusinessLines,
 } from "@/lib/sale-radication";
+import { FINANCIAL_ENTITY_OPTIONS, getFinancialEntityLabel } from "@/lib/financial-entities";
 
 const IVA_RATE = 0.19;
 export const ADMIN_GENERAL_SALES_PAGE_SIZE = 10;
@@ -58,6 +59,7 @@ type SaleEvidenceRecord = {
 export type AdminGeneralSalesFilters = {
   commerceId: string | null;
   businessLine: string;
+  financialEntity: string;
   status: AdminGeneralStatusCode;
   from: string | null;
   to: string | null;
@@ -167,6 +169,7 @@ export type AdminGeneralSalesRow = {
     name: string;
     nit: string;
   };
+  financialEntity: string;
   client: {
     fullName: string;
     documentNumber: string;
@@ -201,6 +204,7 @@ export type AdminGeneralSalesExportRow = {
   "ID Transacción": string;
   Comercio: string;
   NIT: string;
+  Financiera: string;
   Cliente: string;
   Documento: string;
   "Fecha Radicación": string;
@@ -233,6 +237,10 @@ export type AdminGeneralSalesControlData = {
         id: string;
         name: string;
         nit: string;
+      }>;
+      financialEntities: Array<{
+        value: string;
+        label: string;
       }>;
       businessLines: Array<{
         value: string;
@@ -643,6 +651,10 @@ function buildQueryWhere(filters: AdminGeneralSalesFilters) {
     ];
   }
 
+  if (filters.financialEntity !== "ALL") {
+    where.financialEntity = filters.financialEntity;
+  }
+
   return where;
 }
 
@@ -678,6 +690,7 @@ function matchesBusinessLineFilter(row: AdminGeneralSalesRow, businessLine: stri
 export async function getAdminGeneralSalesControlData(input?: {
   commerceId?: string | null;
   businessLine?: string | null;
+  financialEntity?: string | null;
   status?: string | null;
   from?: string | null;
   to?: string | null;
@@ -688,6 +701,14 @@ export async function getAdminGeneralSalesControlData(input?: {
   const filters: AdminGeneralSalesFilters = {
     commerceId: normalizeTrimmedString(input?.commerceId),
     businessLine: normalizeTrimmedString(input?.businessLine) || "ALL",
+    financialEntity:
+      (normalizeTrimmedString(input?.financialEntity)?.toUpperCase() &&
+      normalizeTrimmedString(input?.financialEntity)?.toUpperCase() !== "ALL" &&
+      FINANCIAL_ENTITY_OPTIONS.some(
+        (option) => option.value === normalizeTrimmedString(input?.financialEntity)?.toUpperCase(),
+      ))
+        ? (normalizeTrimmedString(input?.financialEntity)?.toUpperCase() as string)
+        : "ALL",
     status: (normalizeTrimmedString(input?.status) as AdminGeneralStatusCode | null) || "ALL",
     from: normalizeTrimmedString(input?.from),
     to: normalizeTrimmedString(input?.to),
@@ -718,6 +739,7 @@ export async function getAdminGeneralSalesControlData(input?: {
         saleValue: true,
         installments: true,
         serial: true,
+        financialEntity: true,
         paymentStatus: true,
         paymentScheduledAt: true,
         paymentPaidAt: true,
@@ -902,6 +924,7 @@ export async function getAdminGeneralSalesControlData(input?: {
         name: sale.commerce.businessName,
         nit: sale.commerce.nit,
       },
+      financialEntity: sale.financialEntity,
       client: {
         fullName: sale.client.fullName,
         documentNumber: sale.client.cc,
@@ -956,6 +979,13 @@ export async function getAdminGeneralSalesControlData(input?: {
           name: commerce.businessName,
           nit: commerce.nit,
         })),
+        financialEntities: [
+          { value: "ALL", label: "Todas" },
+          ...FINANCIAL_ENTITY_OPTIONS.map((option) => ({
+            value: option.value,
+            label: option.label,
+          })),
+        ],
         businessLines: [
           { value: "ALL", label: "Todas" },
           { value: "Mixta", label: "Mixta" },
@@ -986,6 +1016,7 @@ export async function getAdminGeneralSalesControlData(input?: {
       "ID Transacción": row.transactionCode,
       Comercio: row.commerce.name,
       NIT: row.commerce.nit,
+      Financiera: getFinancialEntityLabel(row.financialEntity),
       Cliente: row.client.fullName,
       Documento: row.client.documentNumber,
       "Fecha Radicación": formatExportDate(row.filedAt),

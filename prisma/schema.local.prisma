@@ -84,6 +84,7 @@ model Commerce {
   legalRepresentative    String?
   legalRepEmail          String?
   businessLine           String
+  financialEntity          String    @default("ALCANOS")
   bankName               String?
   bankAccountNumber      String?
   bankAccountType        String?
@@ -167,6 +168,7 @@ model Sale {
   operationCode      String?  @unique
   idempotencyKey     String?  @unique
   commerceId         String
+  financialEntity  String   @default("ALCANOS")
   commerce           Commerce @relation(fields: [commerceId], references: [id], onDelete: Cascade)
   clientId           String
   client             Client   @relation(fields: [clientId], references: [id])

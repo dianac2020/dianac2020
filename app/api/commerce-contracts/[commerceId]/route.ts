@@ -3,6 +3,7 @@ import { resolveCommerceAttachmentAccess } from "@/lib/commerce-attachment-url";
 import { formatRedescuentoPercent } from "@/lib/commerce-flow";
 import { buildCorresponsabilidadContractText } from "@/lib/contracts/corresponsabilidad-contract";
 import { buildContractPdfDoc, buildDigitalSignatureCertificateSection } from "@/lib/contracts/contract-pdf";
+import { getFinancialEntityLabel } from "@/lib/financial-entities";
 import prisma from "@/lib/prisma";
 import { createS3PresignedDownloadFromUrl } from "@/lib/s3";
 
@@ -56,6 +57,7 @@ export async function GET(
       legalRep: true,
       legalRepresentative: true,
       businessLine: true,
+      financialEntity: true,
       redescuentoPct: true,
     },
   });
@@ -77,6 +79,7 @@ export async function GET(
       nit_comercio: commerce.nit,
       representante_legal: commerce.legalRepresentative?.trim() || commerce.legalRep,
       actividad_economica: commerce.businessLine,
+      entidad_financiera: getFinancialEntityLabel(commerce.financialEntity),
       tasa_redescuento: tasaLabel,
     });
 

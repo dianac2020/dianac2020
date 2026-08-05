@@ -18,6 +18,7 @@ import { uploadFileToS3 } from "@/lib/upload-to-s3";
 import { Badge } from "@/components/ui/badge";
 import { Loader2, Plus, Trash2 } from "lucide-react";
 import { SALE_BUSINESS_LINE_OPTIONS } from "@/lib/sale-business-lines";
+import { DEFAULT_FINANCIAL_ENTITY, FINANCIAL_ENTITY_OPTIONS, getFinancialEntityLabel } from "@/lib/financial-entities";
 import {
   buildSaleItemSupportInputName,
   buildSaleSupportInputName,
@@ -33,11 +34,12 @@ import {
 type CommerceOption = {
   id: string;
   businessName: string;
+  financialEntity?: string | null;
 };
 
-function createEmptyItem() {
+function createEmptyItem(id: string) {
   return {
-    id: crypto.randomUUID(),
+    id,
     businessLine: "",
     description: "",
     reference: "",
@@ -56,21 +58,36 @@ const saleCurrencyFormatter = new Intl.NumberFormat("es-CO", {
 export function SaleForm({
   role,
   commerceId,
+  commerceFinancialEntity,
   commerces,
 }: {
   role: string;
   commerceId?: string;
+  commerceFinancialEntity?: string | null;
   commerces: CommerceOption[];
 }) {
   const isNonProduction = process.env.NODE_ENV !== "production";
+  const isCommerceRole = role === "COMERCIO";
+  const [isMounted, setIsMounted] = useState(false);
   const [loading, setLoading] = useState(false);
   const formRef = useRef<HTMLFormElement>(null);
   const gpsCaptureInFlightRef = useRef(false);
   const gpsLastAttemptAtRef = useRef(0);
+  const nextItemIdRef = useRef(2);
   const [gpsLat, setGpsLat] = useState<string>("");
   const [gpsLong, setGpsLong] = useState<string>("");
   const [gpsAccuracy, setGpsAccuracy] = useState<string>("");
   const [gpsError, setGpsError] = useState<string>("");
+  const [selectedCommerceId, setSelectedCommerceId] = useState<string>(() => {
+    if (isCommerceRole) {
+      return commerceId?.trim() || commerces[0]?.id?.trim() || "";
+    }
+
+    return commerces[0]?.id?.trim() || "";
+  });
+  const [clientCcState, setClientCcState] = useState("");
+  const [clientPhoneState, setClientPhoneState] = useState("");
+  const [contractAccountState, setContractAccountState] = useState("");
   const [items, setItems] = useState<
     Array<{
       id: string;
@@ -81,9 +98,13 @@ export function SaleForm({
       quantity: string;
       unitValue: string;
     }>
-  >([createEmptyItem()]);
+  >([createEmptyItem("1")]);
   const [supportFiles, setSupportFiles] = useState<Record<string, File | null>>({});
   const supportInputRefs = useRef<Record<string, HTMLInputElement | null>>({});
+
+  useEffect(() => {
+    setIsMounted(true);
+  }, []);
 
   async function uploadEvidence(file: File, folder: string) {
     return uploadFileToS3(file, folder);
@@ -172,6 +193,64 @@ export function SaleForm({
     () => computedItems.reduce((sum, item) => sum + item.totalValue, 0),
     [computedItems],
   );
+
+  useEffect(() => {
+    const shouldRenderCommerceSelector = !isCommerceRole || commerces.length >= 2;
+    if (!shouldRenderCommerceSelector) return;
+
+    if (!commerces.length) {
+      if (selectedCommerceId) {
+        setSelectedCommerceId("");
+      }
+      return;
+    }
+
+    if (!selectedCommerceId || !commerces.some((commerce) => commerce.id === selectedCommerceId)) {
+      setSelectedCommerceId(commerces[0]?.id ?? "");
+    }
+  }, [commerces, isCommerceRole, selectedCommerceId]);
+
+  const selectedCommerce = useMemo(() => {
+    return commerces.find((commerce) => commerce.id === selectedCommerceId) ?? null;
+  }, [commerces, isCommerceRole, selectedCommerceId]);
+
+  const shouldRenderCommerceSelector = !isCommerceRole || commerces.length >= 2;
+  const resolvedCommerceId = shouldRenderCommerceSelector ? selectedCommerceId : (commerceId?.trim() ?? "");
+  const financialEntity =
+    (shouldRenderCommerceSelector ? selectedCommerce?.financialEntity?.trim() : null) ??
+    (isCommerceRole ? commerceFinancialEntity?.trim() : null) ??
+    "";
+  const financialEntityLabel = financialEntity.trim() ? getFinancialEntityLabel(financialEntity) : "No especificado";
+  const normalizedFinancialEntity = financialEntity.trim().toUpperCase();
+  const isDigitalWallet = normalizedFinancialEntity === "NEQUI" || normalizedFinancialEntity === "DAVIPLATA";
+  const financialEntityOptions = useMemo(() => {
+    const currentValue = financialEntity.trim();
+    if (!currentValue) {
+      return FINANCIAL_ENTITY_OPTIONS;
+    }
+
+    const exists = FINANCIAL_ENTITY_OPTIONS.some((option) => option.value === currentValue);
+    if (exists) {
+      return FINANCIAL_ENTITY_OPTIONS;
+    }
+
+    return [{ value: currentValue, label: getFinancialEntityLabel(currentValue) }, ...FINANCIAL_ENTITY_OPTIONS];
+  }, [financialEntity]);
+
+  useEffect(() => {
+    if (!isDigitalWallet) {
+      return;
+    }
+
+    if (contractAccountState.trim()) {
+      return;
+    }
+
+    const candidate = clientPhoneState.trim() || clientCcState.trim();
+    if (candidate) {
+      setContractAccountState(candidate);
+    }
+  }, [clientCcState, clientPhoneState, contractAccountState, isDigitalWallet]);
 
   const gpsIsRequired = globalSupportDefinitions.some((definition) => definition.requiresGps);
   const hasAllRequiredSupports = requiredSupportInputNames.every((inputName) => Boolean(supportFiles[inputName]?.name));
@@ -290,6 +369,12 @@ export function SaleForm({
     const clientDepartment = (formData.get("clientDepartment") as string | null)?.trim();
 
     try {
+      if (!resolvedCommerceId) {
+        setLoading(false);
+        toast.error("Debe seleccionar un comercio para continuar");
+        return;
+      }
+
       if (!clientCity || !clientDepartment) {
         setLoading(false);
         toast.error("Debe completar Ciudad y Departamento del cliente");
@@ -414,7 +499,8 @@ export function SaleForm({
 
       if (result.success) {
         formRef.current?.reset();
-        setItems([createEmptyItem()]);
+        nextItemIdRef.current = 2;
+        setItems([createEmptyItem("1")]);
         setSupportFiles({});
         for (const input of Object.values(supportInputRefs.current)) {
           if (input) {
@@ -455,26 +541,85 @@ export function SaleForm({
           onFocusCapture={captureGpsInBackground}
           onPointerDownCapture={captureGpsInBackground}
         >
-          {role === "ADMIN" && (
-            <div className="grid gap-2">
-              <Label htmlFor="commerceId">Comercio</Label>
-              <Input id="commerceId" name="commerceId" defaultValue={commerces[0]?.id ?? ""} required />
+          {shouldRenderCommerceSelector ? (
+            <div className="grid gap-2 md:max-w-md">
+              <Label htmlFor="commerceSelect">{isCommerceRole ? "Seleccionar Comercializadora" : "Seleccionar Comercio"}</Label>
+              {isMounted ? (
+                <Select value={selectedCommerceId} onValueChange={setSelectedCommerceId} disabled={loading}>
+                  <SelectTrigger id="commerceSelect" className="w-full">
+                    <SelectValue
+                      placeholder={isCommerceRole ? "Seleccione una comercializadora" : "Seleccione un comercio"}
+                    />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {commerces.map((commerce) => (
+                      <SelectItem key={commerce.id} value={commerce.id}>
+                        {commerce.businessName}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              ) : (
+                <Input
+                  id="commerceSelect"
+                  disabled
+                  defaultValue={selectedCommerce?.businessName?.trim() ?? ""}
+                  placeholder="Cargando..."
+                />
+              )}
             </div>
-          )}
+          ) : null}
 
-          {role === "COMERCIO" && <input type="hidden" name="commerceId" value={commerceId ?? ""} />}
+          <input type="hidden" name="commerceId" value={resolvedCommerceId} />
+          <input type="hidden" name="financialEntity" value={financialEntity} />
+
+          <div className="rounded-2xl border border-border bg-background p-4">
+            <div className="mb-4">
+              <h3 className="text-base font-semibold text-foreground">Entidad Financiera</h3>
+              <p className="text-sm text-muted-foreground">
+                La radicación quedará asociada a <span className="font-medium">{financialEntityLabel}</span>.
+                {" "}
+                {isDigitalWallet ? "Para billeteras digitales, la Cuenta Contrato puede usar el teléfono o la cédula del cliente." : null}
+              </p>
+            </div>
+            <div className="grid gap-2 md:max-w-md">
+              <Label htmlFor="financialEntitySelect">Entidad Financiera</Label>
+              {isMounted ? (
+                <Select value={financialEntity} disabled>
+                  <SelectTrigger id="financialEntitySelect" className="w-full">
+                    <SelectValue placeholder="Seleccione la entidad financiera" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {financialEntityOptions.map((option) => (
+                      <SelectItem key={option.value} value={option.value}>
+                        {option.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              ) : (
+                <Input id="financialEntitySelect" disabled defaultValue={financialEntityLabel} />
+              )}
+            </div>
+          </div>
 
           <div className="rounded-2xl border border-border bg-muted/10 p-4">
             <div className="mb-4">
               <h3 className="text-base font-semibold text-foreground">Sección A. Datos del Cliente</h3>
               <p className="text-sm text-muted-foreground">
-                Registre la identificación y la llave de conciliación del cliente con Alcanos.
+                Registre la identificación y los datos de contacto del cliente para la transacción.
               </p>
             </div>
             <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
               <div className="grid gap-2 md:col-span-1">
                 <Label htmlFor="clientCc">Cédula</Label>
-                <Input id="clientCc" name="clientCc" required />
+                <Input
+                  id="clientCc"
+                  name="clientCc"
+                  value={clientCcState}
+                  onChange={(event) => setClientCcState(event.target.value)}
+                  required
+                />
               </div>
               <div className="grid gap-2 md:col-span-2">
                 <Label htmlFor="clientName">Nombre Completo</Label>
@@ -493,12 +638,27 @@ export function SaleForm({
                 <Input id="clientDepartment" name="clientDepartment" required />
               </div>
               <div className="grid gap-2 md:col-span-1">
-                <Label htmlFor="contractAccount">Cuenta Contrato</Label>
-                <Input id="contractAccount" name="contractAccount" required />
+                <Label htmlFor="contractAccount">
+                  {isDigitalWallet ? "Número de Celular / Cédula (Billetera Digital)" : "Cuenta Contrato / Número de Contrato"}
+                </Label>
+                <Input
+                  id="contractAccount"
+                  name="contractAccount"
+                  value={contractAccountState}
+                  onChange={(event) => setContractAccountState(event.target.value)}
+                  placeholder={isDigitalWallet ? "Número de Celular o Cédula (Billetera Digital)" : undefined}
+                  required
+                />
               </div>
               <div className="grid gap-2 md:col-span-1">
                 <Label htmlFor="clientPhone">Teléfono Celular</Label>
-                <Input id="clientPhone" name="clientPhone" required />
+                <Input
+                  id="clientPhone"
+                  name="clientPhone"
+                  value={clientPhoneState}
+                  onChange={(event) => setClientPhoneState(event.target.value)}
+                  required
+                />
               </div>
               <div className="grid gap-2 md:col-span-1">
                 <Label htmlFor="clientEmail">Correo Electrónico</Label>
@@ -518,7 +678,9 @@ export function SaleForm({
               <Button
                 type="button"
                 variant="outline"
-                onClick={() => setItems((current) => [...current, createEmptyItem()])}
+                onClick={() =>
+                  setItems((current) => [...current, createEmptyItem(String(nextItemIdRef.current++))])
+                }
               >
                 <Plus className="mr-2 h-4 w-4" />
                 Añadir fila
@@ -738,11 +900,15 @@ export function SaleForm({
                         return (
                           <div key={definition.key} className="grid gap-2">
                             <Label htmlFor={inputName}>{definition.label}</Label>
+                            {(() => {
+                              const enforceRealtimeCamera = definition.accept === "image/*";
+                              return (
                             <Input
                               id={inputName}
                               name={inputName}
                               type="file"
                               accept={definition.accept}
+                              capture={enforceRealtimeCamera ? "environment" : undefined}
                               required
                               ref={(element) => {
                                 supportInputRefs.current[inputName] = element;
@@ -754,6 +920,8 @@ export function SaleForm({
                                 }))
                               }
                             />
+                              );
+                            })()}
                             <p className="text-xs text-muted-foreground">
                               {supportFiles[inputName]?.name || "Aún no se ha seleccionado archivo"}
                             </p>
@@ -776,11 +944,15 @@ export function SaleForm({
                           return (
                             <div key={inputName} className="grid gap-2">
                               <Label htmlFor={inputName}>{label}</Label>
+                              {(() => {
+                                const enforceRealtimeCamera = definition.accept === "image/*";
+                                return (
                               <Input
                                 id={inputName}
                                 name={inputName}
                                 type="file"
                                 accept={definition.accept}
+                                capture={enforceRealtimeCamera ? "environment" : undefined}
                                 required
                                 ref={(element) => {
                                   supportInputRefs.current[inputName] = element;
@@ -792,6 +964,8 @@ export function SaleForm({
                                   }))
                                 }
                               />
+                                );
+                              })()}
                               <p className="text-xs text-muted-foreground">
                                 {supportFiles[inputName]?.name || "Aún no se ha seleccionado archivo"}
                               </p>

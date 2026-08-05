@@ -56,6 +56,10 @@ import {
   COMMERCE_BANK_OPTIONS,
 } from "@/lib/commerce-banking";
 import {
+  DEFAULT_FINANCIAL_ENTITY,
+  isValidFinancialEntity,
+} from "@/lib/financial-entities";
+import {
   ADVISOR_COMPATIBLE_ROLES,
   includesAllowedRole,
   isAdvisorRole,
@@ -76,6 +80,7 @@ import {
 } from "@/lib/sale-radication";
 import { buildCorresponsabilidadContractText } from "@/lib/contracts/corresponsabilidad-contract";
 import { buildContractPdfDoc, buildDigitalSignatureCertificateSection } from "@/lib/contracts/contract-pdf";
+import { getFinancialEntityLabel } from "@/lib/financial-entities";
 
 type AdvisorPersonalDocumentKey = "ASESOR_CEDULA" | "ASESOR_HOJA_VIDA";
 
@@ -136,6 +141,7 @@ async function buildDigitallySignedContractPdfBuffer(input: {
   nit: string;
   legalRepresentative: string;
   businessLine: string;
+  financialEntity: string;
   redescuentoPct: number;
   signedAt: Date;
   ipAddress: string;
@@ -152,6 +158,7 @@ async function buildDigitallySignedContractPdfBuffer(input: {
     nit_comercio: input.nit,
     representante_legal: input.legalRepresentative,
     actividad_economica: input.businessLine,
+    entidad_financiera: getFinancialEntityLabel(input.financialEntity),
     tasa_redescuento: tasaLabel,
   });
 
@@ -873,6 +880,76 @@ function buildCommerceAttachments(formData: FormData) {
   return { success: true as const, attachments };
 }
 
+async function ensureCommercePortalUserTx(
+  tx: Prisma.TransactionClient,
+  input: { commerceId: string; email: string; businessName: string },
+) {
+  const email = input.email.trim().toLowerCase();
+  const commerceId = input.commerceId.trim();
+  const businessName = input.businessName.trim();
+  if (!email || !commerceId || !businessName) {
+    throw new Error("No fue posible crear el usuario del comercio: faltan datos obligatorios");
+  }
+
+  const defaultPassword =
+    process.env.COMMERCE_DEFAULT_PASSWORD ||
+    process.env.INTERNAL_USERS_DEFAULT_PASSWORD ||
+    "Appmototool2026!";
+  const passwordHash = await hash(defaultPassword, 10);
+
+  const existingUser = await tx.user.findUnique({
+    where: {
+      email,
+    },
+    select: {
+      id: true,
+      role: true,
+      password: true,
+      commerceId: true,
+    },
+  });
+
+  if (!existingUser) {
+    await tx.user.create({
+      data: {
+        email,
+        name: businessName,
+        password: passwordHash,
+        role: "COMERCIO",
+        commerceId,
+        active: true,
+        canCreateAdvisors: false,
+      },
+      select: { id: true },
+    });
+    return;
+  }
+
+  if (existingUser.role !== "COMERCIO") {
+    throw new Error("El correo operativo ya está registrado para un usuario interno. Use otro correo para el comercio.");
+  }
+
+  const shouldUpdatePassword = !existingUser.password?.trim();
+  const shouldUpdateCommerceId = existingUser.commerceId !== commerceId;
+
+  if (!shouldUpdatePassword && !shouldUpdateCommerceId) {
+    return;
+  }
+
+  await tx.user.update({
+    where: {
+      id: existingUser.id,
+    },
+    data: {
+      ...(shouldUpdatePassword ? { password: passwordHash } : null),
+      ...(shouldUpdateCommerceId ? { commerceId } : null),
+      active: true,
+      name: businessName,
+    },
+    select: { id: true },
+  });
+}
+
 export async function createCommerce(formData: FormData) {
   const auth = await requireUser(["ADMIN", "OPERADOR", "ASESOR_COMERCIAL"]);
   if (!auth.ok) return { success: false, error: auth.error };
@@ -889,6 +966,8 @@ export async function createCommerce(formData: FormData) {
   const productToSell = (formData.get("productToSell") as string | null)?.trim();
   const redescuentoPctRaw = (formData.get("redescuentoPct") as string | null)?.trim() || DEFAULT_COMMERCE_REDESCUENTO;
   const advisorCode = (formData.get("advisorCode") as string | null)?.trim();
+  const rawFinancialEntity = (formData.get("financialEntity") as string | null)?.trim();
+  const financialEntityCandidate = rawFinancialEntity || DEFAULT_FINANCIAL_ENTITY;
   const bankName = (formData.get("bankName") as string | null)?.trim();
   const bankAccountNumber = (formData.get("bankAccountNumber") as string | null)?.trim();
   const bankAccountType = (formData.get("bankAccountType") as string | null)?.trim().toUpperCase();
@@ -925,6 +1004,18 @@ export async function createCommerce(formData: FormData) {
   if (!COMMERCE_ACCOUNT_TYPE_OPTIONS.some((option) => option.value === bankAccountType)) {
     return { success: false, error: "Debe seleccionar un tipo de cuenta válido" };
   }
+
+  if (!financialEntityCandidate) {
+    return { success: false, error: "Debe seleccionar una entidad financiera válida" };
+  }
+
+  if (financialEntityCandidate.length > 80) {
+    return { success: false, error: "El nombre de la entidad financiera no puede superar 80 caracteres" };
+  }
+
+  const normalizedFinancialEntity = isValidFinancialEntity(financialEntityCandidate.toUpperCase())
+    ? financialEntityCandidate.toUpperCase()
+    : financialEntityCandidate;
 
   if (isAdvisorRole(auth.user.role) && !advisorCode) {
     return { success: false, error: "El codigo de asesor es obligatorio para radicar el comercio" };
@@ -975,44 +1066,55 @@ export async function createCommerce(formData: FormData) {
   }
 
   try {
-    const commerce = await prisma.commerce.create({
-      data: {
-        advisorOwnerId: isAdvisorRole(auth.user.role) ? auth.user.id : (selectedAdvisorOwner?.id ?? null),
-        nit,
-        businessName,
-        city,
-        department,
-        legalRep: legalRep || "Pendiente por validar",
-        legalRepresentative: legalRep || null,
-        legalRepEmail,
-        businessLine: productToSell ? `${businessLine} | Producto: ${productToSell}` : businessLine,
-        bankName,
-        bankAccountNumber,
-        bankAccountType,
-        redescuentoPct,
-        status: COMMERCE_INITIAL_STATUS,
-        onboardingStep: COMMERCE_STAGE_LEGAL_VALIDATION,
-        complianceDecision: null,
-        complianceReviewedById: null,
-        complianceReviewedAt: null,
-        rejectionReason: null,
-        rejectedAt: null,
-        contractUrl: null,
-        activatedById: null,
-        activatedAt: null,
-        avantiVerifiedLocal: false,
-        avantiVerifiedRep: false,
-        avantiVerifiedExperience: false,
-        avantiNotes: null,
-        avantiStatus: AVANTI_STATUS_PENDING,
-        attachments: {
-          create: attachmentsResult.attachments.map((attachment) => ({
-            type: attachment.type,
-            url: attachment.url,
-          })),
+    const commerce = await prisma.$transaction(async (tx) => {
+      const created = await tx.commerce.create({
+        data: {
+          advisorOwnerId: isAdvisorRole(auth.user.role) ? auth.user.id : (selectedAdvisorOwner?.id ?? null),
+          nit,
+          businessName,
+          city,
+          department,
+          legalRep: legalRep || "Pendiente por validar",
+          legalRepresentative: legalRep || null,
+          legalRepEmail,
+          businessLine: productToSell ? `${businessLine} | Producto: ${productToSell}` : businessLine,
+          financialEntity: normalizedFinancialEntity,
+          bankName,
+          bankAccountNumber,
+          bankAccountType,
+          redescuentoPct,
+          status: COMMERCE_INITIAL_STATUS,
+          onboardingStep: COMMERCE_STAGE_LEGAL_VALIDATION,
+          complianceDecision: null,
+          complianceReviewedById: null,
+          complianceReviewedAt: null,
+          rejectionReason: null,
+          rejectedAt: null,
+          contractUrl: null,
+          activatedById: null,
+          activatedAt: null,
+          avantiVerifiedLocal: false,
+          avantiVerifiedRep: false,
+          avantiVerifiedExperience: false,
+          avantiNotes: null,
+          avantiStatus: AVANTI_STATUS_PENDING,
+          attachments: {
+            create: attachmentsResult.attachments.map((attachment) => ({
+              type: attachment.type,
+              url: attachment.url,
+            })),
+          },
         },
-      },
-      select: { id: true, attachments: { select: { id: true } } },
+        select: { id: true, attachments: { select: { id: true } } },
+      });
+
+      await ensureCommercePortalUserTx(tx, {
+        commerceId: created.id,
+        email: legalRepEmail,
+        businessName,
+      });
+
+      return created;
     });
     revalidatePath("/commerces");
     revalidatePath("/tracking");
@@ -1442,6 +1544,7 @@ export async function createSale(formData: FormData) {
   const clientPhone = (formData.get("clientPhone") as string | null)?.trim();
   const clientEmail = (formData.get("clientEmail") as string | null)?.trim().toLowerCase();
   const contractAccount = (formData.get("contractAccount") as string | null)?.trim();
+  const financialEntityRaw = (formData.get("financialEntity") as string | null)?.trim() ?? "";
   const itemsRaw = (formData.get("itemsJson") as string | null)?.trim();
   const supportDocumentsRaw = (formData.get("supportDocumentsJson") as string | null)?.trim();
   const productId = (formData.get("productId") as string | null)?.trim() || null;
@@ -1630,6 +1733,7 @@ export async function createSale(formData: FormData) {
         city: true,
         department: true,
         advisorOwnerId: true,
+        financialEntity: true,
       },
     });
 
@@ -1644,6 +1748,20 @@ export async function createSale(formData: FormData) {
           "El comercio no tiene un asesor comercial asignado. Solicite al administrador asignar un asesor antes de radicar ventas.",
       };
     }
+
+    const financialEntityCandidate = (commerce.financialEntity || DEFAULT_FINANCIAL_ENTITY).trim();
+    if (!financialEntityCandidate) {
+      return { success: false, error: "No fue posible resolver una entidad financiera para esta venta" };
+    }
+
+    if (financialEntityCandidate.length > 80) {
+      return { success: false, error: "El nombre de la entidad financiera no puede superar 80 caracteres" };
+    }
+
+    const upperFinancialEntityCandidate = financialEntityCandidate.toUpperCase();
+    const resolvedFinancialEntity = isValidFinancialEntity(upperFinancialEntityCandidate)
+      ? upperFinancialEntityCandidate
+      : financialEntityCandidate;
 
     const client = await prisma.client.upsert({
       where: { cc: clientCc },
@@ -1717,6 +1835,7 @@ export async function createSale(formData: FormData) {
               operationCode,
               idempotencyKey,
               commerceId,
+              financialEntity: resolvedFinancialEntity,
               clientId: client.id,
               advisorOwnerId: commerce.advisorOwnerId,
               productId: product?.id ?? null,
@@ -2357,6 +2476,7 @@ export async function confirmCommerceContractOtpSignature(input: {
         legalRep: true,
         legalRepresentative: true,
         businessLine: true,
+        financialEntity: true,
         redescuentoPct: true,
         contractSignatureStatus: true,
         contractSignatureOtpHash: true,
@@ -2394,6 +2514,7 @@ export async function confirmCommerceContractOtpSignature(input: {
         nit: commerce.nit,
         legalRepresentative: commerce.legalRepresentative?.trim() || commerce.legalRep,
         businessLine: commerce.businessLine,
+        financialEntity: commerce.financialEntity,
         redescuentoPct: Number(commerce.redescuentoPct),
         signedAt,
         ipAddress,
@@ -2463,6 +2584,8 @@ export async function activateCommerce(formData: FormData) {
         where: { id: commerceId },
         select: {
           id: true,
+          businessName: true,
+          legalRepEmail: true,
           onboardingStep: true,
           status: true,
           commerceCode: true,
@@ -2543,6 +2666,12 @@ export async function activateCommerce(formData: FormData) {
           type: "CONTRATO_CORRESPONSABILIDAD_FIRMADO",
           url: validatedContractUrl.url,
         },
+      });
+
+      await ensureCommercePortalUserTx(tx, {
+        commerceId,
+        email: commerce.legalRepEmail || "",
+        businessName: commerce.businessName,
       });
 
       return { commerceCode: nextCommerceCode };

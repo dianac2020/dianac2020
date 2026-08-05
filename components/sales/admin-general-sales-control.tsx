@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import * as XLSX from "xlsx";
 import { updateSaleOperationalState } from "@/app/actions";
 import type { AdminGeneralSalesControlData, AdminGeneralSalesRow } from "@/lib/admin-general-sales";
+import { getFinancialEntityLabel } from "@/lib/financial-entities";
 import { cn } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -100,6 +101,7 @@ function buildSalesUrl(data: AdminGeneralSalesControlData, overrides?: Partial<R
   const nextFilters = {
     commerceId: applied.commerceId,
     businessLine: applied.businessLine,
+    financialEntity: applied.financialEntity,
     status: applied.status,
     from: applied.from,
     to: applied.to,
@@ -110,6 +112,9 @@ function buildSalesUrl(data: AdminGeneralSalesControlData, overrides?: Partial<R
   if (nextFilters.commerceId) params.set("commerceId", String(nextFilters.commerceId));
   if (nextFilters.businessLine && nextFilters.businessLine !== "ALL") {
     params.set("businessLine", String(nextFilters.businessLine));
+  }
+  if (nextFilters.financialEntity && nextFilters.financialEntity !== "ALL") {
+    params.set("financialEntity", String(nextFilters.financialEntity));
   }
   if (nextFilters.status && nextFilters.status !== "ALL") {
     params.set("status", String(nextFilters.status));
@@ -129,6 +134,7 @@ export function AdminGeneralSalesControl({ data }: { data: AdminGeneralSalesCont
   const [draftFilters, setDraftFilters] = useState({
     commerceId: data.filters.applied.commerceId ?? "ALL",
     businessLine: data.filters.applied.businessLine,
+    financialEntity: data.filters.applied.financialEntity ?? "ALL",
     status: data.filters.applied.status,
     from: data.filters.applied.from ?? "",
     to: data.filters.applied.to ?? "",
@@ -140,6 +146,7 @@ export function AdminGeneralSalesControl({ data }: { data: AdminGeneralSalesCont
     setDraftFilters({
       commerceId: data.filters.applied.commerceId ?? "ALL",
       businessLine: data.filters.applied.businessLine,
+      financialEntity: data.filters.applied.financialEntity ?? "ALL",
       status: data.filters.applied.status,
       from: data.filters.applied.from ?? "",
       to: data.filters.applied.to ?? "",
@@ -179,6 +186,7 @@ export function AdminGeneralSalesControl({ data }: { data: AdminGeneralSalesCont
     const params = new URLSearchParams();
     if (draftFilters.commerceId !== "ALL") params.set("commerceId", draftFilters.commerceId);
     if (draftFilters.businessLine !== "ALL") params.set("businessLine", draftFilters.businessLine);
+    if (draftFilters.financialEntity !== "ALL") params.set("financialEntity", draftFilters.financialEntity);
     if (draftFilters.status !== "ALL") params.set("status", draftFilters.status);
     if (draftFilters.from) params.set("from", draftFilters.from);
     if (draftFilters.to) params.set("to", draftFilters.to);
@@ -189,6 +197,7 @@ export function AdminGeneralSalesControl({ data }: { data: AdminGeneralSalesCont
     setDraftFilters({
       commerceId: "ALL",
       businessLine: "ALL",
+      financialEntity: "ALL",
       status: "ALL",
       from: "",
       to: "",
@@ -206,6 +215,7 @@ export function AdminGeneralSalesControl({ data }: { data: AdminGeneralSalesCont
     worksheet["!cols"] = [
       { wch: 16 },
       { wch: 28 },
+      { wch: 18 },
       { wch: 18 },
       { wch: 28 },
       { wch: 18 },
@@ -406,6 +416,25 @@ export function AdminGeneralSalesControl({ data }: { data: AdminGeneralSalesCont
             </div>
 
             <div className="grid min-w-0 flex-1 gap-1">
+              <Label>Financiera</Label>
+              <Select
+                value={draftFilters.financialEntity}
+                onValueChange={(value) => setDraftFilters((current) => ({ ...current, financialEntity: value }))}
+              >
+                <SelectTrigger className="h-9 w-full min-w-0 text-sm">
+                  <SelectValue placeholder="Todas" />
+                </SelectTrigger>
+                <SelectContent>
+                  {data.filters.options.financialEntities.map((option) => (
+                    <SelectItem key={option.value} value={option.value}>
+                      {option.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+
+            <div className="grid min-w-0 flex-1 gap-1">
               <Label>Estado general</Label>
               <Select
                 value={draftFilters.status}
@@ -474,6 +503,7 @@ export function AdminGeneralSalesControl({ data }: { data: AdminGeneralSalesCont
                     ID Transacción
                   </TableHead>
                   <TableHead className="min-w-[220px] px-4">Comercio</TableHead>
+                  <TableHead className="min-w-[160px] px-4">Financiera</TableHead>
                   <TableHead className="min-w-[220px] px-4">Cliente</TableHead>
                   <TableHead className="min-w-[140px] px-4">Fecha Radicación</TableHead>
                   <TableHead className="min-w-[150px] px-4 text-right">Valor Total Venta</TableHead>
@@ -485,7 +515,7 @@ export function AdminGeneralSalesControl({ data }: { data: AdminGeneralSalesCont
               <TableBody>
                 {visibleTableRows.length === 0 ? (
                   <TableRow>
-                    <TableCell colSpan={8} className="px-4 py-10 text-center text-sm text-muted-foreground">
+                    <TableCell colSpan={9} className="px-4 py-10 text-center text-sm text-muted-foreground">
                       No se encontraron ventas para los criterios seleccionados.
                     </TableCell>
                   </TableRow>
@@ -502,6 +532,11 @@ export function AdminGeneralSalesControl({ data }: { data: AdminGeneralSalesCont
                           <div className="space-y-0.5">
                             <p className="font-medium text-foreground">{sale.commerce.name}</p>
                             <p className="text-xs text-muted-foreground">NIT: {sale.commerce.nit}</p>
+                          </div>
+                        </TableCell>
+                        <TableCell className="px-4 py-2.5 align-top">
+                          <div className="font-medium text-foreground">
+                            {getFinancialEntityLabel(sale.financialEntity)}
                           </div>
                         </TableCell>
                         <TableCell className="px-4 py-2.5 align-top">

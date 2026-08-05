@@ -22,6 +22,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { getSaleSupportSummary } from "@/lib/ally-sales";
 import type { AdvisorFilterOption } from "@/lib/advisors";
 import { getCommerceAccountTypeLabel } from "@/lib/commerce-banking";
+import { FINANCIAL_ENTITY_OPTIONS, getFinancialEntityLabel } from "@/lib/financial-entities";
 import { toast } from "sonner";
 
 type FinanceSale = {
@@ -30,6 +31,7 @@ type FinanceSale = {
   saleValue: number;
   installments: number;
   serial: string | null;
+  financialEntity: string;
   paymentStatus: string;
   paymentScheduledAt: string | null;
   paymentPaidAt: string | null;
@@ -362,6 +364,7 @@ export function FinanceSalesOverview({
   const [selectedCommerce, setSelectedCommerce] = useState<string>("ALL");
   const [selectedAdvisor, setSelectedAdvisor] = useState<string>("ALL");
   const [selectedSupervisor, setSelectedSupervisor] = useState<string>("ALL");
+  const [selectedFinancialEntity, setSelectedFinancialEntity] = useState<string>("ALL");
   const [selectedStatus, setSelectedStatus] = useState<string>("ALL");
   const [dateFrom, setDateFrom] = useState<string>("");
   const [dateTo, setDateTo] = useState<string>("");
@@ -432,6 +435,8 @@ export function FinanceSalesOverview({
       const matchesAdvisor = selectedAdvisor === "ALL" || advisorId === selectedAdvisor;
       const supervisorLabel = getSupervisorLabel(sale.commerce.avantiStatus);
       const matchesSupervisor = selectedSupervisor === "ALL" || supervisorLabel === selectedSupervisor;
+      const matchesFinancialEntity =
+        selectedFinancialEntity === "ALL" || sale.financialEntity === selectedFinancialEntity;
       const saleDate = new Date(sale.createdAt);
       const matchesFrom = !dateFrom || saleDate >= new Date(`${dateFrom}T00:00:00`);
       const matchesTo = !dateTo || saleDate <= new Date(`${dateTo}T23:59:59`);
@@ -439,6 +444,7 @@ export function FinanceSalesOverview({
         matchesCommerce &&
         matchesAdvisor &&
         matchesSupervisor &&
+        matchesFinancialEntity &&
         matchesFrom &&
         matchesTo
       );
@@ -448,6 +454,7 @@ export function FinanceSalesOverview({
     selectedAdvisor,
     selectedCommerce,
     selectedSupervisor,
+    selectedFinancialEntity,
     dateFrom,
     dateTo,
   ]);
@@ -461,7 +468,7 @@ export function FinanceSalesOverview({
 
   useEffect(() => {
     setCurrentPage(1);
-  }, [selectedCommerce, selectedAdvisor, selectedSupervisor, selectedStatus, dateFrom, dateTo]);
+  }, [selectedCommerce, selectedAdvisor, selectedSupervisor, selectedFinancialEntity, selectedStatus, dateFrom, dateTo]);
 
   const totalPages = Math.max(1, Math.ceil(filteredSales.length / FINANCE_SALES_PAGE_SIZE));
   const safePage = Math.min(currentPage, totalPages);
@@ -546,6 +553,7 @@ export function FinanceSalesOverview({
         Fecha: formatDate(sale.createdAt),
         Comercio: sale.commerce.businessName,
         NIT: sale.commerce.nit,
+        Financiera: getFinancialEntityLabel(sale.financialEntity),
         "Asesor Comercial": getAdvisorLabel(sale.advisorOwner ?? sale.commerce.advisorOwner),
         Banco: sale.commerce.bankName,
         "Número de Cuenta": sale.commerce.bankAccountNumber,
@@ -574,6 +582,7 @@ export function FinanceSalesOverview({
       { wch: 22 },
       { wch: 34 },
       { wch: 16 },
+      { wch: 18 },
       { wch: 24 },
       { wch: 20 },
       { wch: 22 },
@@ -594,8 +603,8 @@ export function FinanceSalesOverview({
     ];
 
     const range = XLSX.utils.decode_range(worksheet["!ref"] || "A1");
-    const currencyColumns = [8, 10, 11, 13, 14, 15, 16, 17];
-    const percentColumns = [9, 12];
+    const currencyColumns = [9, 11, 12, 14, 15, 16, 17, 18];
+    const percentColumns = [10, 13];
 
     for (let row = range.s.r + 1; row <= range.e.r; row += 1) {
       for (const column of currencyColumns) {
@@ -662,6 +671,7 @@ export function FinanceSalesOverview({
     setSelectedCommerce("ALL");
     setSelectedAdvisor("ALL");
     setSelectedSupervisor("ALL");
+    setSelectedFinancialEntity("ALL");
     setSelectedStatus("ALL");
     syncDateFrom("");
     syncDateTo("");
@@ -769,6 +779,23 @@ export function FinanceSalesOverview({
             </div>
 
             <div className="flex min-w-0 flex-1 flex-col gap-2">
+              <Label>Financiera</Label>
+              <Select value={selectedFinancialEntity} onValueChange={setSelectedFinancialEntity}>
+                <SelectTrigger className="w-full min-w-0 overflow-hidden">
+                  <SelectValue placeholder="Todos" className="block max-w-full truncate whitespace-nowrap" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="ALL">Todos</SelectItem>
+                  {FINANCIAL_ENTITY_OPTIONS.map((option) => (
+                    <SelectItem key={option.value} value={option.value}>
+                      {option.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+
+            <div className="flex min-w-0 flex-1 flex-col gap-2">
               <Label>Estado de Liquidación</Label>
               <Select value={selectedStatus} onValueChange={setSelectedStatus}>
                 <SelectTrigger className="w-full min-w-0 overflow-hidden">
@@ -845,10 +872,10 @@ export function FinanceSalesOverview({
           ) : (
             <>
               <div className="w-full overflow-x-auto">
-                <Table className="w-full min-w-[3820px]">
+                <Table className="w-full min-w-[3980px]">
                   <TableHeader>
                   <TableRow>
-                    <TableHead colSpan={8} className="bg-background text-center text-xs font-semibold uppercase tracking-wide text-slate-600">
+                    <TableHead colSpan={9} className="bg-background text-center text-xs font-semibold uppercase tracking-wide text-slate-600">
                       Identificación y trazabilidad
                     </TableHead>
                     <TableHead colSpan={6} className="min-w-[1080px] bg-slate-50 text-center text-xs font-semibold uppercase tracking-wide text-slate-600">
@@ -865,6 +892,7 @@ export function FinanceSalesOverview({
                     <TableHead className="sticky left-0 z-30 min-w-[170px] bg-background">ID Transacción</TableHead>
                     <TableHead className="min-w-[180px] whitespace-nowrap">Fecha</TableHead>
                     <TableHead className="min-w-[260px]">Comercio Aliado</TableHead>
+                    <TableHead className="min-w-[160px]">Financiera</TableHead>
                     <TableHead className="min-w-[220px]">Asesor Comercial</TableHead>
                     <TableHead className="min-w-[220px]">Cliente</TableHead>
                     <TableHead className="min-w-[170px]">Documento</TableHead>
@@ -918,6 +946,9 @@ export function FinanceSalesOverview({
                         <TableCell className="align-middle py-4">
                           <div className="font-medium text-foreground">{sale.commerce.businessName}</div>
                           <div className="text-xs text-muted-foreground">NIT {sale.commerce.nit}</div>
+                        </TableCell>
+                        <TableCell className="align-middle py-4 text-sm font-medium text-foreground">
+                          {getFinancialEntityLabel(sale.financialEntity)}
                         </TableCell>
                         <TableCell className="align-middle py-4">
                           <div className="font-medium text-foreground">

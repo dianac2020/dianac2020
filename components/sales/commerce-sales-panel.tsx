@@ -14,10 +14,14 @@ function formatCurrency(value: number) {
 export function CommerceSalesPanel({
   commerceName,
   commerceId,
+  commerceFinancialEntity,
+  commerces,
   sales,
 }: {
   commerceName: string;
   commerceId: string;
+  commerceFinancialEntity: string;
+  commerces?: Array<{ id: string; businessName: string; financialEntity?: string | null }>;
   sales: CommerceSale[];
 }) {
   const now = new Date();
@@ -78,7 +82,12 @@ export function CommerceSalesPanel({
         </CardContent>
       </Card>
 
-      <SaleForm role="COMERCIO" commerceId={commerceId} commerces={[]} />
+      <SaleForm
+        role="COMERCIO"
+        commerceId={commerceId}
+        commerceFinancialEntity={commerceFinancialEntity}
+        commerces={commerces ?? []}
+      />
     </div>
   );
 }

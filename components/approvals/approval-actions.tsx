@@ -33,6 +33,7 @@ import {
   getCommerceDocumentUrl,
   getCommerceRequiredDocuments,
 } from "@/lib/commerce-flow";
+import { getFinancialEntityLabel } from "@/lib/financial-entities";
 import { isAdvisorRole } from "@/lib/role-access";
 import { uploadFileToS3 } from "@/lib/upload-to-s3";
 import type { AdvisorFilterOption } from "@/lib/advisors";
@@ -48,6 +49,7 @@ export function ApprovalActions({
   legalRep,
   legalRepEmail,
   businessLine,
+  financialEntity,
   redescuentoLabel,
   attachments,
   rejectionReason,
@@ -63,6 +65,7 @@ export function ApprovalActions({
   legalRep: string;
   legalRepEmail?: string | null;
   businessLine: string;
+  financialEntity: string;
   redescuentoLabel: string;
   attachments: Array<{ type: string; accessUrl: string }>;
   rejectionReason?: string | null;
@@ -339,6 +342,10 @@ export function ApprovalActions({
           <div>
             <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Redescuento</p>
             <p className="mt-1 text-sm text-foreground">{redescuentoLabel}</p>
+          </div>
+          <div>
+            <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Entidad Financiera</p>
+            <p className="mt-1 text-sm text-foreground">{getFinancialEntityLabel(financialEntity)}</p>
           </div>
         </div>
 

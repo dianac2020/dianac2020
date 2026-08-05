@@ -27,23 +27,24 @@ const STAGE_OPTIONS = [
 export default async function CommercesPage({
   searchParams,
 }: {
-  searchParams?: { status?: string; q?: string; stage?: string; page?: string };
+  searchParams?: Promise<{ status?: string; q?: string; stage?: string; page?: string }> | { status?: string; q?: string; stage?: string; page?: string };
 }) {
+  const resolvedSearchParams = searchParams ? await Promise.resolve(searchParams) : undefined;
   const user = await getCurrentUser();
   if (!user) redirect("/login");
   if (user.role === "OFICIAL_CUMPLIMIENTO") redirect("/overview");
   if (user.role === "GESTOR_FINANCIERO") redirect("/contracts");
   if (user.role === "ALIADO_AVANTI") redirect("/avanti/dashboard");
 
-  const rawStatus = searchParams?.status?.toUpperCase();
+  const rawStatus = resolvedSearchParams?.status?.toUpperCase();
   const statusFilter =
     rawStatus === "APPROVED" || rawStatus === "PENDING" || rawStatus === "REJECTED" || rawStatus === "ACTIVE"
       ? (rawStatus as "APPROVED" | "PENDING" | "REJECTED" | "ACTIVE")
       : "ALL";
-  const query = searchParams?.q?.trim() ?? "";
-  const rawStage = searchParams?.stage?.trim() ?? "ALL";
+  const query = resolvedSearchParams?.q?.trim() ?? "";
+  const rawStage = resolvedSearchParams?.stage?.trim() ?? "ALL";
   const stageFilter = STAGE_OPTIONS.some((option) => option.value === rawStage) ? rawStage : "ALL";
-  const currentPage = Math.max(1, Number.parseInt(searchParams?.page ?? "1", 10) || 1);
+  const currentPage = Math.max(1, Number.parseInt(resolvedSearchParams?.page ?? "1", 10) || 1);
 
   const adminAdvisorOptions =
     user.role === "ADMIN" || user.role === "OPERADOR"

@@ -19,6 +19,7 @@ export type CommerceSale = {
   id: string;
   operationCode: string | null;
   createdAt: string;
+  financialEntity: string;
   saleValue: number;
   automaticDiscountValue: number;
   discountVatValue: number;
@@ -99,6 +100,7 @@ export async function getCommerceSalesPortalData(
       select: {
         id: true,
         businessName: true,
+        financialEntity: true,
       },
     }),
     prisma.sale.count({
@@ -120,6 +122,7 @@ export async function getCommerceSalesPortalData(
       id: true,
       operationCode: true,
       createdAt: true,
+      financialEntity: true,
       saleValue: true,
       installments: true,
       serial: true,
@@ -179,6 +182,7 @@ export async function getCommerceSalesPortalData(
   return {
     commerceId: commerce.id,
     commerceName: commerce.businessName,
+    commerceFinancialEntity: commerce.financialEntity,
     pagination: {
       page,
       pageSize,
@@ -196,6 +200,7 @@ export async function getCommerceSalesPortalData(
         id: sale.id,
         operationCode: sale.operationCode,
         createdAt: sale.createdAt.toISOString(),
+        financialEntity: sale.financialEntity,
         saleValue: normalizedSaleValue,
         automaticDiscountValue,
         discountVatValue,

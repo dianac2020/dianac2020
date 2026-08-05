@@ -3,6 +3,7 @@ export type CorresponsabilidadContractData = {
   nit_comercio: string;
   representante_legal: string;
   actividad_economica: string;
+  entidad_financiera: string;
   tasa_redescuento: string;
 };
 
@@ -13,6 +14,7 @@ Entre los suscritos a saber, por una parte MOTOTOOL PLATAFORMA, en adelante EL P
 - NIT / Identificación: {{nit_comercio}}
 - Representante Legal: {{representante_legal}}
 - Actividad Económica: {{actividad_economica}}
+- Entidad Financiera: {{entidad_financiera}}
 
 Quien para los efectos del presente documento se denominará EL COMERCIO, se ha convenido celebrar el presente Contrato de Corresponsabilidad, el cual se regirá por las siguientes cláusulas:
 
@@ -38,5 +40,6 @@ export function buildCorresponsabilidadContractText(input: CorresponsabilidadCon
     .replaceAll("{{nit_comercio}}", normalizeReplacement(input.nit_comercio))
     .replaceAll("{{representante_legal}}", normalizeReplacement(input.representante_legal))
     .replaceAll("{{actividad_economica}}", normalizeReplacement(input.actividad_economica))
+    .replaceAll("{{entidad_financiera}}", normalizeReplacement(input.entidad_financiera))
     .replaceAll("{{tasa_redescuento}}", normalizeReplacement(input.tasa_redescuento));
 }

@@ -28,6 +28,7 @@ import {
   getSalePortfolioTrace,
   getSaleSupportLinks,
 } from "@/lib/ally-sales";
+import { getFinancialEntityLabel } from "@/lib/financial-entities";
 import type { CommerceSale, CommerceSalesPagination } from "@/lib/commerce-sales";
 
 function formatCurrency(value: number) {
@@ -397,6 +398,7 @@ export function CommerceSalesHistory({
                       <TableHead className="min-w-[180px] px-4">Cliente</TableHead>
                       <TableHead className="min-w-[140px] px-4">Cédula</TableHead>
                       <TableHead className="min-w-[160px] px-4">Cuenta Contrato</TableHead>
+                      <TableHead className="min-w-[160px] px-4">Financiera</TableHead>
                       <TableHead className="min-w-[320px] px-4">Resumen de Compra</TableHead>
                       <TableHead className="min-w-[240px] px-4">Soportes</TableHead>
                       <TableHead className="min-w-[160px] px-4">Valor Total</TableHead>
@@ -435,6 +437,11 @@ export function CommerceSalesHistory({
                           <TableCell className="px-4 py-3 align-top whitespace-normal">
                             <div className="break-words font-medium text-foreground">
                               {sale.client.contractAccount?.trim() || "No registrada"}
+                            </div>
+                          </TableCell>
+                          <TableCell className="px-4 py-3 align-top whitespace-normal">
+                            <div className="break-words font-medium text-foreground">
+                              {getFinancialEntityLabel(sale.financialEntity)}
                             </div>
                           </TableCell>
                           <TableCell className="px-4 py-3 align-top whitespace-normal">

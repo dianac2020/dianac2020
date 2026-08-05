@@ -29,6 +29,7 @@ import {
   COMMERCE_ACCOUNT_TYPE_OPTIONS,
   COMMERCE_BANK_OPTIONS,
 } from "@/lib/commerce-banking";
+import { DEFAULT_FINANCIAL_ENTITY, FINANCIAL_ENTITY_OPTIONS } from "@/lib/financial-entities";
 
 type DialogMode = "ADVISOR" | "ADMIN";
 
@@ -36,6 +37,8 @@ type AdvisorCodeOption = {
   code: string;
   label: string;
 };
+
+const UNASSIGNED_ADVISOR_CODE_OPTION = "__UNASSIGNED__";
 
 type FormState = {
   advisorCode: string;
@@ -47,6 +50,8 @@ type FormState = {
   legalRepEmail: string;
   businessLine: string;
   productToSell: string;
+  financialEntity: string;
+  financialEntityOtherName: string;
   bankName: string;
   bankAccountNumber: string;
   bankAccountType: string;
@@ -63,6 +68,8 @@ const EMPTY_FORM: FormState = {
   legalRepEmail: "",
   businessLine: "",
   productToSell: "",
+  financialEntity: DEFAULT_FINANCIAL_ENTITY,
+  financialEntityOtherName: "",
   bankName: "",
   bankAccountNumber: "",
   bankAccountType: "",
@@ -103,6 +110,10 @@ export function AdvisorCommerceOnboardingDialog({
     if (!form.legalRepEmail.trim()) missing.push("Correo Electrónico del Representante Legal");
     if (!form.businessLine.trim()) missing.push("Actividad Económica");
     if (!form.productToSell.trim()) missing.push("Producto a Vender");
+    if (!form.financialEntity.trim()) missing.push("Entidad Financiera");
+    if (form.financialEntity === "OTRO" && !form.financialEntityOtherName.trim()) {
+      missing.push("Nombre de la Entidad Financiera");
+    }
     if (!form.bankName.trim()) missing.push("Entidad Bancaria");
     if (!form.bankAccountNumber.trim()) missing.push("Número de Cuenta");
     if (!form.bankAccountType.trim()) missing.push("Tipo de Cuenta");
@@ -210,6 +221,9 @@ export function AdvisorCommerceOnboardingDialog({
       submission.set("legalRep", form.legalRepresentative.trim());
       submission.set("legalRepEmail", form.legalRepEmail.trim());
       submission.set("businessLine", form.businessLine.trim());
+      const normalizedFinancialEntity =
+        form.financialEntity === "OTRO" ? form.financialEntityOtherName.trim() : form.financialEntity.trim();
+      submission.set("financialEntity", normalizedFinancialEntity);
       submission.set("redescuentoPct", redescuentoPctFraction.toString());
       submission.set("productToSell", form.productToSell.trim());
       submission.set("bankName", form.bankName.trim());
@@ -274,14 +288,15 @@ export function AdvisorCommerceOnboardingDialog({
                   onValueChange={(value) =>
                     setForm((current) => ({
                       ...current,
-                      advisorCode: value,
+                      advisorCode: value === UNASSIGNED_ADVISOR_CODE_OPTION ? "" : value,
                     }))
                   }
                 >
-                  <SelectTrigger className="w-full">
+                  <SelectTrigger id="advisorCode" className="w-full">
                     <SelectValue placeholder="Seleccione un asesor (opcional)" />
                   </SelectTrigger>
                   <SelectContent>
+                    <SelectItem value={UNASSIGNED_ADVISOR_CODE_OPTION}>Sin asignar</SelectItem>
                     {advisorOptions?.map((option) => (
                       <SelectItem key={option.code} value={option.code}>
                         {option.label}
@@ -290,14 +305,16 @@ export function AdvisorCommerceOnboardingDialog({
                   </SelectContent>
                 </Select>
               ) : null}
-              <Input
-                id="advisorCode"
-                value={form.advisorCode}
-                onChange={(event) => setForm((current) => ({ ...current, advisorCode: event.target.value }))}
-                placeholder={isAdvisorMode ? "Ej. PAOLA-001" : "Ej. PAOLA-001 (opcional)"}
-                readOnly={isAdvisorMode && Boolean(currentAdvisorCode)}
-                required={isAdvisorMode}
-              />
+              {isAdvisorMode ? (
+                <Input
+                  id="advisorCode"
+                  value={form.advisorCode}
+                  onChange={(event) => setForm((current) => ({ ...current, advisorCode: event.target.value }))}
+                  placeholder="Ej. PAOLA-001"
+                  readOnly={Boolean(currentAdvisorCode)}
+                  required
+                />
+              ) : null}
               {isAdvisorMode && currentAdvisorCode ? (
                 <p className="text-xs text-muted-foreground">
                   Código validado para tu sesión. La radicación quedará asociada a este asesor.
@@ -308,8 +325,8 @@ export function AdvisorCommerceOnboardingDialog({
                 </p>
               ) : (
                 <p className="text-xs text-muted-foreground">
-                  Si selecciona o diligencia un código válido, el expediente quedará asignado a ese asesor. Si lo deja
-                  vacío, se radicará sin asignación inicial.
+                  Seleccione un asesor para asignación inmediata o elija <span className="font-medium">Sin asignar</span>{" "}
+                  para radicar el expediente sin asignación inicial.
                 </p>
               )}
             </div>
@@ -395,6 +412,47 @@ export function AdvisorCommerceOnboardingDialog({
                 placeholder="Televisores, motocicletas, etc."
                 required
               />
+            </div>
+            <div className="grid gap-2 md:col-span-2">
+              <Label htmlFor="financialEntity">Entidad Financiera</Label>
+              <Select
+                value={form.financialEntity}
+                onValueChange={(value) =>
+                  setForm((current) => ({
+                    ...current,
+                    financialEntity: value,
+                    financialEntityOtherName: value === "OTRO" ? current.financialEntityOtherName : "",
+                  }))
+                }
+              >
+                <SelectTrigger id="financialEntity" className="w-full">
+                  <SelectValue placeholder="Seleccione la entidad financiera" />
+                </SelectTrigger>
+                <SelectContent>
+                  {FINANCIAL_ENTITY_OPTIONS.map((option) => (
+                    <SelectItem key={option.value} value={option.value}>
+                      {option.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              {form.financialEntity === "OTRO" ? (
+                <div className="grid gap-2">
+                  <Label htmlFor="financialEntityOtherName">Nombre de la Entidad Financiera</Label>
+                  <Input
+                    id="financialEntityOtherName"
+                    value={form.financialEntityOtherName}
+                    onChange={(event) =>
+                      setForm((current) => ({
+                        ...current,
+                        financialEntityOtherName: event.target.value,
+                      }))
+                    }
+                    placeholder="Ej. Banco XYZ"
+                    required
+                  />
+                </div>
+              ) : null}
             </div>
             <div className="grid gap-2 md:col-span-2">
               <Label htmlFor="redescuentoPct">Redescuento</Label>

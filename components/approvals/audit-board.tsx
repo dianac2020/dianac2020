@@ -21,6 +21,7 @@ import {
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import type { AdvisorFilterOption } from "@/lib/advisors";
 import { formatRedescuentoPercent } from "@/lib/commerce-flow";
+import { getFinancialEntityLabel } from "@/lib/financial-entities";
 
 export type AuditBoardRow = {
   id: string;
@@ -29,6 +30,7 @@ export type AuditBoardRow = {
   legalRep: string;
   legalRepEmail: string | null;
   businessLine: string;
+  financialEntity: string;
   redescuentoPct: number;
   rejectionReason: string | null;
   advisorCorrectionNote: string | null;
@@ -612,6 +614,7 @@ export function AuditBoard({
                           legalRep={row.legalRep}
                           legalRepEmail={row.legalRepEmail}
                           businessLine={row.businessLine}
+                          financialEntity={row.financialEntity}
                           redescuentoLabel={formatRedescuentoPercent(Number(row.redescuentoPct))}
                           attachments={row.attachments}
                           rejectionReason={row.rejectionReason}
@@ -630,6 +633,7 @@ export function AuditBoard({
                       <TableRow>
                         <TableHead>Comercio</TableHead>
                         <TableHead>NIT</TableHead>
+                        <TableHead>Financiera</TableHead>
                         <TableHead>Etapa Actual</TableHead>
                         <TableHead>Días en Espera</TableHead>
                         <TableHead>Asesor Responsable</TableHead>
@@ -650,6 +654,7 @@ export function AuditBoard({
                             </div>
                           </TableCell>
                           <TableCell className="font-mono text-sm">{row.nit}</TableCell>
+                          <TableCell>{getFinancialEntityLabel(row.financialEntity)}</TableCell>
                           <TableCell>
                             <Badge className={row.auditStageBadgeClassName}>{row.auditStageLabel}</Badge>
                           </TableCell>
@@ -666,6 +671,7 @@ export function AuditBoard({
                                 legalRep={row.legalRep}
                                 legalRepEmail={row.legalRepEmail}
                                 businessLine={row.businessLine}
+                                financialEntity={row.financialEntity}
                                 redescuentoLabel={formatRedescuentoPercent(Number(row.redescuentoPct))}
                                 attachments={row.attachments}
                                 rejectionReason={row.rejectionReason}

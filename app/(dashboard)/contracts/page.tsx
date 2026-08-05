@@ -42,6 +42,7 @@ export default async function ContractsPage() {
       legalRepresentative: true,
       legalRepEmail: true,
       businessLine: true,
+      financialEntity: true,
       redescuentoPct: true,
       complianceReviewedAt: true,
       avantiNotes: true,
@@ -82,7 +83,7 @@ export default async function ContractsPage() {
             commerces={commerces.map(({ user, ...commerce }) => ({
               ...commerce,
               legalRep: commerce.legalRepresentative?.trim() || commerce.legalRep,
-              redescuentoPct: Number(commerce.redescuentoPct),
+              redescuentoPct: commerce.redescuentoPct.toString(),
               complianceReviewedAt: commerce.complianceReviewedAt?.toISOString() ?? null,
               avantiNotes: commerce.avantiNotes ?? null,
               contractUrl: commerce.contractUrl ?? null,
@@ -94,6 +95,7 @@ export default async function ContractsPage() {
               contractTermsAcceptedAt: commerce.contractTermsAcceptedAt?.toISOString() ?? null,
               contractSignedFileName: commerce.contractSignedFileName ?? null,
               commerceEmail: user?.email ?? null,
+              financialEntity: commerce.financialEntity,
             }))}
           />
         </CardContent>

@@ -23,6 +23,7 @@ import {
   getCommerceStageLabel,
   getCommerceStatusLabel,
 } from "@/lib/commerce-flow";
+import { getFinancialEntityLabel } from "@/lib/financial-entities";
 import { isAdvisorRole } from "@/lib/role-access";
 import { toast } from "sonner";
 import { Download } from "lucide-react";
@@ -43,6 +44,7 @@ export type CommerceListItem = {
   id: string;
   nit: string;
   businessName: string;
+  financialEntity: string | null;
   status: string;
   onboardingStep: string;
   rejectionReason: string | null;
@@ -176,6 +178,7 @@ export function CommercesList({
     const exportRows = filteredCommerces.map((commerce) => ({
       NIT: commerce.nit,
       "Nombre Comercio": commerce.businessName,
+      Financiera: getFinancialEntityLabel(commerce.financialEntity),
       Estado: getCommerceStatusLabel(commerce.status),
       Etapa: getCommerceStageLabel(commerce.onboardingStep, commerce.status),
       "Porcentaje de Redescuento": formatRedescuentoPercent(commerce.redescuentoPct),
@@ -186,6 +189,7 @@ export function CommercesList({
     worksheet["!cols"] = [
       { wch: 18 },
       { wch: 36 },
+      { wch: 18 },
       { wch: 22 },
       { wch: 32 },
       { wch: 24 },
@@ -297,6 +301,9 @@ export function CommercesList({
                         >
                           {getCommerceStageLabel(commerce.onboardingStep, commerce.status)}
                         </Badge>
+                        <Badge variant="outline" className="text-muted-foreground">
+                          Financiera: {getFinancialEntityLabel(commerce.financialEntity)}
+                        </Badge>
                         {!advisorRole ? (
                           <>
                             <Badge variant="outline" className="text-muted-foreground">
@@ -357,11 +364,12 @@ export function CommercesList({
               </div>
 
               <div className="hidden w-full overflow-x-auto sm:block">
-                <Table className="min-w-[860px]">
+                <Table className="min-w-[980px]">
                   <TableHeader>
                     <TableRow>
                       <TableHead>NIT</TableHead>
                       <TableHead>Comercio</TableHead>
+                      <TableHead>Financiera</TableHead>
                       <TableHead>Estado</TableHead>
                       <TableHead>Etapa</TableHead>
                       {advisorRole && <TableHead>Acciones</TableHead>}
@@ -375,6 +383,7 @@ export function CommercesList({
                       <TableRow key={commerce.id}>
                         <TableCell className="font-mono text-sm">{commerce.nit}</TableCell>
                         <TableCell className="font-medium">{commerce.businessName}</TableCell>
+                        <TableCell>{getFinancialEntityLabel(commerce.financialEntity)}</TableCell>
                         <TableCell>
                           <Badge
                             variant="outline"
