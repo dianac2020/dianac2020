@@ -758,16 +758,7 @@ export function FinanceSalesOverview({
       <Card className="border-primary/15 bg-gradient-to-br from-primary/5 via-background to-background">
         <CardContent className="grid gap-6 p-6 lg:grid-cols-[1.2fr_0.8fr]">
           <div className="space-y-3">
-            <div className="flex flex-wrap items-start justify-between gap-3">
-              <Badge variant="secondary">{viewerLabel}</Badge>
-              <Button
-                type="button"
-                onClick={handleExportGeneralReport}
-                className="shrink-0 whitespace-nowrap bg-sky-600 text-white hover:bg-sky-700"
-              >
-                Exportar Reporte General
-              </Button>
-            </div>
+            <Badge variant="secondary">{viewerLabel}</Badge>
             <div>
               <h2 className="text-3xl font-bold tracking-tight text-foreground">Ventas</h2>
               <p className="mt-2 max-w-2xl text-sm text-muted-foreground">
