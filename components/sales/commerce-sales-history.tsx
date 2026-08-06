@@ -179,11 +179,11 @@ function renderPurchaseSummary(sale: CommerceSale) {
   const items = buildPurchaseSummaryItems(sale);
 
   return (
-    <ul className="flex flex-col gap-2">
+    <ul className="flex w-full flex-col gap-2">
       {items.map((item) => (
         <li
           key={item.key}
-          className="w-[280px] max-w-[280px] overflow-hidden rounded-md border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-700"
+          className="w-full max-w-full overflow-hidden rounded-md border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-700"
         >
           <div className="flex flex-col gap-1">
             <Badge variant="outline" className={getBusinessLineBadgeClasses(item.businessLine)}>
@@ -375,7 +375,7 @@ export function CommerceSalesHistory({
 
             <div className="hidden sm:block">
               <div className="w-full overflow-x-auto rounded-lg border border-gray-200">
-                <Table className="min-w-[2200px] table-fixed w-full border-collapse">
+                <Table className="min-w-[2320px] table-fixed w-full border-collapse">
                   <colgroup>
                     <col className="w-[120px]" />
                     <col className="w-[160px]" />
@@ -383,14 +383,14 @@ export function CommerceSalesHistory({
                     <col className="w-[130px]" />
                     <col className="w-[170px]" />
                     <col className="w-[170px]" />
-                    <col className="w-[340px]" />
+                    <col className="w-[420px]" />
                     <col className="w-[260px]" />
-                    <col className="w-[160px]" />
+                    <col className="w-[180px]" />
                     <col className="w-[200px]" />
                     <col className="w-[170px]" />
-                    <col className="w-[200px]" />
+                    <col className="w-[210px]" />
                     <col className="w-[90px]" />
-                    <col className="w-[230px]" />
+                    <col className="w-[240px]" />
                   </colgroup>
                   <TableHeader>
                     <TableRow>
@@ -400,14 +400,14 @@ export function CommerceSalesHistory({
                       <TableHead className="w-[130px] px-4 py-3 text-left align-middle text-xs font-semibold uppercase tracking-wide text-muted-foreground">Cédula</TableHead>
                       <TableHead className="w-[170px] px-4 py-3 text-left align-middle text-xs font-semibold uppercase tracking-wide text-muted-foreground">Cuenta Contrato</TableHead>
                       <TableHead className="w-[170px] px-4 py-3 text-left align-middle text-xs font-semibold uppercase tracking-wide text-muted-foreground">Financiera</TableHead>
-                      <TableHead className="w-[340px] px-4 py-3 text-left align-middle text-xs font-semibold uppercase tracking-wide text-muted-foreground">Resumen de Compra</TableHead>
+                      <TableHead className="w-[420px] px-4 py-3 text-left align-middle text-xs font-semibold uppercase tracking-wide text-muted-foreground">Resumen de Compra</TableHead>
                       <TableHead className="w-[260px] px-4 py-3 text-left align-middle text-xs font-semibold uppercase tracking-wide text-muted-foreground">Soportes</TableHead>
-                      <TableHead className="w-[160px] px-4 py-3 text-right align-middle text-xs font-semibold uppercase tracking-wide text-muted-foreground">Valor Total</TableHead>
-                      <TableHead className="w-[200px] px-4 py-3 text-right align-middle text-xs font-semibold uppercase tracking-wide text-muted-foreground">Descuento Automático</TableHead>
-                      <TableHead className="w-[170px] px-4 py-3 text-right align-middle text-xs font-semibold uppercase tracking-wide text-muted-foreground">IVA del Descuento</TableHead>
-                      <TableHead className="w-[200px] px-4 py-3 text-right align-middle text-xs font-semibold uppercase tracking-wide text-muted-foreground">Valor Neto a Recibir</TableHead>
+                      <TableHead className="w-[180px] px-4 py-3 text-center align-middle text-xs font-semibold uppercase tracking-wide text-muted-foreground">Valor Total</TableHead>
+                      <TableHead className="w-[200px] px-4 py-3 text-center align-middle text-xs font-semibold uppercase tracking-wide text-muted-foreground">Descuento Automático</TableHead>
+                      <TableHead className="w-[170px] px-4 py-3 text-center align-middle text-xs font-semibold uppercase tracking-wide text-muted-foreground">IVA del Descuento</TableHead>
+                      <TableHead className="w-[210px] px-4 py-3 text-center align-middle text-xs font-semibold uppercase tracking-wide text-muted-foreground">Valor Neto a Recibir</TableHead>
                       <TableHead className="w-[90px] px-4 py-3 text-center align-middle text-xs font-semibold uppercase tracking-wide text-muted-foreground">Cuotas</TableHead>
-                      <TableHead className="w-[230px] px-4 py-3 text-left align-middle text-xs font-semibold uppercase tracking-wide text-muted-foreground">Estado</TableHead>
+                      <TableHead className="w-[240px] px-4 py-3 text-left align-middle text-xs font-semibold uppercase tracking-wide text-muted-foreground">Estado</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
@@ -445,8 +445,8 @@ export function CommerceSalesHistory({
                               {getFinancialEntityLabel(sale.financialEntity)}
                             </div>
                           </TableCell>
-                          <TableCell className="w-[340px] px-4 py-4 align-top">
-                            <div className="w-full max-w-[340px] overflow-hidden">
+                          <TableCell className="w-[420px] px-4 py-4 align-top">
+                            <div className="w-full max-w-[420px] overflow-hidden">
                               {renderPurchaseSummary(sale)}
                             </div>
                           </TableCell>
@@ -455,21 +455,21 @@ export function CommerceSalesHistory({
                               {renderSupportLinks(sale)}
                             </div>
                           </TableCell>
-                          <TableCell className="w-[160px] whitespace-nowrap px-4 py-4 align-top text-right font-semibold tabular-nums">
+                          <TableCell className="w-[180px] whitespace-nowrap px-4 py-4 align-top text-center font-semibold tabular-nums">
                             {formatCurrency(sale.saleValue)}
                           </TableCell>
-                          <TableCell className="w-[200px] whitespace-nowrap px-4 py-4 align-top text-right font-semibold tabular-nums">
-                            {formatCurrency(sale.automaticDiscountValue)}
+                          <TableCell className="w-[200px] whitespace-nowrap px-4 py-4 align-top text-center font-semibold tabular-nums">
+                            {formatCurrency(sale.automaticDiscountValue)}      
                           </TableCell>
-                          <TableCell className="w-[170px] whitespace-nowrap px-4 py-4 align-top text-right font-semibold tabular-nums">
+                          <TableCell className="w-[170px] whitespace-nowrap px-4 py-4 align-top text-center font-semibold tabular-nums">
                             {formatCurrency(sale.discountVatValue)}
                           </TableCell>
-                          <TableCell className="w-[200px] whitespace-nowrap px-4 py-4 align-top text-right font-semibold tabular-nums text-emerald-700">
+                          <TableCell className="w-[210px] whitespace-nowrap px-4 py-4 align-top text-center font-semibold tabular-nums text-emerald-700">       
                             {formatCurrency(sale.netReceiveValue)}
                           </TableCell>
                           <TableCell className="w-[90px] px-4 py-4 align-top text-center font-medium">{sale.installments}</TableCell>
-                          <TableCell className="w-[230px] px-4 py-4 align-top">
-                            <div className="flex w-full max-w-[230px] flex-wrap items-center gap-2">
+                          <TableCell className="w-[240px] px-4 py-4 align-top">
+                            <div className="flex w-full max-w-[240px] flex-wrap items-center gap-2">
                               <Badge variant="outline" className={getToneClasses(status.tone)}>
                                 {getCommerceProcessLabel(sale.paymentStatus)}
                               </Badge>
