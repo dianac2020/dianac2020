@@ -507,13 +507,13 @@ export function CommerceSalesHistory({
                       <TableHead className="w-[170px] px-4 py-3 text-left align-middle text-xs font-semibold uppercase tracking-wide text-muted-foreground">Cuenta Contrato</TableHead>
                       <TableHead className="w-[170px] px-4 py-3 text-left align-middle text-xs font-semibold uppercase tracking-wide text-muted-foreground">Financiera</TableHead>
                       <TableHead className="w-[420px] px-4 py-3 text-left align-middle text-xs font-semibold uppercase tracking-wide text-muted-foreground">Resumen de Compra</TableHead>
-                      <TableHead className="w-[260px] px-4 py-3 text-left align-middle text-xs font-semibold uppercase tracking-wide text-muted-foreground">Soportes</TableHead>
+                      <TableHead className="w-[260px] px-4 py-3 text-center align-middle text-xs font-semibold uppercase tracking-wide text-muted-foreground">Soportes</TableHead>
                       <TableHead className="w-[180px] px-4 py-3 text-center align-middle text-xs font-semibold uppercase tracking-wide text-muted-foreground">Valor Total</TableHead>
                       <TableHead className="w-[200px] px-4 py-3 text-center align-middle text-xs font-semibold uppercase tracking-wide text-muted-foreground">Descuento Automático</TableHead>
                       <TableHead className="w-[170px] px-4 py-3 text-center align-middle text-xs font-semibold uppercase tracking-wide text-muted-foreground">IVA del Descuento</TableHead>
                       <TableHead className="w-[210px] px-4 py-3 text-center align-middle text-xs font-semibold uppercase tracking-wide text-muted-foreground">Valor Neto a Recibir</TableHead>
                       <TableHead className="w-[90px] px-4 py-3 text-center align-middle text-xs font-semibold uppercase tracking-wide text-muted-foreground">Cuotas</TableHead>
-                      <TableHead className="w-[240px] px-4 py-3 text-left align-middle text-xs font-semibold uppercase tracking-wide text-muted-foreground">Estado</TableHead>
+                      <TableHead className="w-[240px] px-4 py-3 text-center align-middle text-xs font-semibold uppercase tracking-wide text-muted-foreground">Estado</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
@@ -556,8 +556,8 @@ export function CommerceSalesHistory({
                               {renderPurchaseSummary(sale)}
                             </div>
                           </TableCell>
-                          <TableCell className="w-[260px] px-4 py-4 align-top">
-                            <div className="flex w-full max-w-[260px] flex-col gap-1 break-words">
+                          <TableCell className="w-[260px] px-4 py-4 align-top text-center">
+                            <div className="mx-auto flex w-full max-w-[260px] flex-col items-center justify-center gap-1 break-words">
                               {renderSupportLinks(sale)}
                             </div>
                           </TableCell>
@@ -574,8 +574,8 @@ export function CommerceSalesHistory({
                             {formatCurrency(sale.netReceiveValue)}
                           </TableCell>
                           <TableCell className="w-[90px] px-4 py-4 align-top text-center font-medium">{sale.installments}</TableCell>
-                          <TableCell className="w-[240px] px-4 py-4 align-top">
-                            <div className="flex w-full max-w-[240px] flex-wrap items-center gap-2">
+                          <TableCell className="w-[240px] px-4 py-4 align-top text-center">
+                            <div className="mx-auto flex w-full max-w-[240px] flex-wrap items-center justify-center gap-2">
                               <Badge variant="outline" className={getToneClasses(status.tone)}>
                                 {getCommerceProcessLabel(sale.paymentStatus)}
                               </Badge>

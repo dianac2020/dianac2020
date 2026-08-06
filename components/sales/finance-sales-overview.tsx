@@ -339,8 +339,8 @@ function buildConsolidatedPaymentRows(sales: FinanceSale[]) {
 }
 
 function getBusinessUtilityValue(saleValue: number, commercePct: number, alcanosPct: number) {
-  return (
-    getTotalRedescuentoValue(saleValue, commercePct) - getTotalRedescuentoValue(saleValue, alcanosPct)
+  return Math.abs(
+    getTotalRedescuentoValue(saleValue, commercePct) - getTotalRedescuentoValue(saleValue, alcanosPct),
   );
 }
 
@@ -352,7 +352,7 @@ const alcanosBlockHeadClassName =
 const alcanosBlockCellClassName = "align-middle bg-emerald-50/55 py-4";
 const closingBlockHeadClassName =
   "bg-amber-50/90 text-center text-xs font-semibold uppercase tracking-wide text-amber-700";
-const closingBlockCellClassName = "align-middle bg-amber-50/45 py-4";
+const closingBlockCellClassName = "align-middle bg-amber-50/45 py-4 text-center";
 const FINANCE_SALES_PAGE_SIZE = 10;
 const IS_LOCAL_DEV = process.env.NODE_ENV !== "production";
 
@@ -1116,12 +1116,14 @@ export function FinanceSalesOverview({
                         <TableCell className={`${closingBlockCellClassName} min-w-[140px] text-center text-base font-bold text-amber-700`}>
                           {formatCurrency(businessUtility)}
                         </TableCell>
-                        <TableCell className={closingBlockCellClassName}>
+                        <TableCell className={`${closingBlockCellClassName} min-w-[200px]`}>
                           <Dialog>
                             <DialogTrigger asChild>
-                              <Button type="button" variant="outline" size="sm">
-                                Ver soportes
-                              </Button>
+                              <div className="flex justify-center">
+                                <Button type="button" variant="outline" size="sm">
+                                  Ver soportes
+                                </Button>
+                              </div>
                             </DialogTrigger>
                             <DialogContent className="sm:max-w-2xl">
                               <DialogHeader>
@@ -1178,8 +1180,8 @@ export function FinanceSalesOverview({
                             </DialogContent>
                           </Dialog>
                         </TableCell>
-                        <TableCell className={closingBlockCellClassName}>
-                          <div className="flex min-w-[220px] flex-col gap-3">
+                        <TableCell className={`${closingBlockCellClassName} min-w-[250px]`}>
+                          <div className="flex min-w-[220px] flex-col items-center justify-center gap-3">
                             <Select
                               value={paymentStatus}
                               onValueChange={(value) => {
@@ -1212,7 +1214,7 @@ export function FinanceSalesOverview({
                           </div>
                         </TableCell>
                         <TableCell className={closingBlockCellClassName}>
-                          <div className="flex min-w-[200px] flex-col justify-center gap-2">
+                          <div className="flex min-w-[200px] flex-col items-center justify-center gap-2">
                             <Input
                               type="date"
                               value={paymentScheduledDates[sale.id] || ""}
@@ -1239,7 +1241,7 @@ export function FinanceSalesOverview({
                           </div>
                         </TableCell>
                         <TableCell className={closingBlockCellClassName}>
-                          <div className="flex min-w-[200px] flex-col justify-center gap-2">
+                          <div className="flex min-w-[200px] flex-col items-center justify-center gap-2">
                             <Input
                               type="date"
                               value={paymentPaidDates[sale.id] || ""}
