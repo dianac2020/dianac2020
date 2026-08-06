@@ -64,3 +64,43 @@ export function mergeFinancialEntityFilterOptions(
 
   return [...staticOptions, ...dynamicOptions];
 }
+
+const BUSINESS_LINE_PASTEL_PRESETS: Record<string, string> = {
+  MOVILIDAD:
+    "bg-[#ffece3] border-orange-200 text-orange-800/80 hover:bg-[#ffece3]",
+  CONSTRUCCION:
+    "bg-[#feffda] border-amber-200 text-amber-800/80 hover:bg-[#feffda]",
+  ELECTRODOMESTICOS:
+    "bg-[#deffa0] border-green-200 text-green-800/75 hover:bg-[#deffa0]",
+  TECNOLOGIA:
+    "bg-[#d0fff8] border-teal-200 text-teal-800/75 hover:bg-[#d0fff8]",
+};
+
+function normalizeBusinessLineKey(value: string): string {
+  return value
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .trim()
+    .toUpperCase()
+    .replace(/\s+/g, "");
+}
+
+export function getBusinessLineBadgeClassName(businessLine?: string | null): string {
+  const normalized = normalizeBusinessLineKey(businessLine ?? "");
+  if (!normalized) {
+    return "bg-slate-100 border-slate-200 text-slate-700 hover:bg-slate-100";
+  }
+
+  const direct = BUSINESS_LINE_PASTEL_PRESETS[normalized];
+  if (direct) {
+    return direct;
+  }
+
+  for (const key of Object.keys(BUSINESS_LINE_PASTEL_PRESETS)) {
+    if (normalized.includes(key)) {
+      return BUSINESS_LINE_PASTEL_PRESETS[key];
+    }
+  }
+
+  return "bg-slate-100 border-slate-200 text-slate-700 hover:bg-slate-100";
+}

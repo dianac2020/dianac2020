@@ -32,7 +32,11 @@ import {
   getSalePortfolioTrace,
   getSaleSupportLinks,
 } from "@/lib/ally-sales";
-import { getFinancialEntityLabel, type FinancialEntityFilterOption } from "@/lib/financial-entities";
+import {
+  getBusinessLineBadgeClassName,
+  getFinancialEntityLabel,
+  type FinancialEntityFilterOption,
+} from "@/lib/financial-entities";
 import type { CommerceSale, CommerceSalesPagination } from "@/lib/commerce-sales";
 import { toast } from "sonner";
 
@@ -191,7 +195,10 @@ function renderPurchaseSummary(sale: CommerceSale) {
           className="w-full max-w-full overflow-hidden rounded-md border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-700"
         >
           <div className="flex flex-col gap-1">
-            <Badge variant="outline" className={getBusinessLineBadgeClasses(item.businessLine)}>
+            <Badge
+              variant="outline"
+              className={getBusinessLineBadgeClassName(item.businessLine)}
+            >
               {item.businessLine}
             </Badge>
             <div className="break-words text-sm font-medium leading-5 text-slate-900">

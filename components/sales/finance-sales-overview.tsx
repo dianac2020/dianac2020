@@ -24,6 +24,7 @@ import type { AdvisorFilterOption } from "@/lib/advisors";
 import { getCommerceAccountTypeLabel } from "@/lib/commerce-banking";
 import {
   FINANCIAL_ENTITY_OPTIONS,
+  getBusinessLineBadgeClassName,
   getFinancialEntityLabel,
   type FinancialEntityFilterOption,
 } from "@/lib/financial-entities";
@@ -1040,7 +1041,11 @@ export function FinanceSalesOverview({
                         <TableCell className="align-middle py-4">
                           <div className="flex flex-wrap gap-1">
                             {buildProductCategoryLabels(sale).map((category) => (
-                              <Badge key={category} variant="secondary" className="rounded-full px-2 py-0.5 text-[11px] font-medium">
+                              <Badge
+                                key={category}
+                                variant="outline"
+                                className={`${getBusinessLineBadgeClassName(category)} rounded-full px-2 py-0.5 text-[11px] font-medium`}
+                              >
                                 {category}
                               </Badge>
                             ))}

@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import * as XLSX from "xlsx";
 import { updateSaleOperationalState } from "@/app/actions";
 import type { AdminGeneralSalesControlData, AdminGeneralSalesRow } from "@/lib/admin-general-sales";
-import { getFinancialEntityLabel } from "@/lib/financial-entities";
+import { getBusinessLineBadgeClassName, getFinancialEntityLabel } from "@/lib/financial-entities";
 import { cn } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -555,7 +555,10 @@ export function AdminGeneralSalesControl({ data }: { data: AdminGeneralSalesCont
                           {formatCurrency(sale.saleTotal)}
                         </TableCell>
                         <TableCell className="px-4 py-2.5 align-top">
-                          <Badge className={cn("border", getBusinessLineBadgeClass(sale.businessLine.tone))}>
+                          <Badge
+                            variant="outline"
+                            className={getBusinessLineBadgeClassName(sale.businessLine.label)}
+                          >
                             {sale.businessLine.label}
                           </Badge>
                         </TableCell>
@@ -628,7 +631,10 @@ export function AdminGeneralSalesControl({ data }: { data: AdminGeneralSalesCont
 
               <div className="space-y-6 p-4">
                 <div className="flex flex-wrap items-center gap-3">
-                  <Badge className={cn("border", getBusinessLineBadgeClass(selectedSale.businessLine.tone))}>
+                  <Badge
+                    variant="outline"
+                    className={getBusinessLineBadgeClassName(selectedSale.businessLine.label)}
+                  >
                     {selectedSale.businessLine.label}
                   </Badge>
                   <Badge className={cn("border", getStatusBadgeClass(selectedSale.flowStatus.tone))}>
