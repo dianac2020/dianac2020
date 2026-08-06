@@ -14,10 +14,20 @@ function getPageFromSearchParams(rawPage: string | string[] | undefined) {
   return Math.floor(page);
 }
 
+function getSearchParamValue(raw: string | string[] | undefined) {
+  if (Array.isArray(raw)) {
+    const first = raw[0];
+    return first ? first.trim() : first;
+  }
+  return raw ? raw.trim() : raw;
+}
+
 export default async function MySalesPage({
   searchParams,
 }: {
-  searchParams?: Promise<{ page?: string | string[] }> | { page?: string | string[] };
+  searchParams?:
+    | Promise<{ page?: string | string[]; financialEntity?: string | string[] }>
+    | { page?: string | string[]; financialEntity?: string | string[] };
 }) {
   const user = await getCurrentUser();
   if (!user) {
@@ -35,9 +45,11 @@ export default async function MySalesPage({
 
   const resolvedSearchParams = await searchParams;
   const currentPage = getPageFromSearchParams(resolvedSearchParams?.page);
+  const financialEntity = getSearchParamValue(resolvedSearchParams?.financialEntity);
 
   const commerceData = await getCommerceSalesPortalData(commerceId, {
     page: currentPage,
+    financialEntity,
   });
   if (!commerceData) {
     redirect("/login");
@@ -55,6 +67,8 @@ export default async function MySalesPage({
       <CommerceSalesHistory
         sales={commerceData.sales}
         pagination={commerceData.pagination}
+        filters={commerceData.filters}
+        exportRows={commerceData.exportRows}
         title={`Historial de ${commerceData.commerceName}`}
         description="Consulte la trazabilidad y los soportes cargados para cada venta del comercio."
       />

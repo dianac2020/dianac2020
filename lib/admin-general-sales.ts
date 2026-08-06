@@ -7,7 +7,11 @@ import {
   getItemSpecificSaleSupportDefinitions,
   getNormalizedSaleBusinessLines,
 } from "@/lib/sale-radication";
-import { FINANCIAL_ENTITY_OPTIONS, getFinancialEntityLabel } from "@/lib/financial-entities";
+import {
+  FINANCIAL_ENTITY_OPTIONS,
+  getFinancialEntityLabel,
+  mergeFinancialEntityFilterOptions,
+} from "@/lib/financial-entities";
 
 const IVA_RATE = 0.19;
 export const ADMIN_GENERAL_SALES_PAGE_SIZE = 10;
@@ -651,10 +655,6 @@ function buildQueryWhere(filters: AdminGeneralSalesFilters) {
     ];
   }
 
-  if (filters.financialEntity !== "ALL") {
-    where.financialEntity = filters.financialEntity;
-  }
-
   return where;
 }
 
@@ -687,6 +687,11 @@ function matchesBusinessLineFilter(row: AdminGeneralSalesRow, businessLine: stri
   return row.businessLine.label.toLowerCase() === businessLine.toLowerCase();
 }
 
+function matchesFinancialEntityFilter(row: AdminGeneralSalesRow, financialEntity: string) {
+  if (financialEntity === "ALL") return true;
+  return row.financialEntity.toUpperCase() === financialEntity.toUpperCase();
+}
+
 export async function getAdminGeneralSalesControlData(input?: {
   commerceId?: string | null;
   businessLine?: string | null;
@@ -698,16 +703,15 @@ export async function getAdminGeneralSalesControlData(input?: {
   pageSize?: number;
   viewerRole?: string;
 }) {
+  const rawFinancialEntityFilter = normalizeTrimmedString(input?.financialEntity) ?? "";
+  const normalizedFinancialEntityUpper = rawFinancialEntityFilter.toUpperCase();
+
   const filters: AdminGeneralSalesFilters = {
     commerceId: normalizeTrimmedString(input?.commerceId),
     businessLine: normalizeTrimmedString(input?.businessLine) || "ALL",
     financialEntity:
-      (normalizeTrimmedString(input?.financialEntity)?.toUpperCase() &&
-      normalizeTrimmedString(input?.financialEntity)?.toUpperCase() !== "ALL" &&
-      FINANCIAL_ENTITY_OPTIONS.some(
-        (option) => option.value === normalizeTrimmedString(input?.financialEntity)?.toUpperCase(),
-      ))
-        ? (normalizeTrimmedString(input?.financialEntity)?.toUpperCase() as string)
+      normalizedFinancialEntityUpper.length > 0 && normalizedFinancialEntityUpper !== "ALL"
+        ? rawFinancialEntityFilter
         : "ALL",
     status: (normalizeTrimmedString(input?.status) as AdminGeneralStatusCode | null) || "ALL",
     from: normalizeTrimmedString(input?.from),
@@ -716,7 +720,7 @@ export async function getAdminGeneralSalesControlData(input?: {
     pageSize: normalizePositiveInteger(input?.pageSize, ADMIN_GENERAL_SALES_PAGE_SIZE),
   };
 
-  const [commerceOptions, sales] = await Promise.all([
+  const [commerceOptions, sales, distinctFinancialEntityRecords] = await Promise.all([
     prisma.commerce.findMany({
       orderBy: {
         businessName: "asc",
@@ -825,6 +829,12 @@ export async function getAdminGeneralSalesControlData(input?: {
             },
           },
         },
+      },
+    }),
+    prisma.sale.findMany({
+      distinct: ["financialEntity"],
+      select: {
+        financialEntity: true,
       },
     }),
   ]);
@@ -949,7 +959,10 @@ export async function getAdminGeneralSalesControlData(input?: {
   });
 
   const filteredRows = normalizedRows.filter(
-    (row) => matchesStatusFilter(row, filters.status) && matchesBusinessLineFilter(row, filters.businessLine),
+    (row) =>
+      matchesStatusFilter(row, filters.status) &&
+      matchesBusinessLineFilter(row, filters.businessLine) &&
+      matchesFinancialEntityFilter(row, filters.financialEntity),
   );
   const totalItems = filteredRows.length;
   const totalPages = Math.max(1, Math.ceil(totalItems / filters.pageSize));
@@ -981,10 +994,11 @@ export async function getAdminGeneralSalesControlData(input?: {
         })),
         financialEntities: [
           { value: "ALL", label: "Todas" },
-          ...FINANCIAL_ENTITY_OPTIONS.map((option) => ({
-            value: option.value,
-            label: option.label,
-          })),
+          ...mergeFinancialEntityFilterOptions(
+            distinctFinancialEntityRecords
+              .map((record) => record.financialEntity)
+              .filter((value): value is string => Boolean(value)),
+          ),
         ],
         businessLines: [
           { value: "ALL", label: "Todas" },

@@ -22,7 +22,11 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { getSaleSupportSummary } from "@/lib/ally-sales";
 import type { AdvisorFilterOption } from "@/lib/advisors";
 import { getCommerceAccountTypeLabel } from "@/lib/commerce-banking";
-import { FINANCIAL_ENTITY_OPTIONS, getFinancialEntityLabel } from "@/lib/financial-entities";
+import {
+  FINANCIAL_ENTITY_OPTIONS,
+  getFinancialEntityLabel,
+  type FinancialEntityFilterOption,
+} from "@/lib/financial-entities";
 import { toast } from "sonner";
 
 type FinanceSale = {
@@ -356,10 +360,12 @@ export function FinanceSalesOverview({
   sales,
   advisorOptions,
   viewerLabel = "Gestor Financiero",
+  financialEntityFilterOptions,
 }: {
   sales: FinanceSale[];
   advisorOptions: AdvisorFilterOption[];
   viewerLabel?: string;
+  financialEntityFilterOptions?: FinancialEntityFilterOption[];
 }) {
   const [selectedCommerce, setSelectedCommerce] = useState<string>("ALL");
   const [selectedAdvisor, setSelectedAdvisor] = useState<string>("ALL");
@@ -376,6 +382,16 @@ export function FinanceSalesOverview({
   const [isSaving, startSaving] = useTransition();
   const dateFromRef = useRef<HTMLInputElement | null>(null);
   const dateToRef = useRef<HTMLInputElement | null>(null);
+
+  const resolvedFinancialEntityFilterOptions: FinancialEntityFilterOption[] = useMemo(() => {
+    if (financialEntityFilterOptions && financialEntityFilterOptions.length > 0) {
+      return financialEntityFilterOptions;
+    }
+    return FINANCIAL_ENTITY_OPTIONS.filter((option) => option.value !== "OTRO").map((option) => ({
+      value: option.value,
+      label: option.label,
+    }));
+  }, [financialEntityFilterOptions]);
 
   function syncDateFrom(value: string) {
     setDateFrom(value);
@@ -436,7 +452,8 @@ export function FinanceSalesOverview({
       const supervisorLabel = getSupervisorLabel(sale.commerce.avantiStatus);
       const matchesSupervisor = selectedSupervisor === "ALL" || supervisorLabel === selectedSupervisor;
       const matchesFinancialEntity =
-        selectedFinancialEntity === "ALL" || sale.financialEntity === selectedFinancialEntity;
+        selectedFinancialEntity === "ALL" ||
+        sale.financialEntity.toUpperCase() === selectedFinancialEntity.toUpperCase();
       const saleDate = new Date(sale.createdAt);
       const matchesFrom = !dateFrom || saleDate >= new Date(`${dateFrom}T00:00:00`);
       const matchesTo = !dateTo || saleDate <= new Date(`${dateTo}T23:59:59`);
@@ -680,12 +697,77 @@ export function FinanceSalesOverview({
     setCurrentPage(1);
   }
 
+  function handleExportGeneralReport() {
+    if (filteredSales.length === 0) {
+      toast.error("No hay ventas para exportar con los filtros seleccionados");
+      return;
+    }
+
+    const exportRows = filteredSales.map((sale) => {
+      const paymentStatus = paymentStatuses[sale.id] || getInitialPaymentStatus(sale);
+      const saleDate = new Date(sale.createdAt);
+      const formattedDate = saleDate.toLocaleDateString("es-CO", {
+        year: "numeric",
+        month: "2-digit",
+        day: "2-digit",
+        hour: "2-digit",
+        minute: "2-digit",
+      });
+      const businessLine =
+        sale.lineItems.length > 0
+          ? Array.from(new Set(sale.lineItems.map((item) => item.businessLine))).join(", ") || "Mixta"
+          : sale.commerce.businessLine || "No registrada";
+
+      return {
+        "ID Transacción": buildTransactionCode(sale.id),
+        Comercio: sale.commerce.businessName,
+        NIT: sale.commerce.nit,
+        Financiera: getFinancialEntityLabel(sale.financialEntity),
+        Cliente: sale.client.fullName,
+        Documento: sale.client.cc,
+        "Fecha Radicación": formattedDate,
+        "Valor Total Venta": Math.round(sale.saleValue),
+        "Línea de Negocio": businessLine,
+        "Estado de Liquidación": paymentStatus,
+        "Asesor Comercial": getAdvisorLabel(sale.advisorOwner ?? sale.commerce.advisorOwner),
+        "Cuenta Contrato": sale.client.contractAccount ?? "",
+        "Correo Cliente": sale.client.email ?? "",
+      };
+    });
+
+    const workbook = XLSX.utils.book_new();
+    const worksheet = XLSX.utils.json_to_sheet(exportRows);
+    const maxColumnWidths = Object.keys(exportRows[0] ?? {}).map((header) => ({
+      wch: Math.max(
+        header.length + 2,
+        ...exportRows.map((row) => String(row[header as keyof typeof row] ?? "").length),
+      ),
+    }));
+    worksheet["!cols"] = maxColumnWidths;
+    XLSX.utils.book_append_sheet(workbook, worksheet, "Ventas");
+
+    const exportTimestamp = new Date().toISOString().replace(/[:.]/g, "-").slice(0, 19);
+    XLSX.writeFile(workbook, `reporte-general-ventas-${exportTimestamp}.xlsx`);
+    toast.success("Reporte general exportado correctamente", {
+      description: `${exportRows.length} ventas exportadas.`,
+    });
+  }
+
   return (
     <div className="space-y-6">
       <Card className="border-primary/15 bg-gradient-to-br from-primary/5 via-background to-background">
         <CardContent className="grid gap-6 p-6 lg:grid-cols-[1.2fr_0.8fr]">
           <div className="space-y-3">
-            <Badge variant="secondary">{viewerLabel}</Badge>
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <Badge variant="secondary">{viewerLabel}</Badge>
+              <Button
+                type="button"
+                onClick={handleExportGeneralReport}
+                className="shrink-0 whitespace-nowrap bg-sky-600 text-white hover:bg-sky-700"
+              >
+                Exportar Reporte General
+              </Button>
+            </div>
             <div>
               <h2 className="text-3xl font-bold tracking-tight text-foreground">Ventas</h2>
               <p className="mt-2 max-w-2xl text-sm text-muted-foreground">
@@ -786,7 +868,7 @@ export function FinanceSalesOverview({
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="ALL">Todos</SelectItem>
-                  {FINANCIAL_ENTITY_OPTIONS.map((option) => (
+                  {resolvedFinancialEntityFilterOptions.map((option) => (
                     <SelectItem key={option.value} value={option.value}>
                       {option.label}
                     </SelectItem>

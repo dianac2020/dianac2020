@@ -9,6 +9,7 @@ import { CommerceSalesPanel } from "@/components/sales/commerce-sales-panel";
 import { FinanceSalesOverview } from "@/components/sales/finance-sales-overview";
 import { getAdminGeneralSalesControlData } from "@/lib/admin-general-sales";
 import { getCommerceSalesPortalData } from "@/lib/commerce-sales";
+import { mergeFinancialEntityFilterOptions } from "@/lib/financial-entities";
 
 export const dynamic = "force-dynamic";
 
@@ -233,7 +234,134 @@ export default async function SalesPage({
 
   if (user.role === "GESTOR_FINANCIERO" || user.role === "OPERADOR") {
     await backfillSaleAdvisorOwnerIds();
-    const sales = await prisma.sale.findMany({
+    const [sales, distinctFinancialEntityRecords] = await Promise.all([
+      prisma.sale.findMany({
+        select: {
+          id: true,
+          createdAt: true,
+          saleValue: true,
+          installments: true,
+          serial: true,
+          financialEntity: true,
+          paymentStatus: true,
+          paymentScheduledAt: true,
+          paymentPaidAt: true,
+          advisorOwner: {
+            select: {
+              id: true,
+              name: true,
+              email: true,
+              codigoAsesor: true,
+            },
+          },
+          commerce: {
+            select: {
+              businessName: true,
+              nit: true,
+              avantiStatus: true,
+              businessLine: true,
+              bankName: true,
+              bankAccountNumber: true,
+              bankAccountType: true,
+              redescuentoPct: true,
+              advisorOwner: {
+                select: {
+                  id: true,
+                  name: true,
+                  email: true,
+                  codigoAsesor: true,
+                },
+              },
+            },
+          },
+          client: {
+            select: {
+              fullName: true,
+              cc: true,
+              address: true,
+              phone: true,
+              email: true,
+              contractAccount: true,
+            },
+          },
+          product: {
+            select: {
+              name: true,
+            },
+          },
+          lineItems: true,
+          evidences: {
+            select: {
+              id: true,
+              type: true,
+              url: true,
+              gpsLat: true,
+              gpsLong: true,
+            },
+          },
+        },
+        orderBy: { createdAt: "desc" },
+      }),
+      prisma.sale.findMany({
+        distinct: ["financialEntity"],
+        select: {
+          financialEntity: true,
+        },
+      }),
+    ]);
+
+    const financialEntityFilterOptions = mergeFinancialEntityFilterOptions(
+      distinctFinancialEntityRecords
+        .map((record) => record.financialEntity)
+        .filter((value): value is string => Boolean(value)),
+    );
+
+    return (
+      <FinanceSalesOverview
+        viewerLabel={user.role === "OPERADOR" ? "Operador" : "Gestor Financiero"}
+        advisorOptions={advisorOptions}
+        financialEntityFilterOptions={financialEntityFilterOptions}
+        sales={sales.map((sale, saleIndex) => {
+          const advisorOwner = resolveSaleAdvisorOwner(
+            sale.advisorOwner ?? sale.commerce.advisorOwner,
+            saleIndex,
+          );
+          return {
+          id: sale.id,
+          createdAt: sale.createdAt.toISOString(),
+          saleValue: Number(sale.saleValue),
+          installments: sale.installments,
+          serial: sale.serial,
+          financialEntity: sale.financialEntity,
+          paymentStatus: sale.paymentStatus,
+          paymentScheduledAt: sale.paymentScheduledAt?.toISOString() ?? null,
+          paymentPaidAt: sale.paymentPaidAt?.toISOString() ?? null,
+          advisorOwner,
+          commerce: {
+            ...sale.commerce,
+            redescuentoPct: Number(sale.commerce.redescuentoPct),
+            advisorOwner,
+          },
+          client: sale.client,
+          product: sale.product,
+          lineItems: sale.lineItems.map((item) => ({
+            ...item,
+            unitValue: Number(item.unitValue),
+            totalValue: Number(item.totalValue),
+          })),
+          evidences: sale.evidences.map((evidence) => ({
+            ...evidence,
+            gpsLat: evidence.gpsLat ? Number(evidence.gpsLat) : null,
+            gpsLong: evidence.gpsLong ? Number(evidence.gpsLong) : null,
+          })),
+          };
+        })}
+      />
+    );
+  }
+
+  const [sales, distinctFinancialEntityRecordsFallback] = await Promise.all([
+    prisma.sale.findMany({
       select: {
         id: true,
         createdAt: true,
@@ -299,123 +427,26 @@ export default async function SalesPage({
         },
       },
       orderBy: { createdAt: "desc" },
-    });
+    }),
+    prisma.sale.findMany({
+      distinct: ["financialEntity"],
+      select: {
+        financialEntity: true,
+      },
+    }),
+  ]);
 
-    return (
-      <FinanceSalesOverview
-        viewerLabel={user.role === "OPERADOR" ? "Operador" : "Gestor Financiero"}
-        advisorOptions={advisorOptions}
-        sales={sales.map((sale, saleIndex) => {
-          const advisorOwner = resolveSaleAdvisorOwner(
-            sale.advisorOwner ?? sale.commerce.advisorOwner,
-            saleIndex,
-          );
-          return {
-          id: sale.id,
-          createdAt: sale.createdAt.toISOString(),
-          saleValue: Number(sale.saleValue),
-          installments: sale.installments,
-          serial: sale.serial,
-          financialEntity: sale.financialEntity,
-          paymentStatus: sale.paymentStatus,
-          paymentScheduledAt: sale.paymentScheduledAt?.toISOString() ?? null,
-          paymentPaidAt: sale.paymentPaidAt?.toISOString() ?? null,
-          advisorOwner,
-          commerce: {
-            ...sale.commerce,
-            redescuentoPct: Number(sale.commerce.redescuentoPct),
-            advisorOwner,
-          },
-          client: sale.client,
-          product: sale.product,
-          lineItems: sale.lineItems.map((item) => ({
-            ...item,
-            unitValue: Number(item.unitValue),
-            totalValue: Number(item.totalValue),
-          })),
-          evidences: sale.evidences.map((evidence) => ({
-            ...evidence,
-            gpsLat: evidence.gpsLat ? Number(evidence.gpsLat) : null,
-            gpsLong: evidence.gpsLong ? Number(evidence.gpsLong) : null,
-          })),
-          };
-        })}
-      />
-    );
-  }
-
-  const sales = await prisma.sale.findMany({
-    select: {
-      id: true,
-      createdAt: true,
-      saleValue: true,
-      installments: true,
-      serial: true,
-      financialEntity: true,
-      paymentStatus: true,
-      paymentScheduledAt: true,
-      paymentPaidAt: true,
-      advisorOwner: {
-        select: {
-          id: true,
-          name: true,
-          email: true,
-          codigoAsesor: true,
-        },
-      },
-      commerce: {
-        select: {
-          businessName: true,
-          nit: true,
-          avantiStatus: true,
-          businessLine: true,
-          bankName: true,
-          bankAccountNumber: true,
-          bankAccountType: true,
-          redescuentoPct: true,
-          advisorOwner: {
-            select: {
-              id: true,
-              name: true,
-              email: true,
-              codigoAsesor: true,
-            },
-          },
-        },
-      },
-      client: {
-        select: {
-          fullName: true,
-          cc: true,
-          address: true,
-          phone: true,
-          email: true,
-          contractAccount: true,
-        },
-      },
-      product: {
-        select: {
-          name: true,
-        },
-      },
-      lineItems: true,
-      evidences: {
-        select: {
-          id: true,
-          type: true,
-          url: true,
-          gpsLat: true,
-          gpsLong: true,
-        },
-      },
-    },
-    orderBy: { createdAt: "desc" },
-  });
+  const fallbackFinancialEntityFilterOptions = mergeFinancialEntityFilterOptions(
+    distinctFinancialEntityRecordsFallback
+      .map((record) => record.financialEntity)
+      .filter((value): value is string => Boolean(value)),
+  );
 
   return (
     <FinanceSalesOverview
       viewerLabel={user.role === "ADMIN" ? "Administrador" : "Operación"}
       advisorOptions={advisorOptions}
+      financialEntityFilterOptions={fallbackFinancialEntityFilterOptions}
       sales={sales.map((sale, saleIndex) => {
         const advisorOwner = resolveSaleAdvisorOwner(sale.advisorOwner ?? sale.commerce.advisorOwner, saleIndex);
         return {

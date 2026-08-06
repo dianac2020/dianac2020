@@ -1,6 +1,8 @@
 "use client";
 
 import Link from "next/link";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import * as XLSX from "xlsx";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -15,6 +17,8 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
+import { Label } from "@/components/ui/label";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import {
   Table,
   TableBody,
@@ -28,8 +32,9 @@ import {
   getSalePortfolioTrace,
   getSaleSupportLinks,
 } from "@/lib/ally-sales";
-import { getFinancialEntityLabel } from "@/lib/financial-entities";
+import { getFinancialEntityLabel, type FinancialEntityFilterOption } from "@/lib/financial-entities";
 import type { CommerceSale, CommerceSalesPagination } from "@/lib/commerce-sales";
+import { toast } from "sonner";
 
 function formatCurrency(value: number) {
   return new Intl.NumberFormat("es-CO", {
@@ -232,22 +237,123 @@ function renderSupportLinks(sale: CommerceSale, emptyClassName = "text-muted-for
   });
 }
 
+function formatFileStamp(date = new Date()) {
+  const pad = (value: number) => value.toString().padStart(2, "0");
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}-${pad(date.getMinutes())}-${pad(date.getSeconds())}`;
+}
+
+type CommerceSalesHistoryFilters = {
+  applied: { financialEntity: string; page: number; pageSize: number };
+  options: { financialEntities: Array<{ value: string; label: string }> };
+};
+
+type CommerceSaleExportRow = Record<string, string | number>;
+
 export function CommerceSalesHistory({
   sales,
   pagination,
+  filters,
+  exportRows,
   title = "Mis ventas",
   description = "Consulte el historial completo de radicaciones y soportes del comercio.",
 }: {
   sales: CommerceSale[];
   pagination: CommerceSalesPagination;
+  filters?: CommerceSalesHistoryFilters;
+  exportRows?: CommerceSaleExportRow[];
   title?: string;
   description?: string;
 }) {
+  const router = useRouter();
+  const pathname = usePathname();
+  const searchParams = useSearchParams();
+
+  const currentFinancialEntity =
+    filters?.applied.financialEntity || searchParams?.get("financialEntity") || "ALL";
+
+  const resolvedFinancialEntityOptions: Array<{ value: string; label: string }> =
+    filters?.options.financialEntities && filters.options.financialEntities.length > 0
+      ? filters.options.financialEntities
+      : [{ value: "ALL", label: "Todas" } satisfies FinancialEntityFilterOption];
+
+  function buildNextPageParams(updates: Record<string, string | null | undefined>) {
+    const nextParams = new URLSearchParams(searchParams?.toString() ?? "");
+    Object.entries(updates).forEach(([key, value]) => {
+      if (value == null || value === "") {
+        nextParams.delete(key);
+        return;
+      }
+      nextParams.set(key, value);
+    });
+    return nextParams;
+  }
+
+  function handleFinancialEntityChange(value: string) {
+    const nextParams = buildNextPageParams({
+      financialEntity: value && value !== "ALL" ? value : null,
+      page: null,
+    });
+    const queryString = nextParams.toString();
+    router.push(queryString ? `${pathname}?${queryString}` : pathname);
+  }
+
+  function handleExportGeneralReport() {
+    try {
+      const rows = exportRows ?? [];
+
+      if (rows.length === 0) {
+        toast.warning("No hay ventas para exportar con los filtros actuales.");
+        return;
+      }
+
+      const workbook = XLSX.utils.book_new();
+      const worksheet = XLSX.utils.json_to_sheet(rows);
+      worksheet["!cols"] = Object.keys(rows[0]).map((header) => ({
+        wch: Math.min(40, Math.max(14, header.length + 4)),
+      }));
+      XLSX.utils.book_append_sheet(workbook, worksheet, "Ventas");
+      XLSX.writeFile(workbook, `reporte-mis-ventas-${formatFileStamp()}.xlsx`);
+      toast.success("Reporte exportado correctamente.");
+    } catch (error) {
+      console.error(error);
+      toast.error("No se pudo exportar el reporte. Inténtelo de nuevo.");
+    }
+  }
+
   return (
     <Card>
-      <CardHeader>
-        <CardTitle>{title}</CardTitle>
-        <p className="text-sm text-muted-foreground">{description}</p>
+      <CardHeader className="gap-4">
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
+          <div className="space-y-1">
+            <CardTitle>{title}</CardTitle>
+            <p className="text-sm text-muted-foreground">{description}</p>
+          </div>
+          <Button
+            type="button"
+            variant="default"
+            className="bg-sky-600 text-white hover:bg-sky-700"
+            onClick={handleExportGeneralReport}
+          >
+            Exportar Reporte General
+          </Button>
+        </div>
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+          <div className="space-y-2">
+            <Label htmlFor="commerce-financial-entity">Entidad Financiera</Label>
+            <Select value={currentFinancialEntity} onValueChange={handleFinancialEntityChange}>
+              <SelectTrigger id="commerce-financial-entity" className="w-full">
+                <SelectValue placeholder="Seleccione la entidad financiera" />
+              </SelectTrigger>
+              <SelectContent>
+                {resolvedFinancialEntityOptions.map((option) => (
+                  <SelectItem key={`finance-${option.value}`} value={option.value}>
+                    {option.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+        </div>
       </CardHeader>
       <CardContent className="space-y-4">
         {sales.length === 0 ? (

@@ -26,3 +26,41 @@ export function getFinancialEntityLabel(value?: string | null) {
 
   return normalized || FINANCIAL_ENTITY_OPTIONS[0].label;
 }
+
+export type FinancialEntityFilterOption = {
+  value: string;
+  label: string;
+};
+
+export function mergeFinancialEntityFilterOptions(
+  rawDistinctFinancialEntities: string[],
+): FinancialEntityFilterOption[] {
+  const staticOptions: FinancialEntityFilterOption[] = FINANCIAL_ENTITY_OPTIONS.filter(
+    (option) => option.value !== "OTRO",
+  ).map((option) => ({ value: option.value, label: option.label }));
+
+  const staticValuesNormalized = new Set(
+    staticOptions.map((option) => option.value.toUpperCase()),
+  );
+
+  const dynamicOptions: FinancialEntityFilterOption[] = [];
+  const dynamicValuesNormalized = new Set<string>();
+
+  for (const rawValue of rawDistinctFinancialEntities) {
+    const normalized = (rawValue ?? "").trim();
+    if (!normalized) continue;
+    if (normalized.toUpperCase() === "OTRO") continue;
+
+    const upper = normalized.toUpperCase();
+    if (staticValuesNormalized.has(upper)) continue;
+    if (dynamicValuesNormalized.has(upper)) continue;
+
+    dynamicValuesNormalized.add(upper);
+    const fallbackLabel = getFinancialEntityLabel(normalized);
+    dynamicOptions.push({ value: normalized, label: fallbackLabel });
+  }
+
+  dynamicOptions.sort((a, b) => a.label.localeCompare(b.label, "es"));
+
+  return [...staticOptions, ...dynamicOptions];
+}
