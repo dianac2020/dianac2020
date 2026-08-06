@@ -575,6 +575,7 @@ async function sendSaleReceiptEmail(input: {
   saleTotal: number;
   installments: number;
   serial: string | null;
+  financialEntityLabel: string;
   commerce: {
     businessName: string;
     nit: string;
@@ -610,6 +611,7 @@ async function sendSaleReceiptEmail(input: {
   console.info("Preparando constancia electrónica para la venta", {
     operationCode: input.operationCode,
     to: input.to,
+    financialEntityLabel: input.financialEntityLabel,
     itemCount: normalizedItems.length,
     items: normalizedItems.map((item) => ({
       itemNumber: item.itemNumber,
@@ -626,6 +628,7 @@ async function sendSaleReceiptEmail(input: {
       operationDate: input.operationDate,
       operationCode: input.operationCode,
       logoUrl,
+      financialEntityLabel: input.financialEntityLabel,
       commerce: input.commerce,
       client: {
         fullName: input.client.fullName,
@@ -646,6 +649,7 @@ async function sendSaleReceiptEmail(input: {
     console.error("No se pudo construir la plantilla HTML de la constancia electrónica", {
       operationCode: input.operationCode,
       to: input.to,
+      financialEntityLabel: input.financialEntityLabel,
       itemCount: normalizedItems.length,
       error,
     });
@@ -1906,6 +1910,7 @@ export async function createSale(formData: FormData) {
       saleTotal: saleValue,
       installments,
       serial: resolvedSerial,
+      financialEntityLabel: getFinancialEntityLabel(resolvedFinancialEntity),
       commerce: {
         businessName: commerce.businessName,
         nit: commerce.nit,

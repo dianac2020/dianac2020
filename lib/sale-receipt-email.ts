@@ -1,10 +1,6 @@
 const PLATFORM_BRAND = "Mototool";
 const PLATFORM_LEGAL_NAME = "Appmototool";
-const FINANCING_ENTITY_LABEL = "Alcanos";
 const OPERATION_TITLE = "CONSTANCIA ELECTRÓNICA DE LA OPERACIÓN DE COMPRA FINANCIADA";
-const OFFICIAL_COMMERCE_NAME = "ALCANOS DE COLOMBIA S.A. E.S.P";
-const OFFICIAL_COMMERCE_NIT = "891101577-4";
-const OFFICIAL_COMMERCE_ADDRESS = "Carrera 9 No. 7 - 25, Neiva";
 const LEGAL_DISCLAIMER =
   "De conformidad con la Ley 527 de 1999 y la Ley 1480 de 2011, el comprador dispone de tres (3) días calendario a partir de la fecha de compra para reportar inconsistencias. Transcurrido este plazo sin comunicación oficial, la entrega y los datos de la operación se darán por aceptados conforme.";
 
@@ -24,6 +20,7 @@ type SaleReceiptEmailPayload = {
   operationDate: string;
   operationCode: string;
   logoUrl: string;
+  financialEntityLabel: string;
   commerce: {
     businessName: string;
     nit: string;
@@ -80,6 +77,33 @@ function renderDataRow(label: string, value: string) {
   `;
 }
 
+function renderCompactPair(pairs: Array<{ label: string; value: string }>) {
+  return `
+    <table role="presentation" width="100%" cellspacing="0" cellpadding="0">
+      <tr>
+        ${pairs
+          .map(
+            (p, idx) => `
+              <td style="width: 50%; ${idx % 2 === 0 ? "padding-right: 10px;" : "padding-left: 10px;"} vertical-align: top;">
+                ${renderDataRow(p.label, p.value)}
+              </td>
+            `,
+          )
+          .join("")}
+      </tr>
+    </table>
+  `;
+}
+
+function buildLocationLine(city: string | null, department: string | null) {
+  const cityPart = city?.trim() || "No registrada";
+  const deptPart = department?.trim() || "No registrado";
+  if (cityPart === "No registrada" && deptPart === "No registrado") return "No registrada";
+  if (cityPart === "No registrada") return deptPart;
+  if (deptPart === "No registrado") return cityPart;
+  return `${cityPart} - ${deptPart}`;
+}
+
 function renderTableRows(items: SaleReceiptEmailItem[]) {
   return items
     .map(
@@ -102,8 +126,8 @@ function renderTableRows(items: SaleReceiptEmailItem[]) {
 export function buildSaleReceiptEmailHtml(payload: SaleReceiptEmailPayload) {
   const clientPhone = payload.client.phone?.trim() || "No registrado";
   const clientAddress = payload.client.address?.trim() || "No registrada";
-  const clientCity = payload.client.city?.trim() || "No registrada";
-  const clientDepartment = payload.client.department?.trim() || "No registrado";
+  const clientLocation = buildLocationLine(payload.client.city, payload.client.department);
+  const commerceLocation = buildLocationLine(payload.commerce.city, payload.commerce.department);
 
   return `
     <!doctype html>
@@ -150,7 +174,7 @@ export function buildSaleReceiptEmailHtml(payload: SaleReceiptEmailPayload) {
                             <tr>
                               <td style="width: 33.33%; padding-right: 12px; vertical-align: top;">${renderDataRow("FECHA DE LA COMPRA", formatDate(payload.operationDate))}</td>
                               <td style="width: 33.33%; padding-right: 12px; vertical-align: top;">${renderDataRow("ID INTELIGENTE GENERADO", payload.operationCode)}</td>
-                              <td style="width: 33.33%; vertical-align: top;">${renderDataRow("ENTIDAD FINANCIADORA", FINANCING_ENTITY_LABEL)}</td>
+                              <td style="width: 33.33%; vertical-align: top;">${renderDataRow("ENTIDAD FINANCIADORA", payload.financialEntityLabel)}</td>
                             </tr>
                           </table>
                         </td>
@@ -159,39 +183,57 @@ export function buildSaleReceiptEmailHtml(payload: SaleReceiptEmailPayload) {
 
                     <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="margin-top: 28px;">
                       <tr>
-                        <td style="padding-right: 12px; vertical-align: top;">
-                          <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="border: 1px solid #d7e0ea; border-radius: 16px; overflow: hidden;">
-                            <tr>
-                              <td style="padding: 14px 18px; background: #e9f6ef; font-size: 16px; font-weight: 800; color: #1b5e20;">
-                                Información del Comercio Aliado
-                              </td>
-                            </tr>
-                            <tr>
-                              <td style="padding: 8px 18px 18px;">${[
-                                renderDataRow("NOMBRE DEL COMERCIO", OFFICIAL_COMMERCE_NAME),
-                                renderDataRow("NIT", OFFICIAL_COMMERCE_NIT),
-                                renderDataRow("DIRECCIÓN / UBICACIÓN", OFFICIAL_COMMERCE_ADDRESS),
-                              ].join("")}</td>
-                            </tr>
-                          </table>
+                        <td style="padding-bottom: 18px;">
+                          <div style="font-size: 16px; font-weight: 800; color: #002f54;">Información de la Operación</div>
                         </td>
-                        <td style="padding-left: 12px; vertical-align: top;">
-                          <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="border: 1px solid #d7e0ea; border-radius: 16px; overflow: hidden;">
+                      </tr>
+                      <tr>
+                        <td style="padding-right: 12px; vertical-align: top;">
+                          <table role="presentation" width="100%" cellspacing="0" cellpadding="0">
                             <tr>
-                              <td style="padding: 14px 18px; background: #e8f1fb; font-size: 16px; font-weight: 800; color: #0f4c81;">
-                                Información del Comprador
+                              <td style="width: 50%; padding-right: 12px; vertical-align: top;">
+                                <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="border: 1px solid #d7e0ea; border-radius: 16px; overflow: hidden;">
+                                  <tr>
+                                    <td style="padding: 14px 18px; background: #e9f6ef; font-size: 16px; font-weight: 800; color: #1b5e20;">
+                                      Comercio Aliado
+                                    </td>
+                                  </tr>
+                                  <tr>
+                                    <td style="padding: 8px 18px 18px;">
+                                      ${renderDataRow("Razón Social / Nombre Comercio", payload.commerce.businessName)}
+                                      ${renderCompactPair([
+                                        { label: "NIT", value: payload.commerce.nit },
+                                        { label: "Ciudad / Departamento", value: commerceLocation },
+                                      ])}
+                                    </td>
+                                  </tr>
+                                </table>
                               </td>
-                            </tr>
-                            <tr>
-                              <td style="padding: 8px 18px 18px;">${[
-                                renderDataRow("NOMBRE COMPLETO", payload.client.fullName),
-                                renderDataRow("Tipo y número de documento", `CC ${payload.client.documentNumber}`),
-                                renderDataRow("Celular", clientPhone),
-                                renderDataRow("Correo electrónico", payload.client.email),
-                                renderDataRow("Dirección", clientAddress),
-                                renderDataRow("Ciudad", clientCity),
-                                renderDataRow("Departamento", clientDepartment),
-                              ].join("")}</td>
+                              <td style="width: 50%; padding-left: 12px; vertical-align: top;">
+                                <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="border: 1px solid #d7e0ea; border-radius: 16px; overflow: hidden;">
+                                  <tr>
+                                    <td style="padding: 14px 18px; background: #e8f1fb; font-size: 16px; font-weight: 800; color: #0f4c81;">
+                                      Comprador
+                                    </td>
+                                  </tr>
+                                  <tr>
+                                    <td style="padding: 8px 18px 18px;">
+                                      ${renderCompactPair([
+                                        { label: "Nombre Completo", value: payload.client.fullName },
+                                        { label: "Documento", value: `CC ${payload.client.documentNumber}` },
+                                      ])}
+                                      ${renderCompactPair([
+                                        { label: "Celular", value: clientPhone },
+                                        { label: "Correo Electrónico", value: payload.client.email },
+                                      ])}
+                                      ${renderCompactPair([
+                                        { label: "Dirección", value: clientAddress },
+                                        { label: "Ciudad / Departamento", value: clientLocation },
+                                      ])}
+                                    </td>
+                                  </tr>
+                                </table>
+                              </td>
                             </tr>
                           </table>
                         </td>
