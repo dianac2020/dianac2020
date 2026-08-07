@@ -287,7 +287,7 @@ export function validateSaleItems(items: SaleItemDraftInput[]) {
   };
 }
 
-type FlatSaleSupportPayload = Partial<Record<SaleSupportKey, string | null | undefined>>;
+type FlatSaleSupportPayload = Partial<Record<SaleSupportKey, string | string[] | null | undefined>>;
 type NestedSaleSupportPayload = {
   global?: FlatSaleSupportPayload;
   items?: Array<{
@@ -303,6 +303,20 @@ type NormalizedSaleSupportPayload = {
     supportUrls: FlatSaleSupportPayload;
   }>;
 };
+
+function flattenSupportUrlsToStrings(raw: string | string[] | null | undefined): string[] {
+  if (raw == null) return [];
+  if (Array.isArray(raw)) {
+    return raw
+      .map((item) => (typeof item === "string" ? item.trim() : ""))
+      .filter((item) => Boolean(item));
+  }
+  if (typeof raw === "string") {
+    const trimmed = raw.trim();
+    return trimmed ? [trimmed] : [];
+  }
+  return [];
+}
 
 export function validateSaleSupportPayload(input: {
   items: SaleItemNormalized[];
@@ -352,21 +366,23 @@ export function validateSaleSupportPayload(input: {
   }> = [];
 
   for (const definition of globalDefinitions) {
-    const url = normalizedSupportPayload.global[definition.key]?.trim();
-    if (!url) {
+    const urls = flattenSupportUrlsToStrings(normalizedSupportPayload.global[definition.key]);
+    if (urls.length === 0) {
       return {
         success: false as const,
         error: `Debe cargar ${definition.label.toLowerCase()}`,
       };
     }
 
-    evidences.push({
-      key: definition.key,
-      label: definition.label,
-      url,
-      evidenceType: definition.evidenceType,
-      requiresGps: definition.requiresGps,
-    });
+    for (const url of urls) {
+      evidences.push({
+        key: definition.key,
+        label: definition.label,
+        url,
+        evidenceType: definition.evidenceType,
+        requiresGps: definition.requiresGps,
+      });
+    }
   }
 
   for (const [itemIndex, item] of input.items.entries()) {
@@ -379,21 +395,23 @@ export function validateSaleSupportPayload(input: {
       normalizedSupportPayload.items.find((entry) => entry.itemIndex === itemIndex)?.supportUrls ?? {};
 
     for (const definition of itemSpecificDefinitions) {
-      const url = itemSupportUrls[definition.key]?.trim();
-      if (!url) {
+      const urls = flattenSupportUrlsToStrings(itemSupportUrls[definition.key]);
+      if (urls.length === 0) {
         return {
           success: false as const,
           error: `Debe cargar ${definition.label.toLowerCase()} del ítem ${itemIndex + 1} (${item.businessLine})`,
         };
       }
 
-      evidences.push({
-        key: definition.key,
-        label: `${definition.label} ${itemIndex + 1}`,
-        url,
-        evidenceType: definition.evidenceType,
-        requiresGps: definition.requiresGps,
-      });
+      for (const url of urls) {
+        evidences.push({
+          key: definition.key,
+          label: `${definition.label} ${itemIndex + 1}`,
+          url,
+          evidenceType: definition.evidenceType,
+          requiresGps: definition.requiresGps,
+        });
+      }
     }
   }
 

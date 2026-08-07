@@ -17,6 +17,7 @@ import { createSale } from "@/app/actions";
 import { uploadFileToS3 } from "@/lib/upload-to-s3";
 import { Badge } from "@/components/ui/badge";
 import { Loader2, Plus, Trash2 } from "lucide-react";
+import { MultiPhotoField } from "@/components/ui/multi-photo-field";
 import { SALE_BUSINESS_LINE_OPTIONS } from "@/lib/sale-business-lines";
 import { DEFAULT_FINANCIAL_ENTITY, FINANCIAL_ENTITY_OPTIONS, getFinancialEntityLabel } from "@/lib/financial-entities";
 import {
@@ -99,15 +100,42 @@ export function SaleForm({
       unitValue: string;
     }>
   >([createEmptyItem("1")]);
-  const [supportFiles, setSupportFiles] = useState<Record<string, File | null>>({});
+  const [multiSupportFiles, setMultiSupportFiles] = useState<Record<string, File[]>>({});
   const supportInputRefs = useRef<Record<string, HTMLInputElement | null>>({});
 
   useEffect(() => {
     setIsMounted(true);
   }, []);
 
+  function setMultiSupportFilesForKey(key: string, next: File[]) {
+    setMultiSupportFiles((current) => ({
+      ...current,
+      [key]: next,
+    }));
+  }
+
+  function getSupportFirstFileOrNull(key: string): File | null {
+    const list = multiSupportFiles[key];
+    if (!list || list.length === 0) return null;
+    return list[0] ?? null;
+  }
+
   async function uploadEvidence(file: File, folder: string) {
     return uploadFileToS3(file, folder);
+  }
+
+  async function uploadManyEvidencesInFolder(list: File[], folder: string): Promise<string[]> {
+    if (list.length === 0) return [];
+    const uploads = await Promise.all(
+      list.map((file) => uploadEvidence(file, folder)),
+    );
+    return uploads.map((u) => u.url);
+  }
+
+  function flattenUploadedUrlsToPayloadFormat(urls: string[]): string | string[] | null {
+    if (urls.length === 0) return null;
+    if (urls.length === 1) return urls[0];
+    return urls;
   }
 
   const computedItems = useMemo(
@@ -253,7 +281,10 @@ export function SaleForm({
   }, [clientCcState, clientPhoneState, contractAccountState, isDigitalWallet]);
 
   const gpsIsRequired = globalSupportDefinitions.some((definition) => definition.requiresGps);
-  const hasAllRequiredSupports = requiredSupportInputNames.every((inputName) => Boolean(supportFiles[inputName]?.name));
+  const hasAllRequiredSupports = requiredSupportInputNames.every((inputName) => {
+    const list = multiSupportFiles[inputName];
+    return Boolean(list && list.length > 0 && list.every((file) => Boolean(file?.name)));
+  });
   const isSubmitEnabled =
     requiredSupportInputNames.length > 0 &&
     hasAllRequiredSupports &&
@@ -312,7 +343,7 @@ export function SaleForm({
   }, []);
 
   useEffect(() => {
-    setSupportFiles((current) => {
+    setMultiSupportFiles((current) => {
       const nextEntries = Object.entries(current).filter(([key]) =>
         requiredSupportInputNames.includes(key),
       );
@@ -330,7 +361,7 @@ export function SaleForm({
         }
       }
 
-      return Object.fromEntries(nextEntries) as Record<string, File | null>;
+      return Object.fromEntries(nextEntries) as Record<string, File[]>;
     });
   }, [requiredSupportInputNames]);
 
@@ -395,17 +426,17 @@ export function SaleForm({
 
       const globalSupportFilesToUpload = globalSupportDefinitions.map((definition) => {
         const inputName = buildSaleSupportInputName(definition.key);
-        const file = formData.get(inputName) as File | null;
-        return { definition, file, inputName, label: definition.label };
+        const list = multiSupportFiles[inputName] ?? [];
+        return { definition, files: list, inputName, label: definition.label };
       });
 
       const itemSupportFilesToUpload = itemSupportGroups.flatMap((group) =>
         group.definitions.map((definition) => {
           const inputName = buildSaleItemSupportInputName(group.itemId, definition.key);
-          const file = formData.get(inputName) as File | null;
+          const list = multiSupportFiles[inputName] ?? [];
           return {
             definition,
-            file,
+            files: list,
             inputName,
             itemIndex: group.itemIndex - 1,
             label: `${definition.label} ${group.itemIndex} (${group.businessLine})`,
@@ -415,7 +446,7 @@ export function SaleForm({
 
       const supportFilesToUpload = [...globalSupportFilesToUpload, ...itemSupportFilesToUpload];
 
-      const missingSupport = supportFilesToUpload.find(({ file }) => !file?.name);
+      const missingSupport = supportFilesToUpload.find(({ files }) => files.length === 0);
       if (missingSupport) {
         setLoading(false);
         toast.error(`Debe cargar ${missingSupport.label.toLowerCase()}`);
@@ -423,7 +454,9 @@ export function SaleForm({
       }
 
       const maxBytes = 10 * 1024 * 1024;
-      const oversizedSupport = supportFilesToUpload.find(({ file }) => (file?.size ?? 0) > maxBytes);
+      const oversizedSupport = supportFilesToUpload.find(({ files }) =>
+        files.some((file) => (file?.size ?? 0) > maxBytes),
+      );
       if (oversizedSupport) {
         setLoading(false);
         toast.error("Cada soporte debe pesar máximo 10MB");
@@ -436,11 +469,15 @@ export function SaleForm({
         return;
       }
 
-      const uploadedSupports = await Promise.all(
-        supportFilesToUpload.map(async ({ definition, file, inputName }) => ({
+      const uploadedSupportsWithUrls = await Promise.all(
+        supportFilesToUpload.map(async ({ definition, files, inputName }) => ({
           key: definition.key,
           inputName,
-          upload: await uploadEvidence(file as File, definition.folder),
+          itemIndex:
+            inputName.startsWith("support_item_")
+              ? itemSupportFilesToUpload.find((candidate) => candidate.inputName === inputName)?.itemIndex
+              : undefined,
+          urls: await uploadManyEvidencesInFolder(files, definition.folder),
         })),
       );
 
@@ -448,22 +485,19 @@ export function SaleForm({
         formData.delete(supportFile.inputName);
       }
 
-      const globalSupportPayload = Object.fromEntries(
-        uploadedSupports
+      const globalSupportPayload: Partial<Record<SaleSupportKey, string | string[] | null>> = Object.fromEntries(
+        uploadedSupportsWithUrls
           .filter(({ inputName }) => inputName.startsWith("support_") && !inputName.startsWith("support_item_"))
-          .map(({ key, upload }) => [key, upload.url]),
+          .map(({ key, urls }) => [key, flattenUploadedUrlsToPayloadFormat(urls)]),
       );
 
-      const itemSupportPayloadMap = new Map<number, Partial<Record<SaleSupportKey, string>>>();
-      for (const uploadedSupport of uploadedSupports) {
-        const itemSupport = itemSupportFilesToUpload.find((candidate) => candidate.definition.key === uploadedSupport.key && candidate.inputName === uploadedSupport.inputName);
-        if (!itemSupport) {
-          continue;
-        }
+      const itemSupportPayloadMap = new Map<number, Partial<Record<SaleSupportKey, string | string[] | null>>>();
+      for (const uploadedSupport of uploadedSupportsWithUrls) {
+        if (typeof uploadedSupport.itemIndex !== "number") continue;
 
-        const currentItemSupports = itemSupportPayloadMap.get(itemSupport.itemIndex) ?? {};
-        currentItemSupports[itemSupport.definition.key] = uploadedSupport.upload.url;
-        itemSupportPayloadMap.set(itemSupport.itemIndex, currentItemSupports);
+        const currentItemSupports = itemSupportPayloadMap.get(uploadedSupport.itemIndex) ?? {};
+        currentItemSupports[uploadedSupport.key] = flattenUploadedUrlsToPayloadFormat(uploadedSupport.urls);
+        itemSupportPayloadMap.set(uploadedSupport.itemIndex, currentItemSupports);
       }
 
       formData.set(
@@ -501,7 +535,7 @@ export function SaleForm({
         formRef.current?.reset();
         nextItemIdRef.current = 2;
         setItems([createEmptyItem("1")]);
-        setSupportFiles({});
+        setMultiSupportFiles({});
         for (const input of Object.values(supportInputRefs.current)) {
           if (input) {
             input.value = "";
@@ -896,35 +930,24 @@ export function SaleForm({
                     <div className="grid gap-4 md:grid-cols-2">
                       {globalSupportDefinitions.map((definition) => {
                         const inputName = buildSaleSupportInputName(definition.key);
+                        const filePrefix = definition.folder.replace(/[^a-zA-Z0-9]/g, "-");
 
                         return (
                           <div key={definition.key} className="grid gap-2">
-                            <Label htmlFor={inputName}>{definition.label}</Label>
-                            {(() => {
-                              const enforceRealtimeCamera = definition.accept === "image/*";
-                              return (
-                            <Input
-                              id={inputName}
-                              name={inputName}
-                              type="file"
-                              accept={definition.accept}
-                              capture={enforceRealtimeCamera ? "environment" : undefined}
-                              required
-                              ref={(element) => {
-                                supportInputRefs.current[inputName] = element;
-                              }}
-                              onChange={(event) =>
-                                setSupportFiles((current) => ({
-                                  ...current,
-                                  [inputName]: event.target.files?.[0] ?? null,
-                                }))
+                            <MultiPhotoField
+                              label={definition.label}
+                              description={`Toma la fotografía de ${definition.label.toLowerCase()} directamente con tu cámara. Permite múltiples páginas.`}
+                              filePrefix={filePrefix}
+                              allowFileUpload={false}
+                              multiple
+                              onChange={(next) => setMultiSupportFilesForKey(inputName, next)}
+                              helperTextPending={`Falta tomar fotografía de ${definition.label.toLowerCase()}.`}
+                              helperTextReady={(count) =>
+                                count === 1
+                                  ? `1 foto de ${definition.label.toLowerCase()} lista.`
+                                  : `${count} fotos de ${definition.label.toLowerCase()} listas.`
                               }
                             />
-                              );
-                            })()}
-                            <p className="text-xs text-muted-foreground">
-                              {supportFiles[inputName]?.name || "Aún no se ha seleccionado archivo"}
-                            </p>
                           </div>
                         );
                       })}
@@ -940,35 +963,24 @@ export function SaleForm({
                         group.definitions.map((definition) => {
                           const inputName = buildSaleItemSupportInputName(group.itemId, definition.key);
                           const label = `${definition.label} ${group.itemIndex} (${group.businessLine})`;
+                          const filePrefix = definition.folder.replace(/[^a-zA-Z0-9]/g, "-");
 
                           return (
                             <div key={inputName} className="grid gap-2">
-                              <Label htmlFor={inputName}>{label}</Label>
-                              {(() => {
-                                const enforceRealtimeCamera = definition.accept === "image/*";
-                                return (
-                              <Input
-                                id={inputName}
-                                name={inputName}
-                                type="file"
-                                accept={definition.accept}
-                                capture={enforceRealtimeCamera ? "environment" : undefined}
-                                required
-                                ref={(element) => {
-                                  supportInputRefs.current[inputName] = element;
-                                }}
-                                onChange={(event) =>
-                                  setSupportFiles((current) => ({
-                                    ...current,
-                                    [inputName]: event.target.files?.[0] ?? null,
-                                  }))
+                              <MultiPhotoField
+                                label={label}
+                                description={`Toma la fotografía directamente con tu cámara. Permite múltiples páginas.`}
+                                filePrefix={filePrefix}
+                                allowFileUpload={false}
+                                multiple
+                                onChange={(next) => setMultiSupportFilesForKey(inputName, next)}
+                                helperTextPending={`Falta tomar fotografía de ${definition.label.toLowerCase()} del ítem ${group.itemIndex}.`}
+                                helperTextReady={(count) =>
+                                  count === 1
+                                    ? `1 foto lista de ${definition.label.toLowerCase()} (ítem ${group.itemIndex}).`
+                                    : `${count} fotos listas de ${definition.label.toLowerCase()} (ítem ${group.itemIndex}).`
                                 }
                               />
-                                );
-                              })()}
-                              <p className="text-xs text-muted-foreground">
-                                {supportFiles[inputName]?.name || "Aún no se ha seleccionado archivo"}
-                              </p>
                             </div>
                           );
                         }),

@@ -1680,12 +1680,12 @@ export async function createSale(formData: FormData) {
   }
 
   let parsedSupportUrls:
-    | Partial<Record<SaleSupportKey, string | null>>
+    | Partial<Record<SaleSupportKey, string | string[] | null | undefined>>
     | {
-        global?: Partial<Record<SaleSupportKey, string | null>>;
+        global?: Partial<Record<SaleSupportKey, string | string[] | null | undefined>>;
         items?: Array<{
           itemIndex: number;
-          supportUrls?: Partial<Record<SaleSupportKey, string | null>>;
+          supportUrls?: Partial<Record<SaleSupportKey, string | string[] | null | undefined>>;
         }>;
       } = {};
   if (supportDocumentsRaw) {
