@@ -17,6 +17,7 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { MultiPhotoField } from "@/components/ui/multi-photo-field";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import {
   ADVISOR_RADICATION_DOCUMENTS,
@@ -96,8 +97,27 @@ export function AdvisorCommerceOnboardingDialog({
     ...EMPTY_FORM,
     advisorCode: currentAdvisorCode?.trim() ?? "",
   }));
-  const [files, setFiles] = useState<Record<string, File | null>>({});
+  const [multiFiles, setMultiFiles] = useState<Record<string, File[]>>(() => ({}));
+  const [bankCertificationPdfFile, setBankCertificationPdfFile] = useState<File | null>(null);
+  const [bankCertificationPhotos, setBankCertificationPhotos] = useState<File[]>([]);
   const isAdvisorMode = mode === "ADVISOR";
+
+  function getSingleFileBackwardCompat(key: string): File | null {
+    const list = multiFiles[key];
+    if (!list || list.length === 0) return null;
+    return list[0] ?? null;
+  }
+
+  function isDocumentReady(key: string): boolean {
+    const list = multiFiles[key];
+    return Boolean(list && list.length > 0);
+  }
+
+  const isBankCertificationReady = useMemo(() => {
+    const hasPdf = Boolean(bankCertificationPdfFile);
+    const hasPhotos = bankCertificationPhotos.length > 0;
+    return hasPdf || hasPhotos;
+  }, [bankCertificationPdfFile, bankCertificationPhotos]);
 
   const missingFields = useMemo(() => {
     const missing: string[] = [];
@@ -123,23 +143,45 @@ export function AdvisorCommerceOnboardingDialog({
 
   const missingDocuments = useMemo(() => {
     const missing: string[] = ADVISOR_RADICATION_DOCUMENTS.filter(
-      (document) => !files[document.key],
+      (document) => !isDocumentReady(document.key),
     ).map((document) => document.label);
-    if (!files[BANK_CERTIFICATION_ATTACHMENT_TYPE]) {
+    if (!isBankCertificationReady) {
       missing.push("Certificación bancaria");
     }
     return missing;
-  }, [files]);
+  }, [isBankCertificationReady]);
 
   const canSubmit = missingFields.length === 0 && missingDocuments.length === 0 && !loading;
+
+  function setMultiFilesForKey(key: string, next: File[]) {
+    setMultiFiles((current) => ({
+      ...current,
+      [key]: next,
+    }));
+  }
 
   function resetState() {
     setForm({
       ...EMPTY_FORM,
       advisorCode: currentAdvisorCode?.trim() ?? "",
     });
-    setFiles({});
+    setMultiFiles({});
+    setBankCertificationPdfFile(null);
+    setBankCertificationPhotos([]);
     setLoading(false);
+  }
+
+  async function uploadManyFilesInFolder(list: File[], folder: string, baseKey: string): Promise<Array<{ key: string; url: string }>> {
+    if (list.length === 0) return [];
+    const uploads = await Promise.all(
+      list.map(async (file, index) => {
+        const suffix = list.length > 1 ? `-${String(index + 1).padStart(2, "0")}` : "";
+        const key = `${baseKey}${suffix}`;
+        const upload = await uploadFileToS3(file, `${folder}/${key}`);
+        return { key, url: upload.url };
+      }),
+    );
+    return uploads;
   }
 
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
@@ -164,44 +206,53 @@ export function AdvisorCommerceOnboardingDialog({
         form.nit,
       );
 
-      const uploads = await Promise.all(
-        [...ADVISOR_RADICATION_DOCUMENTS, {
-          key: BANK_CERTIFICATION_ATTACHMENT_TYPE,
-          label: "Certificación bancaria",
-        }].map(async (document) => {
-          const file = files[document.key];
-          if (!file) {
-            throw new Error(`Falta cargar ${document.label}`);
-          }
-          if (
-            document.key === BANK_CERTIFICATION_ATTACHMENT_TYPE &&
-            !file.name.toLowerCase().endsWith(".pdf")
-          ) {
-            throw new Error("La certificación bancaria debe cargarse en formato PDF");
-          }
+      const legalUploads = (
+        await Promise.all(
+          ADVISOR_RADICATION_DOCUMENTS.map(async (document) => {
+            const list = multiFiles[document.key] ?? [];
+            if (list.length === 0) {
+              throw new Error(`Falta cargar ${document.label}`);
+            }
+            return uploadManyFilesInFolder(list, uploadFolder, document.key);
+          }),
+        )
+      ).flat();
 
-          const upload = await uploadFileToS3(file, `${uploadFolder}/${document.key}`);
-          return {
-            key: document.key,
-            url: upload.url,
-          };
-        }),
-      );
+      const pdfFile = bankCertificationPdfFile;
+      const photos = bankCertificationPhotos;
+      if (!pdfFile && photos.length === 0) {
+        throw new Error("Falta cargar la certificación bancaria. Súbela en PDF o toma fotografía de ella.");
+      }
+      if (pdfFile && !pdfFile.name.toLowerCase().endsWith(".pdf")) {
+        throw new Error("El archivo de certificación bancaria cargado debe ser formato PDF.");
+      }
 
-      const optionalUploads = await Promise.all(
-        ADVISOR_OPTIONAL_RADICATION_DOCUMENTS.map(async (document) => {
-          const file = files[document.key];
-          if (!file) {
-            return null;
-          }
+      let bankCertificationUploads: Array<{ key: string; url: string }> = [];
+      if (pdfFile && photos.length === 0) {
+        const upload = await uploadFileToS3(pdfFile, `${uploadFolder}/${BANK_CERTIFICATION_ATTACHMENT_TYPE}`);
+        bankCertificationUploads = [{ key: BANK_CERTIFICATION_ATTACHMENT_TYPE, url: upload.url }];
+      } else if (!pdfFile && photos.length > 0) {
+        const photoUploads = await uploadManyFilesInFolder(photos, uploadFolder, BANK_CERTIFICATION_ATTACHMENT_TYPE);
+        bankCertificationUploads = photoUploads;
+      } else if (pdfFile && photos.length > 0) {
+        const pdfUpload = await uploadFileToS3(pdfFile, `${uploadFolder}/${BANK_CERTIFICATION_ATTACHMENT_TYPE}`);
+        const photoSuffixed = await uploadManyFilesInFolder(photos, uploadFolder, `${BANK_CERTIFICATION_ATTACHMENT_TYPE}-FOTO`);
+        bankCertificationUploads = [pdfUpload, ...photoSuffixed];
+      }
 
-          const upload = await uploadFileToS3(file, `${uploadFolder}/${document.key}`);
-          return {
-            key: document.key,
-            url: upload.url,
-          };
-        }),
-      );
+      const uploads = [...legalUploads, ...bankCertificationUploads];
+
+      const optionalUploads = (
+        await Promise.all(
+          ADVISOR_OPTIONAL_RADICATION_DOCUMENTS.map(async (document) => {
+            const list = multiFiles[document.key] ?? [];
+            if (list.length === 0) {
+              return [];
+            }
+            return uploadManyFilesInFolder(list, uploadFolder, document.key);
+          }),
+        )
+      ).flat();
 
       const submission = new FormData();
       const redescuentoPctInput = Number.parseFloat(form.redescuentoPct);
@@ -234,9 +285,7 @@ export function AdvisorCommerceOnboardingDialog({
         submission.set(`${upload.key}_URL`, upload.url);
       }
       for (const upload of optionalUploads) {
-        if (upload) {
-          submission.set(`${upload.key}_URL`, upload.url);
-        }
+        submission.set(`${upload.key}_URL`, upload.url);
       }
 
       const result = await createCommerce(submission);
@@ -543,76 +592,111 @@ export function AdvisorCommerceOnboardingDialog({
 
             <div className="mt-4 grid gap-4 md:grid-cols-2">
               {ADVISOR_RADICATION_DOCUMENTS.map((document) => {
-                const selectedFile = files[document.key];
+                const fileList = multiFiles[document.key] ?? [];
+                const isReady = fileList.length > 0;
                 return (
                   <div key={document.key} className="grid gap-2 rounded-lg border border-border bg-background p-3">
-                    <Label htmlFor={document.key}>{document.label}</Label>
-                    <Input
-                      id={document.key}
-                      type="file"
-                      accept=".pdf,image/*"
-                      required
-                      onChange={(event) =>
-                        setFiles((current) => ({
-                          ...current,
-                          [document.key]: event.target.files?.[0] ?? null,
-                        }))
-                      }
+                    <MultiPhotoField
+                      label={document.label}
+                      description={`Toma la fotografía de ${document.label}. Permite múltiples páginas.`}
+                      filePrefix={document.key.toLowerCase()}
+                      accept="image/*,.jpg,.jpeg,.png"
+                      allowFileUpload={false}
+                      multiple
+                      onChange={(next) => setMultiFilesForKey(document.key, next)}
+                      helperTextPending={`Falta tomar fotografía de ${document.label}.`}
+                      helperTextReady={(count) => `${count} página${count === 1 ? "" : "s"} de ${document.label} lista${count === 1 ? "" : "s"}.`}
                     />
                     <p className="text-xs text-muted-foreground">
-                      {selectedFile ? `Archivo listo: ${selectedFile.name}` : "Archivo pendiente por seleccionar."}
+                      {isReady
+                        ? `Listo: ${fileList.map((f) => f.name).join(", ")}`
+                        : `Falta fotografía de ${document.label}.`}
                     </p>
                   </div>
                 );
               })}
-              <div className="grid gap-2 rounded-lg border border-border bg-background p-3">
-                <Label htmlFor={BANK_CERTIFICATION_ATTACHMENT_TYPE}>Certificación bancaria (PDF)</Label>
-                <Input
-                  id={BANK_CERTIFICATION_ATTACHMENT_TYPE}
-                  type="file"
-                  accept=".pdf,application/pdf"
-                  required
-                  onChange={(event) =>
-                    setFiles((current) => ({
-                      ...current,
-                      [BANK_CERTIFICATION_ATTACHMENT_TYPE]: event.target.files?.[0] ?? null,
-                    }))
-                  }
-                />
-                <p className="text-xs text-muted-foreground">
-                  {files[BANK_CERTIFICATION_ATTACHMENT_TYPE]
-                    ? `Archivo listo: ${files[BANK_CERTIFICATION_ATTACHMENT_TYPE]?.name}`
-                    : "Archivo pendiente por seleccionar."}
-                </p>
+              <div className="grid gap-2 rounded-lg border border-border bg-background p-3 md:col-span-2">
+                <Label>Certificación bancaria (Fotografía o PDF)</Label>
+                <div className="grid gap-3">
+                  <MultiPhotoField
+                    label="Fotografiar certificación"
+                    description="Toma 1 o varias fotos de las páginas de la certificación directamente con tu cámara."
+                    filePrefix={`${BANK_CERTIFICATION_ATTACHMENT_TYPE.toLowerCase()}-foto`}
+                    accept="image/*,.jpg,.jpeg,.png"
+                    allowFileUpload={false}
+                    multiple
+                    onChange={setBankCertificationPhotos}
+                    helperTextPending="Fotografía pendiente por tomar."
+                    helperTextReady={(count) => `${count} foto${count === 1 ? "" : "s"} de certificación lista${count === 1 ? "" : "s"}.`}
+                  />
+                  <div className="grid gap-2 border-t border-dashed border-border pt-3">
+                    <Label htmlFor={`${BANK_CERTIFICATION_ATTACHMENT_TYPE}-pdf`}>Subir certificación en PDF</Label>
+                    <Input
+                      id={`${BANK_CERTIFICATION_ATTACHMENT_TYPE}-pdf`}
+                      type="file"
+                      accept=".pdf,application/pdf"
+                      onChange={(event) =>
+                        setBankCertificationPdfFile(event.target.files?.[0] ?? null)
+                      }
+                    />
+                    <p className="text-xs text-muted-foreground">
+                      {bankCertificationPdfFile
+                        ? `PDF listo: ${bankCertificationPdfFile.name}`
+                        : "PDF pendiente por seleccionar (no es obligatorio si ya tomaste fotografía)."}
+                    </p>
+                    <p className="text-xs text-sky-700 bg-sky-50 border border-sky-200 rounded-md px-3 py-2">
+                      Regla: sube el PDF <span className="font-semibold">O</span> toma fotografías.{" "}
+                      <span className="font-semibold">Solo necesitas 1 de las 2 opciones</span>, pero
+                      puedes adjuntar ambas si lo deseas para mayor trazabilidad.
+                    </p>
+                  </div>
+                </div>
               </div>
             </div>
 
             {ADVISOR_OPTIONAL_RADICATION_DOCUMENTS.length > 0 && (
               <div className="mt-4 grid gap-4 md:grid-cols-2">
                 {ADVISOR_OPTIONAL_RADICATION_DOCUMENTS.map((document) => {
-                  const selectedFile = files[document.key];
+                  const file = getSingleFileBackwardCompat(document.key);
                   const optionalLabel =
                     document.key === "FOTO_FACHADA"
                       ? "Foto de la Fachada del Comercio (Opcional)"
                       : `${document.label} (Opcional)`;
+
+                  if (document.key === "FOTO_FACHADA") {
+                    return (
+                      <div key={document.key} className="grid gap-2 rounded-lg border border-border bg-background p-3 md:col-span-2">
+                        <MultiPhotoField
+                          label={optionalLabel}
+                          description="Toma la fotografía de la fachada directamente con tu cámara."
+                          filePrefix="foto-fachada"
+                          accept="image/*,.jpg,.jpeg,.png"
+                          allowFileUpload={false}
+                          multiple
+                          onChange={(photos) => setMultiFilesForKey(document.key, photos)}
+                          helperTextPending="Puede adjuntar esta foto si ya cuenta con la fachada del comercio. No es obligatoria."
+                          helperTextReady={(count) => `${count} foto${count === 1 ? "" : "s"} de fachada lista${count === 1 ? "" : "s"}.`}
+                        />
+                        <p className="text-xs text-muted-foreground">
+                          {file ? `Archivo principal listo para subir: ${file.name}` : "Usa el botón Tomar fotografía para capturar la fachada en tiempo real."}
+                        </p>
+                      </div>
+                    );
+                  }
+
                   return (
                     <div key={document.key} className="grid gap-2 rounded-lg border border-border bg-background p-3 md:col-span-2">
                       <Label htmlFor={document.key}>{optionalLabel}</Label>
                       <Input
                         id={document.key}
                         type="file"
-                        accept=".pdf,image/*"
+                        accept="image/*,.jpg,.jpeg,.png,.pdf"
                         onChange={(event) =>
-                          setFiles((current) => ({
-                            ...current,
-                            [document.key]: event.target.files?.[0] ?? null,
-                          }))
+                          setMultiFilesForKey(document.key, event.target.files ? Array.from(event.target.files).slice(0, 1) : [])
                         }
                       />
                       <p className="text-xs text-muted-foreground">
-                        {selectedFile
-                          ? `Archivo listo: ${selectedFile.name}`
-                          : "Puede adjuntar este soporte si ya cuenta con la foto de la fachada."}
+                        {file ? `Listo: ${file.name}` : "Puede adjuntar este soporte si lo tiene disponible."}
                       </p>
                     </div>
                   );
