@@ -709,7 +709,7 @@ export function AdvisorCommerceOnboardingDialog({
             <div className="text-sm text-muted-foreground">
               {ADVISOR_RADICATION_DOCUMENTS.length + 1 - missingDocuments.length}/{ADVISOR_RADICATION_DOCUMENTS.length + 1} documentos listos
             </div>
-            <Button type="submit" disabled={loading}>
+            <Button type="submit" disabled={!canSubmit || loading}>
               {loading ? "Subiendo a S3 y enviando..." : "Enviar Radicación"}
             </Button>
           </DialogFooter>
