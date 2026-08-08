@@ -5,6 +5,12 @@ import { getCurrentUser } from "@/app/auth-actions";
 import { redirect } from "next/navigation";
 import { buildAdvisorDisplayLabel } from "@/lib/advisors";
 import { ADVISOR_COMPATIBLE_ROLES, isAdvisorRole } from "@/lib/role-access";
+import {
+  DEFAULT_FINANCIAL_ENTITY,
+  FINANCIAL_ENTITY_OPTIONS,
+  mergeFinancialEntityFilterOptions,
+  type FinancialEntityFilterOption,
+} from "@/lib/financial-entities";
 
 const COMMERCES_PAGE_SIZE = 10;
 
@@ -98,6 +104,15 @@ export default async function CommercesPage({
     })),
   }));
 
+  const commerceFinancialEntityDistinctValues = commerces
+    .map((commerce) => (commerce.financialEntity || DEFAULT_FINANCIAL_ENTITY).trim())
+    .filter((value) => Boolean(value));
+  const mergedEntityOptions = mergeFinancialEntityFilterOptions(commerceFinancialEntityDistinctValues);
+  const hasAllOption = mergedEntityOptions.some((option) => option.value === "ALL");
+  const financialEntityOptions: FinancialEntityFilterOption[] = hasAllOption
+    ? mergedEntityOptions
+    : [{ value: "ALL", label: "Todas" } satisfies FinancialEntityFilterOption, ...mergedEntityOptions];
+
   return (
     <div className="space-y-6">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -124,7 +139,6 @@ export default async function CommercesPage({
               currentAdvisorCode={user.codigoAsesor ?? null}
               mode="ADMIN"
               advisorOptions={adminAdvisorOptions}
-              triggerLabel="Nuevo Comercio"
             />
           )}
         </div>
@@ -139,6 +153,7 @@ export default async function CommercesPage({
         pageSize={COMMERCES_PAGE_SIZE}
         statusOptions={STATUS_OPTIONS}
         stageOptions={STAGE_OPTIONS}
+        financialEntityOptions={financialEntityOptions}
         userRole={user.role}
         currentUserId={user.id}
         currentAdvisorCode={user.codigoAsesor ?? null}

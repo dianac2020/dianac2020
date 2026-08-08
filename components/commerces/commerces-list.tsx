@@ -53,6 +53,7 @@ export type CommerceListItem = {
   businessLine: string;
   redescuentoPct: number;
   attachments: CommerceAttachmentItem[];
+  createdAt?: string | Date | null;
 };
 
 type CommercesListProps = {
@@ -64,6 +65,7 @@ type CommercesListProps = {
   pageSize: number;
   statusOptions: readonly FilterOption[];
   stageOptions: readonly FilterOption[];
+  financialEntityOptions: readonly FilterOption[];
   userRole: string;
   currentUserId: string;
   currentAdvisorCode: string | null;
@@ -86,6 +88,7 @@ export function CommercesList({
   pageSize,
   statusOptions,
   stageOptions,
+  financialEntityOptions,
   userRole,
   currentUserId,
   currentAdvisorCode,
@@ -94,6 +97,9 @@ export function CommercesList({
   const [query, setQuery] = useState(initialQuery);
   const [status, setStatus] = useState(initialStatus);
   const [stage, setStage] = useState(initialStage);
+  const [financialEntity, setFinancialEntity] = useState<string>("ALL");
+  const [dateFrom, setDateFrom] = useState<string>("");
+  const [dateTo, setDateTo] = useState<string>("");
   const [filteredCommerces, setFilteredCommerces] = useState<CommerceListItem[]>(commerces);
   const [currentPage, setCurrentPage] = useState(Math.max(1, initialPage));
 
@@ -103,6 +109,9 @@ export function CommercesList({
       query: string;
       status: string;
       stage: string;
+      financialEntity: string;
+      dateFrom: string;
+      dateTo: string;
     },
     resetPage = true,
   ) => {
@@ -111,8 +120,15 @@ export function CommercesList({
     const activeQuery = nextFilters?.query ?? query;
     const activeStatus = nextFilters?.status ?? status;
     const activeStage = nextFilters?.stage ?? stage;
+    const activeFinancialEntity = nextFilters?.financialEntity ?? financialEntity;
+    const activeDateFrom = nextFilters?.dateFrom ?? dateFrom;
+    const activeDateTo = nextFilters?.dateTo ?? dateTo;
     const normalizedQuery = normalizeFilterText(activeQuery);
     const normalizedStage = normalizeFilterText(activeStage);
+    const normalizedFinancialEntityFilter = normalizeFilterText(activeFinancialEntity);
+
+    const fromDateObj = activeDateFrom ? new Date(activeDateFrom + "T00:00:00") : null;
+    const toDateObj = activeDateTo ? new Date(activeDateTo + "T23:59:59.999") : null;
 
     const result = commerces.filter((commerce) => {
       const matchesQuery =
@@ -124,7 +140,18 @@ export function CommercesList({
       const commerceStage = normalizeFilterText(getCommerceStageLabel(commerce.onboardingStep, commerce.status));
       const matchesStage = activeStage === "ALL" || commerceStage === normalizedStage;
 
-      return matchesQuery && matchesStatus && matchesStage;
+      const commerceFinancialEntity = normalizeFilterText(
+        getFinancialEntityLabel(commerce.financialEntity ?? null),
+      );
+      const matchesFinancialEntity =
+        activeFinancialEntity === "ALL" || commerceFinancialEntity === normalizedFinancialEntityFilter;
+
+      const createdAt = commerce.createdAt ? new Date(commerce.createdAt) : null;
+      const matchesFrom = !fromDateObj || (createdAt !== null && createdAt.getTime() >= fromDateObj.getTime());
+      const matchesTo = !toDateObj || (createdAt !== null && createdAt.getTime() <= toDateObj.getTime());
+      const matchesDates = matchesFrom && matchesTo;
+
+      return matchesQuery && matchesStatus && matchesStage && matchesFinancialEntity && matchesDates;
     });
 
     setFilteredCommerces(result);
@@ -137,6 +164,9 @@ export function CommercesList({
     setQuery("");
     setStatus("ALL");
     setStage("ALL");
+    setFinancialEntity("ALL");
+    setDateFrom("");
+    setDateTo("");
     setFilteredCommerces(commerces);
     setCurrentPage(1);
   };
@@ -151,6 +181,9 @@ export function CommercesList({
       query: initialQuery,
       status: initialStatus,
       stage: initialStage,
+      financialEntity: "ALL",
+      dateFrom: "",
+      dateTo: "",
     }, false);
   }, [commerces, initialPage, initialQuery, initialStage, initialStatus]);
 
@@ -217,11 +250,18 @@ export function CommercesList({
             query={query}
             status={status}
             stage={stage}
+            financialEntity={financialEntity}
+            dateFrom={dateFrom}
+            dateTo={dateTo}
             statusOptions={statusOptions}
             stageOptions={stageOptions}
+            financialEntityOptions={financialEntityOptions}
             onQueryChange={setQuery}
             onStatusChange={setStatus}
             onStageChange={setStage}
+            onFinancialEntityChange={setFinancialEntity}
+            onDateFromChange={setDateFrom}
+            onDateToChange={setDateTo}
             onApply={applyFilters}
             onClear={clearFilters}
             onExport={advisorRole ? undefined : () => handleExport("xlsx")}

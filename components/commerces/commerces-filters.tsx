@@ -13,11 +13,18 @@ type CommercesFiltersProps = {
   query: string;
   status: string;
   stage: string;
+  financialEntity: string;
+  dateFrom: string;
+  dateTo: string;
   statusOptions: readonly FilterOption[];
   stageOptions: readonly FilterOption[];
+  financialEntityOptions: readonly FilterOption[];
   onQueryChange: (value: string) => void;
   onStatusChange: (value: string) => void;
   onStageChange: (value: string) => void;
+  onFinancialEntityChange: (value: string) => void;
+  onDateFromChange: (value: string) => void;
+  onDateToChange: (value: string) => void;
   onApply: (event: FormEvent<HTMLFormElement>) => void;
   onClear: () => void;
   onExport?: () => void;
@@ -27,21 +34,34 @@ export function CommercesFilters({
   query,
   status,
   stage,
+  financialEntity,
+  dateFrom,
+  dateTo,
   statusOptions,
   stageOptions,
+  financialEntityOptions,
   onQueryChange,
   onStatusChange,
   onStageChange,
+  onFinancialEntityChange,
+  onDateFromChange,
+  onDateToChange,
   onApply,
   onClear,
   onExport,
 }: CommercesFiltersProps) {
-  const hasActiveFilters = query.trim().length > 0 || status !== "ALL" || stage !== "ALL";
+  const hasActiveFilters =
+    query.trim().length > 0 ||
+    status !== "ALL" ||
+    stage !== "ALL" ||
+    financialEntity !== "ALL" ||
+    dateFrom.trim().length > 0 ||
+    dateTo.trim().length > 0;
 
   return (
     <form
       onSubmit={onApply}
-      className="grid gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1.4fr)_auto]"
+      className="grid gap-4 lg:grid-cols-[minmax(0,2.2fr)_minmax(0,1fr)_minmax(0,1.3fr)_minmax(0,1.4fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,auto)] lg:items-end"
     >
       <div className="grid gap-2">
         <label htmlFor="q" className="text-sm font-medium text-foreground">
@@ -55,6 +75,7 @@ export function CommercesFilters({
           placeholder="Ej. 900123456-7 o Comercializadora"
         />
       </div>
+
       <div className="grid gap-2">
         <label htmlFor="status" className="text-sm font-medium text-foreground">
           Estado
@@ -73,6 +94,7 @@ export function CommercesFilters({
           ))}
         </select>
       </div>
+
       <div className="grid gap-2">
         <label htmlFor="stage" className="text-sm font-medium text-foreground">
           Etapa
@@ -91,9 +113,60 @@ export function CommercesFilters({
           ))}
         </select>
       </div>
-      <div className="flex items-end gap-2">
+
+      <div className="grid gap-2">
+        <label htmlFor="financialEntity" className="text-sm font-medium text-foreground">
+          Entidad Financiera
+        </label>
+        <select
+          id="financialEntity"
+          name="financialEntity"
+          value={financialEntity}
+          onChange={(event) => onFinancialEntityChange(event.target.value)}
+          className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background"
+        >
+          {financialEntityOptions.map((option) => (
+            <option key={option.value} value={option.value}>
+              {option.label}
+            </option>
+          ))}
+        </select>
+      </div>
+
+      <div className="grid gap-2">
+        <label htmlFor="dateFrom" className="text-sm font-medium text-foreground">
+          Fecha Desde
+        </label>
+        <Input
+          id="dateFrom"
+          name="dateFrom"
+          type="date"
+          value={dateFrom}
+          onChange={(event) => onDateFromChange(event.target.value)}
+        />
+      </div>
+
+      <div className="grid gap-2">
+        <label htmlFor="dateTo" className="text-sm font-medium text-foreground">
+          Fecha Hasta
+        </label>
+        <Input
+          id="dateTo"
+          name="dateTo"
+          type="date"
+          value={dateTo}
+          onChange={(event) => onDateToChange(event.target.value)}
+        />
+      </div>
+
+      <div className="flex flex-wrap items-center gap-2">
         <Button type="submit">Aplicar filtros</Button>
-        <Button type="button" variant="outline" onClick={onClear} disabled={!hasActiveFilters}>
+        <Button
+          type="button"
+          variant="outline"
+          onClick={onClear}
+          disabled={!hasActiveFilters}
+        >
           Limpiar filtros
         </Button>
         {onExport ? (
