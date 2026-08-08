@@ -193,6 +193,11 @@ export function AdvisorCommerceOnboardingDialog({
         ...missingDocuments,
       ];
       toast.error(`Faltan requisitos obligatorios: ${pending.join(", ")}`);
+      if (missingDocuments.length > 0 || missingFields.some((f) => !["Nombre Comercio", "Dirección", "Teléfono", "Redescuento", "Asesor", "Correo Representante", "Número de Cuenta"].includes(f))) {
+        setTimeout(() => {
+          document.getElementById("advisor-radication-docs-section")?.scrollIntoView({ behavior: "smooth", block: "start" });
+        }, 150);
+      }
       return;
     }
 
@@ -581,7 +586,7 @@ export function AdvisorCommerceOnboardingDialog({
             </div>
           </div>
 
-          <div className="rounded-xl border border-border bg-muted/20 p-4">
+          <div id="advisor-radication-docs-section" className="scroll-mt-8 rounded-xl border border-border bg-muted/20 p-4">
             <div className="flex items-center gap-2 text-sm font-semibold text-foreground">
               <ShieldCheck className="h-4 w-4 text-primary" />
               Documentación obligatoria para radicación
@@ -592,8 +597,6 @@ export function AdvisorCommerceOnboardingDialog({
 
             <div className="mt-4 grid gap-4 md:grid-cols-2">
               {ADVISOR_RADICATION_DOCUMENTS.map((document) => {
-                const fileList = multiFiles[document.key] ?? [];
-                const isReady = fileList.length > 0;
                 return (
                   <div key={document.key} className="grid gap-2 rounded-lg border border-border bg-background p-3">
                     <MultiPhotoField
@@ -604,14 +607,7 @@ export function AdvisorCommerceOnboardingDialog({
                       allowFileUpload={false}
                       multiple
                       onChange={(next) => setMultiFilesForKey(document.key, next)}
-                      helperTextPending={`Falta tomar fotografía de ${document.label}.`}
-                      helperTextReady={(count) => `${count} página${count === 1 ? "" : "s"} de ${document.label} lista${count === 1 ? "" : "s"}.`}
                     />
-                    <p className="text-xs text-muted-foreground">
-                      {isReady
-                        ? `Listo: ${fileList.map((f) => f.name).join(", ")}`
-                        : `Falta fotografía de ${document.label}.`}
-                    </p>
                   </div>
                 );
               })}
@@ -626,8 +622,6 @@ export function AdvisorCommerceOnboardingDialog({
                     allowFileUpload={false}
                     multiple
                     onChange={setBankCertificationPhotos}
-                    helperTextPending="Fotografía pendiente por tomar."
-                    helperTextReady={(count) => `${count} foto${count === 1 ? "" : "s"} de certificación lista${count === 1 ? "" : "s"}.`}
                   />
                   <div className="grid gap-2 border-t border-dashed border-border pt-3">
                     <Label htmlFor={`${BANK_CERTIFICATION_ATTACHMENT_TYPE}-pdf`}>Subir certificación en PDF</Label>
@@ -674,8 +668,6 @@ export function AdvisorCommerceOnboardingDialog({
                           allowFileUpload={false}
                           multiple
                           onChange={(photos) => setMultiFilesForKey(document.key, photos)}
-                          helperTextPending="Puede adjuntar esta foto si ya cuenta con la fachada del comercio. No es obligatoria."
-                          helperTextReady={(count) => `${count} foto${count === 1 ? "" : "s"} de fachada lista${count === 1 ? "" : "s"}.`}
                         />
                         <p className="text-xs text-muted-foreground">
                           {file ? `Archivo principal listo para subir: ${file.name}` : "Usa el botón Tomar fotografía para capturar la fachada en tiempo real."}
@@ -717,7 +709,7 @@ export function AdvisorCommerceOnboardingDialog({
             <div className="text-sm text-muted-foreground">
               {ADVISOR_RADICATION_DOCUMENTS.length + 1 - missingDocuments.length}/{ADVISOR_RADICATION_DOCUMENTS.length + 1} documentos listos
             </div>
-            <Button type="submit" disabled={!canSubmit}>
+            <Button type="submit" disabled={loading}>
               {loading ? "Subiendo a S3 y enviando..." : "Enviar Radicación"}
             </Button>
           </DialogFooter>

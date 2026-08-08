@@ -265,14 +265,6 @@ export function MultiPhotoField({
         </ul>
       ) : null}
 
-      <p className="text-xs text-muted-foreground">
-        {files.length === 0
-          ? helperTextPending
-          : helperTextReady
-            ? helperTextReady(files.length)
-            : `Archivo${files.length === 1 ? "" : "s"} listo${files.length === 1 ? "" : "s"}: ${files.map((f) => f.name).join(", ")}`}
-      </p>
-
       <Dialog open={cameraOpen} onOpenChange={(next) => !next && closeCameraDialog()}>
         <DialogContent className="sm:max-w-3xl">
           <DialogHeader>

@@ -19,15 +19,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
-import {
   ADVISOR_OPTIONAL_RADICATION_DOCUMENTS,
-  COMMERCE_REDESCUENTO_OPTIONS,
   formatRedescuentoPercent,
   getCommerceRequiredDocuments,
 } from "@/lib/commerce-flow";
@@ -37,6 +29,13 @@ type CommerceAttachmentItem = {
   type: string;
   url: string;
 };
+
+function normalizePercentDisplayString(value: string): string {
+  if (!value.trim()) return value;
+  const numeric = Number(value);
+  if (!Number.isFinite(numeric)) return value;
+  return Number(numeric.toFixed(2)).toString();
+}
 
 export function CommerceAdminActions({
   commerceId,
@@ -59,7 +58,21 @@ export function CommerceAdminActions({
 }) {
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
-  const [redescuentoPct, setRedescuentoPct] = useState(initialRedescuentoPct.toString());
+  const [editOpen, setEditOpen] = useState(false);
+
+  const initialPercentDisplay = normalizePercentDisplayString(
+    Number(((initialRedescuentoPct ?? 0) * 100).toFixed(2)).toString(),
+  );
+  const [inputRedescuentoPercent, setInputRedescuentoPercent] = useState<string>(initialPercentDisplay);
+  const initialStoredFraction = initialRedescuentoPct ?? 0;
+  const displayInitialStoredPercent = formatRedescuentoPercent(initialStoredFraction);
+
+  const currentPreviewFraction = useMemo(() => {
+    const parsed = Number(inputRedescuentoPercent);
+    if (!Number.isFinite(parsed)) return 0;
+    return parsed / 100;
+  }, [inputRedescuentoPercent]);
+  const currentPreviewPercentLabel = formatRedescuentoPercent(currentPreviewFraction);
 
   const requiredDocuments = useMemo(() => {
     const attachmentMap = new Map(attachments.map((attachment) => [attachment.type, attachment]));
@@ -93,20 +106,39 @@ export function CommerceAdminActions({
 
   function handleSaveRedescuento() {
     startTransition(async () => {
-      const result = await updateCommerceRedescuento(commerceId, redescuentoPct);
+      const trimmedValue = (inputRedescuentoPercent ?? "").toString().trim();
+      const parsedDisplay = Number(trimmedValue);
+
+      if (!trimmedValue || Number.isNaN(parsedDisplay)) {
+        toast.error("Por favor ingrese un valor numérico para el redescuento");
+        return;
+      }
+
+      if (parsedDisplay < 1 || parsedDisplay > 10) {
+        toast.error("El redescuento debe estar entre 1% y 10%");
+        return;
+      }
+
+      const normalizedDisplay = Number(parsedDisplay.toFixed(2));
+      const storedFraction = normalizedDisplay / 100;
+      const storedString = storedFraction.toString();
+
+      const result = await updateCommerceRedescuento(commerceId, storedString);
       if (!result.success) {
         toast.error(result.error || "No se pudo actualizar el redescuento");
         return;
       }
 
       toast.success("Redescuento actualizado correctamente");
+      setInputRedescuentoPercent(normalizedDisplay.toString());
       router.refresh();
+      setEditOpen(false);
     });
   }
 
   return (
     <div className="flex items-center gap-4 text-slate-400">
-      <Dialog>
+      <Dialog open={editOpen} onOpenChange={(next) => setEditOpen(next)}>
         <DialogTrigger asChild>
           <button
             type="button"
@@ -131,24 +163,51 @@ export function CommerceAdminActions({
             </div>
             <div className="grid gap-2">
               <Label htmlFor={`commerce-redescuento-${commerceId}`}>Porcentaje de redescuento</Label>
-              <Select value={redescuentoPct} onValueChange={setRedescuentoPct}>
-                <SelectTrigger id={`commerce-redescuento-${commerceId}`} className="w-full">
-                  <SelectValue placeholder="Seleccione el redescuento" />
-                </SelectTrigger>
-                <SelectContent>
-                  {COMMERCE_REDESCUENTO_OPTIONS.map((option) => (
-                    <SelectItem key={option.value} value={option.value}>
-                      {option.label}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+              <div className="relative">
+                <Input
+                  id={`commerce-redescuento-${commerceId}`}
+                  type="number"
+                  min={1}
+                  max={10}
+                  step="any"
+                  value={inputRedescuentoPercent}
+                  onChange={(event) => setInputRedescuentoPercent(normalizePercentDisplayString(event.target.value))}
+                  className="pr-10"
+                  placeholder="Ej. 3.8"
+                />
+                <div className="pointer-events-none absolute inset-y-0 right-3 flex items-center text-sm text-muted-foreground">
+                  %
+                </div>
+              </div>
+              <p className="text-xs text-muted-foreground">
+                Valor permitido entre 1% y 10%. Usa decimales si lo necesitas (ej. 3.5, 2.7, 6.95).
+              </p>
             </div>
-            <div className="rounded-xl border border-border bg-muted/20 p-4 text-sm text-muted-foreground">
-              Valor actual configurado:{" "}
-              <span className="font-semibold text-foreground">
-                {formatRedescuentoPercent(Number(redescuentoPct))}
-              </span>
+            <div className="grid gap-4 rounded-xl border border-border bg-muted/20 p-4 text-sm text-muted-foreground">
+              <div className="flex items-start justify-between gap-3">
+                <div>
+                  <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                    Valor guardado actualmente
+                  </p>
+                  <p className="mt-1 text-sm font-semibold text-foreground">
+                    {displayInitialStoredPercent}
+                  </p>
+                </div>
+                <div className="text-right">
+                  <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                    Vista previa (cambios sin guardar)
+                  </p>
+                  <p
+                    className={`mt-1 text-sm font-semibold ${
+                      currentPreviewPercentLabel === displayInitialStoredPercent
+                        ? "text-emerald-700"
+                        : "text-amber-700"
+                    }`}
+                  >
+                    {currentPreviewPercentLabel}
+                  </p>
+                </div>
+              </div>
             </div>
           </div>
           <DialogFooter>
