@@ -142,14 +142,15 @@ export function AdvisorCommerceOnboardingDialog({
   }, [form, isAdvisorMode]);
 
   const missingDocuments = useMemo(() => {
-    const missing: string[] = ADVISOR_RADICATION_DOCUMENTS.filter(
-      (document) => !isDocumentReady(document.key),
-    ).map((document) => document.label);
+    const missing: string[] = ADVISOR_RADICATION_DOCUMENTS.filter((document) => {
+      const list = multiFiles[document.key];
+      return !(list && list.length > 0);
+    }).map((document) => document.label);
     if (!isBankCertificationReady) {
       missing.push("Certificación bancaria");
     }
     return missing;
-  }, [isBankCertificationReady]);
+  }, [multiFiles, isBankCertificationReady]);
 
   const canSubmit = missingFields.length === 0 && missingDocuments.length === 0 && !loading;
 
