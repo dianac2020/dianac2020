@@ -119,46 +119,50 @@ export function AdvisorCommerceOnboardingDialog({
     return hasPdf || hasPhotos;
   }, [bankCertificationPdfFile, bankCertificationPhotos]);
 
-  const missingFields = useMemo(() => {
-    const missing: string[] = [];
-    if (isAdvisorMode && !form.advisorCode.trim()) missing.push("Código de Asesor");
-    if (!form.businessName.trim()) missing.push("Razón Social");
-    if (!form.nit.trim()) missing.push("NIT / Cédula");
-    if (!form.city.trim()) missing.push("Ciudad");
-    if (!form.department.trim()) missing.push("Departamento");
-    if (!form.legalRepresentative.trim()) missing.push("Nombre del Representante Legal");
-    if (!form.legalRepEmail.trim()) missing.push("Correo Electrónico del Representante Legal");
-    if (!form.businessLine.trim()) missing.push("Actividad Económica");
-    if (!form.productToSell.trim()) missing.push("Producto a Vender");
-    if (!form.financialEntity.trim()) missing.push("Entidad Financiera");
-    if (form.financialEntity === "OTRO" && !form.financialEntityOtherName.trim()) {
-      missing.push("Nombre de la Entidad Financiera");
-    }
-    if (!form.bankName.trim()) missing.push("Entidad Bancaria");
-    if (!form.bankAccountNumber.trim()) missing.push("Número de Cuenta");
-    if (!form.bankAccountType.trim()) missing.push("Tipo de Cuenta");
-    if (!form.redescuentoPct.trim()) missing.push("Redescuento");
-    return missing;
-  }, [form, isAdvisorMode]);
+  const missingFields: string[] = [];
+  if (isAdvisorMode && !form.advisorCode.trim()) missingFields.push("Código de Asesor");
+  if (!form.businessName.trim()) missingFields.push("Razón Social");
+  if (!form.nit.trim()) missingFields.push("NIT / Cédula");
+  if (!form.city.trim()) missingFields.push("Ciudad");
+  if (!form.department.trim()) missingFields.push("Departamento");
+  if (!form.legalRepresentative.trim()) missingFields.push("Nombre del Representante Legal");
+  if (!form.legalRepEmail.trim()) missingFields.push("Correo Electrónico del Representante Legal");
+  if (!form.businessLine.trim()) missingFields.push("Actividad Económica");
+  if (!form.productToSell.trim()) missingFields.push("Producto a Vender");
+  if (!form.financialEntity.trim()) missingFields.push("Entidad Financiera");
+  if (form.financialEntity === "OTRO" && !form.financialEntityOtherName.trim()) {
+    missingFields.push("Nombre de la Entidad Financiera");
+  }
+  if (!form.bankName.trim()) missingFields.push("Entidad Bancaria");
+  if (!form.bankAccountNumber.trim()) missingFields.push("Número de Cuenta");
+  if (!form.bankAccountType.trim()) missingFields.push("Tipo de Cuenta");
+  if (!form.redescuentoPct.trim()) missingFields.push("Redescuento");
 
-  const missingDocuments = useMemo(() => {
-    const missing: string[] = ADVISOR_RADICATION_DOCUMENTS.filter((document) => {
-      const list = multiFiles[document.key];
-      return !(list && list.length > 0);
-    }).map((document) => document.label);
-    if (!isBankCertificationReady) {
-      missing.push("Certificación bancaria");
-    }
-    return missing;
-  }, [multiFiles, isBankCertificationReady]);
+  const missingDocuments: string[] = ADVISOR_RADICATION_DOCUMENTS.filter((document) => {
+    const list = multiFiles[document.key];
+    return !(list && list.length > 0);
+  }).map((document) => document.label);
+  const isBankCertReady = Boolean(bankCertificationPdfFile) || bankCertificationPhotos.length > 0;
+  if (!isBankCertReady) {
+    missingDocuments.push("Certificación bancaria");
+  }
 
   const canSubmit = missingFields.length === 0 && missingDocuments.length === 0 && !loading;
 
   function setMultiFilesForKey(key: string, next: File[]) {
-    setMultiFiles((current) => ({
-      ...current,
-      [key]: next,
-    }));
+    setMultiFiles((current) => {
+      const nextState: Record<string, File[]> = {};
+      const currentKeys = Object.keys(current);
+      for (let i = 0; i < currentKeys.length; i++) {
+        const k = currentKeys[i];
+        const arr = current[k];
+        if (Array.isArray(arr)) {
+          nextState[k] = Array.isArray(arr) ? [...arr] : arr;
+        }
+      }
+      nextState[key] = Array.isArray(next) ? [...next] : next;
+      return nextState;
+    });
   }
 
   function resetState() {
@@ -188,13 +192,39 @@ export function AdvisorCommerceOnboardingDialog({
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
 
-    if (!canSubmit) {
-      const pending = [
-        ...missingFields,
-        ...missingDocuments,
-      ];
+    const missingFieldsNow: string[] = [];
+    if (isAdvisorMode && !form.advisorCode.trim()) missingFieldsNow.push("Código de Asesor");
+    if (!form.businessName.trim()) missingFieldsNow.push("Razón Social");
+    if (!form.nit.trim()) missingFieldsNow.push("NIT / Cédula");
+    if (!form.city.trim()) missingFieldsNow.push("Ciudad");
+    if (!form.department.trim()) missingFieldsNow.push("Departamento");
+    if (!form.legalRepresentative.trim()) missingFieldsNow.push("Nombre del Representante Legal");
+    if (!form.legalRepEmail.trim()) missingFieldsNow.push("Correo Electrónico del Representante Legal");
+    if (!form.businessLine.trim()) missingFieldsNow.push("Actividad Económica");
+    if (!form.productToSell.trim()) missingFieldsNow.push("Producto a Vender");
+    if (!form.financialEntity.trim()) missingFieldsNow.push("Entidad Financiera");
+    if (form.financialEntity === "OTRO" && !form.financialEntityOtherName.trim()) {
+      missingFieldsNow.push("Nombre de la Entidad Financiera");
+    }
+    if (!form.bankName.trim()) missingFieldsNow.push("Entidad Bancaria");
+    if (!form.bankAccountNumber.trim()) missingFieldsNow.push("Número de Cuenta");
+    if (!form.bankAccountType.trim()) missingFieldsNow.push("Tipo de Cuenta");
+    if (!form.redescuentoPct.trim()) missingFieldsNow.push("Redescuento");
+
+    const missingDocsNow: string[] = ADVISOR_RADICATION_DOCUMENTS.filter((document) => {
+      const list = multiFiles[document.key];
+      return !(list && list.length > 0);
+    }).map((document) => document.label);
+    const hasCertPdf = Boolean(bankCertificationPdfFile);
+    const hasCertPhotos = bankCertificationPhotos.length > 0;
+    if (!hasCertPdf && !hasCertPhotos) {
+      missingDocsNow.push("Certificación bancaria");
+    }
+
+    const pending = [...missingFieldsNow, ...missingDocsNow];
+    if (pending.length > 0) {
       toast.error(`Faltan requisitos obligatorios: ${pending.join(", ")}`);
-      if (missingDocuments.length > 0 || missingFields.some((f) => !["Nombre Comercio", "Dirección", "Teléfono", "Redescuento", "Asesor", "Correo Representante", "Número de Cuenta"].includes(f))) {
+      if (missingDocsNow.length > 0) {
         setTimeout(() => {
           document.getElementById("advisor-radication-docs-section")?.scrollIntoView({ behavior: "smooth", block: "start" });
         }, 150);
@@ -601,6 +631,7 @@ export function AdvisorCommerceOnboardingDialog({
                 return (
                   <div key={document.key} className="grid gap-2 rounded-lg border border-border bg-background p-3">
                     <MultiPhotoField
+                      key={`photo-field-${document.key}`}
                       label={document.label}
                       description={`Toma la fotografía de ${document.label}. Permite múltiples páginas.`}
                       filePrefix={document.key.toLowerCase()}
@@ -616,6 +647,7 @@ export function AdvisorCommerceOnboardingDialog({
                 <Label>Certificación bancaria (Fotografía o PDF)</Label>
                 <div className="grid gap-3">
                   <MultiPhotoField
+                    key="photo-field-bank-certification-foto"
                     label="Fotografiar certificación"
                     description="Toma 1 o varias fotos de las páginas de la certificación directamente con tu cámara."
                     filePrefix={`${BANK_CERTIFICATION_ATTACHMENT_TYPE.toLowerCase()}-foto`}
@@ -662,6 +694,7 @@ export function AdvisorCommerceOnboardingDialog({
                     return (
                       <div key={document.key} className="grid gap-2 rounded-lg border border-border bg-background p-3 md:col-span-2">
                         <MultiPhotoField
+                          key="photo-field-fachada"
                           label={optionalLabel}
                           description="Toma la fotografía de la fachada directamente con tu cámara."
                           filePrefix="foto-fachada"
