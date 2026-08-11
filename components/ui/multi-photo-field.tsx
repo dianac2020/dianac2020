@@ -85,11 +85,8 @@ export function MultiPhotoField({
   function commitNext(next: File[]) {
     setFilesState(next);
     if (onChange) {
-      const prev = lastEmittedRef.current;
-      if (!prev || !areFileArraysEqual(prev, next)) {
-        lastEmittedRef.current = next;
-        onChange(next);
-      }
+      lastEmittedRef.current = next;
+      onChange(next);
     }
   }
 

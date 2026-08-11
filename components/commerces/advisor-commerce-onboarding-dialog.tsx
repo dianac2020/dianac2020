@@ -180,8 +180,11 @@ export function AdvisorCommerceOnboardingDialog({
     if (list.length === 0) return [];
     const uploads = await Promise.all(
       list.map(async (file, index) => {
-        const suffix = list.length > 1 ? `-${String(index + 1).padStart(2, "0")}` : "";
-        const key = `${baseKey}${suffix}`;
+        let key = baseKey;
+        if (index > 0) {
+          const page = index + 1;
+          key = `${baseKey}-${String(page).padStart(2, "0")}`;
+        }
         const upload = await uploadFileToS3(file, `${folder}/${key}`);
         return { key, url: upload.url };
       }),
