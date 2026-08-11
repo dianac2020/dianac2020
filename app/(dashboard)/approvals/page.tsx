@@ -158,6 +158,15 @@ export default async function ApprovalsPage({
         complianceDecision: true,
         rejectionReason: true,
         complianceReviewedAt: true,
+        financialEntity: true,
+        advisorOwner: {
+          select: {
+            id: true,
+            name: true,
+            email: true,
+            codigoAsesor: true,
+          },
+        },
       },
       orderBy: {
         complianceReviewedAt: "desc",
@@ -183,6 +192,7 @@ export default async function ApprovalsPage({
   const auditRows = commercesWithAccessUrls.map((commerce) => {
     return {
       ...commerce,
+      updatedAtKey: commerce.updatedAt ? new Date(commerce.updatedAt).toISOString() : null,
       auditBusinessName: commerce.businessName,
       auditStageLabel: getAuditStageLabel(commerce.onboardingStep, commerce.status),
       auditStageBadgeClassName: getCommerceStageBadgeClassName(commerce.onboardingStep, commerce.status),
@@ -238,6 +248,7 @@ export default async function ApprovalsPage({
           auditWaitingDaysLabel: row.auditWaitingDaysLabel,
           auditAdvisorResponsible: row.auditAdvisorResponsible,
           resent: resentCommerceIds.has(row.id),
+          updatedAtKey: row.updatedAtKey,
         }))}
         historyRows={managedCommerces.map((commerce) => ({
           id: commerce.id,
@@ -247,6 +258,8 @@ export default async function ApprovalsPage({
           decisionLabel: getComplianceDecisionLabel(commerce.complianceDecision),
           rejectionReason: commerce.rejectionReason,
           managedAt: commerce.complianceReviewedAt ? commerce.complianceReviewedAt.toISOString() : null,
+          financialEntity: commerce.financialEntity ?? "ALCANOS",
+          auditAdvisorResponsible: getAdvisorResponsibleLabel(commerce.advisorOwner ?? null),
         }))}
         advisorOptions={advisorOptions}
         role={user.role}

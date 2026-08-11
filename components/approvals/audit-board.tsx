@@ -43,6 +43,7 @@ export type AuditBoardRow = {
   auditWaitingDaysLabel: string;
   auditAdvisorResponsible: string;
   resent: boolean;
+  updatedAtKey: string | null;
 };
 
 export type AuditHistoryRow = {
@@ -53,6 +54,8 @@ export type AuditHistoryRow = {
   decisionLabel: string;
   rejectionReason: string | null;
   managedAt: string | null;
+  financialEntity: string;
+  auditAdvisorResponsible: string;
 };
 
 type AuditTabKey = "process" | "history";
@@ -213,6 +216,9 @@ export function AuditBoard({
   const [stageFilter, setStageFilter] = useState("ALL");
   const [advisorFilter, setAdvisorFilter] = useState("ALL");
   const [currentPage, setCurrentPage] = useState(1);
+  const [processDateFrom, setProcessDateFrom] = useState("");
+  const [processDateTo, setProcessDateTo] = useState("");
+  const [processFinancialEntity, setProcessFinancialEntity] = useState("ALL");
 
   const [historyQuery, setHistoryQuery] = useState("");
   const [historyDecisionFilter, setHistoryDecisionFilter] =
@@ -220,6 +226,8 @@ export function AuditBoard({
   const [historyDateFrom, setHistoryDateFrom] = useState("");
   const [historyDateTo, setHistoryDateTo] = useState("");
   const [historyCurrentPage, setHistoryCurrentPage] = useState(1);
+  const [historyFinancialEntity, setHistoryFinancialEntity] = useState("ALL");
+  const [historyAdvisorFilter, setHistoryAdvisorFilter] = useState("ALL");
 
   useEffect(() => {
     setActiveTab(initialTab);
@@ -262,6 +270,20 @@ export function AuditBoard({
     [rows],
   );
 
+  const processFinancialEntityOptions = useMemo(() => {
+    const entities = Array.from(new Set(rows.map((row) => row.financialEntity))).sort((a, b) =>
+      a.localeCompare(b, "es"),
+    );
+    return entities.map((entity) => ({ value: entity, label: getFinancialEntityLabel(entity) }));
+  }, [rows]);
+
+  const historyFinancialEntityOptions = useMemo(() => {
+    const entities = Array.from(new Set(historyRows.map((row) => row.financialEntity))).sort((a, b) =>
+      a.localeCompare(b, "es"),
+    );
+    return entities.map((entity) => ({ value: entity, label: getFinancialEntityLabel(entity) }));
+  }, [historyRows]);
+
   const filteredRows = useMemo(() => {
     const normalizedQuery = normalizeFilterText(query);
 
@@ -273,14 +295,37 @@ export function AuditBoard({
 
       const matchesStage = stageFilter === "ALL" || row.auditStageLabel === stageFilter;
       const matchesAdvisor = advisorFilter === "ALL" || row.auditAdvisorResponsible === advisorFilter;
+      const matchesFinancialEntity =
+        processFinancialEntity === "ALL" || row.financialEntity === processFinancialEntity;
 
-      return matchesQuery && matchesStage && matchesAdvisor;
+      const updatedAtDateKey = getManagedAtDateKey(row.updatedAtKey);
+      const matchesFromDate =
+        !processDateFrom || (updatedAtDateKey !== null && updatedAtDateKey >= processDateFrom);
+      const matchesToDate =
+        !processDateTo || (updatedAtDateKey !== null && updatedAtDateKey <= processDateTo);
+
+      return (
+        matchesQuery &&
+        matchesStage &&
+        matchesAdvisor &&
+        matchesFinancialEntity &&
+        matchesFromDate &&
+        matchesToDate
+      );
     });
-  }, [advisorFilter, query, rows, stageFilter]);
+  }, [
+    advisorFilter,
+    processDateFrom,
+    processDateTo,
+    processFinancialEntity,
+    query,
+    rows,
+    stageFilter,
+  ]);
 
   useEffect(() => {
     setCurrentPage(1);
-  }, [query, stageFilter, advisorFilter]);
+  }, [query, stageFilter, advisorFilter, processDateFrom, processDateTo, processFinancialEntity]);
 
   const totalPages = Math.max(1, Math.ceil(filteredRows.length / AUDIT_PAGE_SIZE));
   const safePage = Math.min(currentPage, totalPages);
@@ -297,12 +342,20 @@ export function AuditBoard({
   );
 
   const hasActiveProcessFilters =
-    query.trim().length > 0 || stageFilter !== "ALL" || advisorFilter !== "ALL";
+    query.trim().length > 0 ||
+    stageFilter !== "ALL" ||
+    advisorFilter !== "ALL" ||
+    processFinancialEntity !== "ALL" ||
+    processDateFrom.length > 0 ||
+    processDateTo.length > 0;
 
   function handleClearProcessFilters() {
     setQuery("");
     setStageFilter("ALL");
     setAdvisorFilter("ALL");
+    setProcessFinancialEntity("ALL");
+    setProcessDateFrom("");
+    setProcessDateTo("");
     setCurrentPage(1);
   }
 
@@ -316,6 +369,7 @@ export function AuditBoard({
       filteredRows.map((row) => ({
         Comercio: row.auditBusinessName,
         NIT: row.nit,
+        Financiera: getFinancialEntityLabel(row.financialEntity),
         "Etapa Actual": row.auditStageLabel,
         "Días en Espera": row.auditWaitingDaysLabel,
         "Asesor Responsable": row.auditAdvisorResponsible,
@@ -326,6 +380,7 @@ export function AuditBoard({
 
     worksheet["!cols"] = [
       { wch: 34 },
+      { wch: 18 },
       { wch: 18 },
       { wch: 28 },
       { wch: 16 },
@@ -357,14 +412,40 @@ export function AuditBoard({
         !historyDateFrom || (managedAtDateKey !== null && managedAtDateKey >= historyDateFrom);
       const matchesToDate =
         !historyDateTo || (managedAtDateKey !== null && managedAtDateKey <= historyDateTo);
+      const matchesFinancialEntity =
+        historyFinancialEntity === "ALL" || row.financialEntity === historyFinancialEntity;
+      const matchesAdvisor =
+        historyAdvisorFilter === "ALL" || row.auditAdvisorResponsible === historyAdvisorFilter;
 
-      return matchesQuery && matchesDecision && matchesFromDate && matchesToDate;
+      return (
+        matchesQuery &&
+        matchesDecision &&
+        matchesFromDate &&
+        matchesToDate &&
+        matchesFinancialEntity &&
+        matchesAdvisor
+      );
     });
-  }, [historyDateFrom, historyDateTo, historyDecisionFilter, historyQuery, historyRows]);
+  }, [
+    historyAdvisorFilter,
+    historyDateFrom,
+    historyDateTo,
+    historyDecisionFilter,
+    historyFinancialEntity,
+    historyQuery,
+    historyRows,
+  ]);
 
   useEffect(() => {
     setHistoryCurrentPage(1);
-  }, [historyDateFrom, historyDateTo, historyQuery, historyDecisionFilter]);
+  }, [
+    historyAdvisorFilter,
+    historyDateFrom,
+    historyDateTo,
+    historyFinancialEntity,
+    historyQuery,
+    historyDecisionFilter,
+  ]);
 
   const totalHistoryPages = Math.max(1, Math.ceil(filteredHistoryRows.length / AUDIT_PAGE_SIZE));
   const safeHistoryPage = Math.min(historyCurrentPage, totalHistoryPages);
@@ -388,12 +469,16 @@ export function AuditBoard({
     historyQuery.trim().length > 0 ||
     historyDecisionFilter !== "ALL" ||
     historyDateFrom.length > 0 ||
-    historyDateTo.length > 0;
+    historyDateTo.length > 0 ||
+    historyFinancialEntity !== "ALL" ||
+    historyAdvisorFilter !== "ALL";
 
   function handleClearHistoryFilters() {
     setHistoryQuery("");
     setHistoryDateFrom("");
     setHistoryDateTo("");
+    setHistoryFinancialEntity("ALL");
+    setHistoryAdvisorFilter("ALL");
     handleHistoryDecisionChange("ALL");
     setHistoryCurrentPage(1);
   }
@@ -408,6 +493,8 @@ export function AuditBoard({
       filteredHistoryRows.map((row) => ({
         Comercio: row.businessName,
         NIT: row.nit,
+        Financiera: getFinancialEntityLabel(row.financialEntity),
+        "Asesor Responsable": row.auditAdvisorResponsible,
         Estado: row.decisionLabel,
         "Motivo de rechazo": row.decision === "REJECTED" ? row.rejectionReason ?? "—" : "—",
         Gestionado: formatManagedAtLabel(row.managedAt),
@@ -417,6 +504,8 @@ export function AuditBoard({
     worksheet["!cols"] = [
       { wch: 34 },
       { wch: 18 },
+      { wch: 18 },
+      { wch: 24 },
       { wch: 16 },
       { wch: 42 },
       { wch: 18 },
@@ -457,11 +546,11 @@ export function AuditBoard({
             <CardTitle>Expedientes en Proceso de Validación</CardTitle>
           </CardHeader>
           <CardContent className="space-y-5">
-            <div className="flex flex-col gap-3 rounded-xl border border-border bg-muted/20 p-4 xl:flex-row xl:items-end xl:justify-between">
-              <div className="flex w-full flex-wrap items-end justify-between gap-4">
-                <div className="flex min-w-0 flex-[2_1_640px] flex-wrap items-end gap-4">
-                  <div className="grid min-w-[280px] flex-[2_1_300px] gap-2">
-                    <label htmlFor="audit-search" className="text-sm font-medium text-foreground">
+            <div className="overflow-hidden rounded-xl border border-border bg-muted/20 p-4">
+              <div className="flex flex-row flex-wrap items-end justify-between w-full gap-3">
+                <div className="flex flex-row flex-wrap items-end gap-4">
+                  <div className="grid min-w-[260px] max-w-[300px] shrink-0 gap-1.5">
+                    <label htmlFor="audit-search" className="text-xs font-medium text-foreground">
                       Buscar expediente
                     </label>
                     <Input
@@ -469,20 +558,73 @@ export function AuditBoard({
                       value={query}
                       onChange={(event) => setQuery(event.target.value)}
                       placeholder="Buscar por comercio o NIT..."
-                      className="min-w-0"
+                      className="min-w-0 h-10"
                     />
                   </div>
 
-                  <div className="grid min-w-[200px] max-w-[240px] flex-[1_1_220px] gap-2">
-                    <label htmlFor="audit-stage-filter" className="text-sm font-medium text-foreground">
+                  <div className="grid min-w-[200px] max-w-[240px] shrink-0 gap-1.5">
+                    <label
+                      htmlFor="audit-process-financial-entity"
+                      className="text-xs font-medium text-foreground"
+                    >
+                      Entidad Financiera
+                    </label>
+                    <Select
+                      value={processFinancialEntity}
+                      onValueChange={setProcessFinancialEntity}
+                    >
+                      <SelectTrigger
+                        id="audit-process-financial-entity"
+                        className="h-10 w-full min-w-0 max-w-full"
+                      >
+                        <SelectValue placeholder="Todas las financieras" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="ALL">Todas las financieras</SelectItem>
+                        {processFinancialEntityOptions.map((option) => (
+                          <SelectItem key={option.value} value={option.value}>
+                            {option.label}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+
+                  <div className="grid w-40 max-w-40 shrink-0 gap-1.5">
+                    <label htmlFor="audit-process-date-from" className="text-xs font-medium text-foreground">
+                      Fecha desde
+                    </label>
+                    <Input
+                      id="audit-process-date-from"
+                      type="date"
+                      value={processDateFrom}
+                      onChange={(event) => setProcessDateFrom(event.target.value)}
+                      className="h-10 w-40 min-w-0"
+                      max={processDateTo || undefined}
+                    />
+                  </div>
+
+                  <div className="grid w-40 max-w-40 shrink-0 gap-1.5">
+                    <label htmlFor="audit-process-date-to" className="text-xs font-medium text-foreground">
+                      Fecha hasta
+                    </label>
+                    <Input
+                      id="audit-process-date-to"
+                      type="date"
+                      value={processDateTo}
+                      onChange={(event) => setProcessDateTo(event.target.value)}
+                      className="h-10 w-40 min-w-0"
+                      min={processDateFrom || undefined}
+                    />
+                  </div>
+
+                  <div className="grid min-w-[200px] max-w-[240px] shrink-0 gap-1.5">
+                    <label htmlFor="audit-stage-filter" className="text-xs font-medium text-foreground">
                       Filtrar por Etapa
                     </label>
                     <Select value={stageFilter} onValueChange={setStageFilter}>
-                      <SelectTrigger id="audit-stage-filter" className="w-full min-w-0 max-w-full">
-                        <SelectValue
-                          placeholder="Todas las etapas"
-                          className="block max-w-full truncate whitespace-nowrap"
-                        />
+                      <SelectTrigger id="audit-stage-filter" className="h-10 w-full min-w-0 max-w-full">
+                        <SelectValue placeholder="Todas las etapas" />
                       </SelectTrigger>
                       <SelectContent>
                         <SelectItem value="ALL">Todas las etapas</SelectItem>
@@ -495,16 +637,13 @@ export function AuditBoard({
                     </Select>
                   </div>
 
-                  <div className="grid min-w-[200px] max-w-[240px] flex-[1_1_220px] gap-2">
-                    <label htmlFor="audit-advisor-filter" className="text-sm font-medium text-foreground">
+                  <div className="grid min-w-[200px] max-w-[240px] shrink-0 gap-1.5">
+                    <label htmlFor="audit-advisor-filter" className="text-xs font-medium text-foreground">
                       Filtrar por Asesor
                     </label>
                     <Select value={advisorFilter} onValueChange={setAdvisorFilter}>
-                      <SelectTrigger id="audit-advisor-filter" className="w-full min-w-0 max-w-full">
-                        <SelectValue
-                          placeholder="Todos los asesores"
-                          className="block max-w-full truncate whitespace-nowrap"
-                        />
+                      <SelectTrigger id="audit-advisor-filter" className="h-10 w-full min-w-0 max-w-full">
+                        <SelectValue placeholder="Todos los asesores" />
                       </SelectTrigger>
                       <SelectContent>
                         <SelectItem value="ALL">Todos los asesores</SelectItem>
@@ -518,18 +657,25 @@ export function AuditBoard({
                   </div>
                 </div>
 
-                <div className="ml-auto flex shrink-0 flex-wrap items-center justify-end gap-2">
+                <div className="ml-auto flex flex-row items-center gap-2 self-end">
                   <Button
                     type="button"
                     variant="outline"
-                    className="gap-2"
+                    size="sm"
+                    className="h-10 gap-2 whitespace-nowrap"
                     onClick={handleClearProcessFilters}
                     disabled={!hasActiveProcessFilters}
                   >
                     <RotateCcw className="h-4 w-4" />
                     Limpiar Filtros
                   </Button>
-                  <Button type="button" variant="outline" className="gap-2" onClick={handleProcessExport}>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    className="h-10 gap-2 whitespace-nowrap"
+                    onClick={handleProcessExport}
+                  >
                     <Download className="h-4 w-4" />
                     Exportar a Excel
                   </Button>
@@ -703,8 +849,8 @@ export function AuditBoard({
           </CardHeader>
           <CardContent className="space-y-5">
             <div className="overflow-hidden rounded-xl border border-border bg-muted/20 p-4">
-              <div className="flex flex-row items-end justify-between w-full gap-3">
-                <div className="flex flex-row items-end gap-4">
+              <div className="flex flex-row flex-wrap items-end justify-between w-full gap-3">
+                <div className="flex flex-row flex-wrap items-end gap-4">
                   <div className="grid w-[260px] max-w-[260px] shrink-0 gap-1.5">
                     <label htmlFor="audit-history-search" className="text-xs font-medium text-foreground">
                       Buscar gestionado
@@ -730,6 +876,53 @@ export function AuditBoard({
                         <SelectItem value="ALL">Todos los estados</SelectItem>
                         <SelectItem value="APPROVED">Aprobados</SelectItem>
                         <SelectItem value="REJECTED">Rechazados</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+
+                  <div className="grid min-w-[200px] max-w-[240px] shrink-0 gap-1.5">
+                    <label
+                      htmlFor="audit-history-financial-entity"
+                      className="text-xs font-medium text-foreground"
+                    >
+                      Entidad Financiera
+                    </label>
+                    <Select
+                      value={historyFinancialEntity}
+                      onValueChange={setHistoryFinancialEntity}
+                    >
+                      <SelectTrigger
+                        id="audit-history-financial-entity"
+                        className="h-10 w-full min-w-0 max-w-full"
+                      >
+                        <SelectValue placeholder="Todas las financieras" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="ALL">Todas las financieras</SelectItem>
+                        {historyFinancialEntityOptions.map((option) => (
+                          <SelectItem key={option.value} value={option.value}>
+                            {option.label}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+
+                  <div className="grid min-w-[200px] max-w-[240px] shrink-0 gap-1.5">
+                    <label htmlFor="audit-history-advisor" className="text-xs font-medium text-foreground">
+                      Asesor Responsable
+                    </label>
+                    <Select value={historyAdvisorFilter} onValueChange={setHistoryAdvisorFilter}>
+                      <SelectTrigger id="audit-history-advisor" className="h-10 w-full min-w-0 max-w-full">
+                        <SelectValue placeholder="Todos los asesores" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="ALL">Todos los asesores</SelectItem>
+                        {advisorOptions.map((option) => (
+                          <SelectItem key={option.id} value={option.label}>
+                            {option.label}
+                          </SelectItem>
+                        ))}
                       </SelectContent>
                     </Select>
                   </div>
@@ -818,6 +1011,18 @@ export function AuditBoard({
 
                       <div className="mt-3 grid gap-2 text-sm">
                         <div className="flex items-start justify-between gap-3 rounded-lg bg-muted/30 px-3 py-2">
+                          <span className="text-muted-foreground">Financiera</span>
+                          <span className="font-medium text-foreground">
+                            {getFinancialEntityLabel(row.financialEntity)}
+                          </span>
+                        </div>
+                        <div className="flex items-start justify-between gap-3 rounded-lg bg-muted/30 px-3 py-2">
+                          <span className="text-muted-foreground">Asesor responsable</span>
+                          <span className="text-right font-medium text-foreground">
+                            {row.auditAdvisorResponsible}
+                          </span>
+                        </div>
+                        <div className="flex items-start justify-between gap-3 rounded-lg bg-muted/30 px-3 py-2">
                           <span className="text-muted-foreground">Gestionado</span>
                           <span className="font-medium text-foreground">{formatManagedAtLabel(row.managedAt)}</span>
                         </div>
@@ -835,11 +1040,13 @@ export function AuditBoard({
                 </div>
 
                 <div className="hidden w-full overflow-x-auto sm:block">
-                  <Table className="min-w-[860px]">
+                  <Table className="min-w-[1240px]">
                     <TableHeader>
                       <TableRow>
                         <TableHead>Comercio</TableHead>
                         <TableHead>NIT</TableHead>
+                        <TableHead>Financiera</TableHead>
+                        <TableHead>Asesor Responsable</TableHead>
                         <TableHead>Estado final</TableHead>
                         <TableHead>Motivo de rechazo</TableHead>
                         <TableHead>Gestionado</TableHead>
@@ -850,6 +1057,8 @@ export function AuditBoard({
                         <TableRow key={row.id}>
                           <TableCell className="font-medium">{row.businessName}</TableCell>
                           <TableCell className="font-mono text-sm">{row.nit}</TableCell>
+                          <TableCell>{getFinancialEntityLabel(row.financialEntity)}</TableCell>
+                          <TableCell>{row.auditAdvisorResponsible}</TableCell>
                           <TableCell>
                             <Badge variant="outline" className={getHistoryDecisionBadgeClassName(row.decision)}>
                               {row.decisionLabel}
