@@ -547,117 +547,115 @@ export function AuditBoard({
           </CardHeader>
           <CardContent className="space-y-5">
             <div className="overflow-hidden rounded-xl border border-border bg-muted/20 p-4">
-              <div className="flex flex-row flex-wrap items-end justify-between w-full gap-3">
-                <div className="flex flex-row flex-wrap items-end gap-4">
-                  <div className="grid min-w-[260px] max-w-[300px] shrink-0 gap-1.5">
-                    <label htmlFor="audit-search" className="text-xs font-medium text-foreground">
-                      Buscar expediente
-                    </label>
-                    <Input
-                      id="audit-search"
-                      value={query}
-                      onChange={(event) => setQuery(event.target.value)}
-                      placeholder="Buscar por comercio o NIT..."
-                      className="min-w-0 h-10"
-                    />
-                  </div>
-
-                  <div className="grid min-w-[200px] max-w-[240px] shrink-0 gap-1.5">
-                    <label
-                      htmlFor="audit-process-financial-entity"
-                      className="text-xs font-medium text-foreground"
-                    >
-                      Entidad Financiera
-                    </label>
-                    <Select
-                      value={processFinancialEntity}
-                      onValueChange={setProcessFinancialEntity}
-                    >
-                      <SelectTrigger
-                        id="audit-process-financial-entity"
-                        className="h-10 w-full min-w-0 max-w-full"
-                      >
-                        <SelectValue placeholder="Todas las financieras" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="ALL">Todas las financieras</SelectItem>
-                        {processFinancialEntityOptions.map((option) => (
-                          <SelectItem key={option.value} value={option.value}>
-                            {option.label}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  </div>
-
-                  <div className="grid w-40 max-w-40 shrink-0 gap-1.5">
-                    <label htmlFor="audit-process-date-from" className="text-xs font-medium text-foreground">
-                      Fecha desde
-                    </label>
-                    <Input
-                      id="audit-process-date-from"
-                      type="date"
-                      value={processDateFrom}
-                      onChange={(event) => setProcessDateFrom(event.target.value)}
-                      className="h-10 w-40 min-w-0"
-                      max={processDateTo || undefined}
-                    />
-                  </div>
-
-                  <div className="grid w-40 max-w-40 shrink-0 gap-1.5">
-                    <label htmlFor="audit-process-date-to" className="text-xs font-medium text-foreground">
-                      Fecha hasta
-                    </label>
-                    <Input
-                      id="audit-process-date-to"
-                      type="date"
-                      value={processDateTo}
-                      onChange={(event) => setProcessDateTo(event.target.value)}
-                      className="h-10 w-40 min-w-0"
-                      min={processDateFrom || undefined}
-                    />
-                  </div>
-
-                  <div className="grid min-w-[200px] max-w-[240px] shrink-0 gap-1.5">
-                    <label htmlFor="audit-stage-filter" className="text-xs font-medium text-foreground">
-                      Filtrar por Etapa
-                    </label>
-                    <Select value={stageFilter} onValueChange={setStageFilter}>
-                      <SelectTrigger id="audit-stage-filter" className="h-10 w-full min-w-0 max-w-full">
-                        <SelectValue placeholder="Todas las etapas" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="ALL">Todas las etapas</SelectItem>
-                        {stageOptions.map((option) => (
-                          <SelectItem key={option.value} value={option.value}>
-                            {option.label}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  </div>
-
-                  <div className="grid min-w-[200px] max-w-[240px] shrink-0 gap-1.5">
-                    <label htmlFor="audit-advisor-filter" className="text-xs font-medium text-foreground">
-                      Filtrar por Asesor
-                    </label>
-                    <Select value={advisorFilter} onValueChange={setAdvisorFilter}>
-                      <SelectTrigger id="audit-advisor-filter" className="h-10 w-full min-w-0 max-w-full">
-                        <SelectValue placeholder="Todos los asesores" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="ALL">Todos los asesores</SelectItem>
-                        {advisorOptions.map((option) => (
-                          <SelectItem key={option.id} value={option.label}>
-                            {option.label}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  </div>
+              <div className="flex flex-wrap items-end gap-4 w-full">
+                <div className="grid min-w-[220px] max-w-[240px] shrink-0 gap-1.5">
+                  <label htmlFor="audit-search" className="text-xs font-medium text-foreground">
+                    Buscar expediente
+                  </label>
+                  <Input
+                    id="audit-search"
+                    value={query}
+                    onChange={(event) => setQuery(event.target.value)}
+                    placeholder="Buscar por comercio o NIT..."
+                    className="min-w-0 h-10"
+                  />
                 </div>
 
-                <div className="ml-auto flex flex-row items-center gap-2 self-end">
+                <div className="grid min-w-[180px] max-w-[210px] shrink-0 gap-1.5">
+                  <label
+                    htmlFor="audit-process-financial-entity"
+                    className="text-xs font-medium text-foreground"
+                  >
+                    Entidad Financiera
+                  </label>
+                  <Select
+                    value={processFinancialEntity}
+                    onValueChange={setProcessFinancialEntity}
+                  >
+                    <SelectTrigger
+                      id="audit-process-financial-entity"
+                      className="h-10 w-full min-w-0 max-w-full"
+                    >
+                      <SelectValue placeholder="Todas las financieras" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="ALL">Todas las financieras</SelectItem>
+                      {processFinancialEntityOptions.map((option) => (
+                        <SelectItem key={option.value} value={option.value}>
+                          {option.label}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+
+                <div className="grid w-36 max-w-36 shrink-0 gap-1.5">
+                  <label htmlFor="audit-process-date-from" className="text-xs font-medium text-foreground">
+                    Fecha desde
+                  </label>
+                  <Input
+                    id="audit-process-date-from"
+                    type="date"
+                    value={processDateFrom}
+                    onChange={(event) => setProcessDateFrom(event.target.value)}
+                    className="h-10 w-36 min-w-0"
+                    max={processDateTo || undefined}
+                  />
+                </div>
+
+                <div className="grid w-36 max-w-36 shrink-0 gap-1.5">
+                  <label htmlFor="audit-process-date-to" className="text-xs font-medium text-foreground">
+                    Fecha hasta
+                  </label>
+                  <Input
+                    id="audit-process-date-to"
+                    type="date"
+                    value={processDateTo}
+                    onChange={(event) => setProcessDateTo(event.target.value)}
+                    className="h-10 w-36 min-w-0"
+                    min={processDateFrom || undefined}
+                  />
+                </div>
+
+                <div className="grid min-w-[180px] max-w-[210px] shrink-0 gap-1.5">
+                  <label htmlFor="audit-stage-filter" className="text-xs font-medium text-foreground">
+                    Filtrar por Etapa
+                  </label>
+                  <Select value={stageFilter} onValueChange={setStageFilter}>
+                    <SelectTrigger id="audit-stage-filter" className="h-10 w-full min-w-0 max-w-full">
+                      <SelectValue placeholder="Todas las etapas" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="ALL">Todas las etapas</SelectItem>
+                      {stageOptions.map((option) => (
+                        <SelectItem key={option.value} value={option.value}>
+                          {option.label}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+
+                <div className="grid min-w-[180px] max-w-[210px] shrink-0 gap-1.5">
+                  <label htmlFor="audit-advisor-filter" className="text-xs font-medium text-foreground">
+                    Filtrar por Asesor
+                  </label>
+                  <Select value={advisorFilter} onValueChange={setAdvisorFilter}>
+                    <SelectTrigger id="audit-advisor-filter" className="h-10 w-full min-w-0 max-w-full">
+                      <SelectValue placeholder="Todos los asesores" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="ALL">Todos los asesores</SelectItem>
+                      {advisorOptions.map((option) => (
+                        <SelectItem key={option.id} value={option.label}>
+                          {option.label}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+
+                <div className="ml-auto flex flex-row items-center gap-2 shrink-0">
                   <Button
                     type="button"
                     variant="outline"
@@ -849,114 +847,112 @@ export function AuditBoard({
           </CardHeader>
           <CardContent className="space-y-5">
             <div className="overflow-hidden rounded-xl border border-border bg-muted/20 p-4">
-              <div className="flex flex-row flex-wrap items-end justify-between w-full gap-3">
-                <div className="flex flex-row flex-wrap items-end gap-4">
-                  <div className="grid w-[260px] max-w-[260px] shrink-0 gap-1.5">
-                    <label htmlFor="audit-history-search" className="text-xs font-medium text-foreground">
-                      Buscar gestionado
-                    </label>
-                    <Input
-                      id="audit-history-search"
-                      value={historyQuery}
-                      onChange={(event) => setHistoryQuery(event.target.value)}
-                      placeholder="Buscar por comercio o NIT..."
-                      className="min-w-0 h-10"
-                    />
-                  </div>
-
-                  <div className="grid w-[190px] max-w-[190px] shrink-0 gap-1.5">
-                    <label htmlFor="audit-history-decision" className="text-xs font-medium text-foreground">
-                      Estado del dictamen
-                    </label>
-                    <Select value={historyDecisionFilter} onValueChange={handleHistoryDecisionChange}>
-                      <SelectTrigger id="audit-history-decision" className="h-10 w-full min-w-0 max-w-full">
-                        <SelectValue placeholder="Todos los estados" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="ALL">Todos los estados</SelectItem>
-                        <SelectItem value="APPROVED">Aprobados</SelectItem>
-                        <SelectItem value="REJECTED">Rechazados</SelectItem>
-                      </SelectContent>
-                    </Select>
-                  </div>
-
-                  <div className="grid min-w-[200px] max-w-[240px] shrink-0 gap-1.5">
-                    <label
-                      htmlFor="audit-history-financial-entity"
-                      className="text-xs font-medium text-foreground"
-                    >
-                      Entidad Financiera
-                    </label>
-                    <Select
-                      value={historyFinancialEntity}
-                      onValueChange={setHistoryFinancialEntity}
-                    >
-                      <SelectTrigger
-                        id="audit-history-financial-entity"
-                        className="h-10 w-full min-w-0 max-w-full"
-                      >
-                        <SelectValue placeholder="Todas las financieras" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="ALL">Todas las financieras</SelectItem>
-                        {historyFinancialEntityOptions.map((option) => (
-                          <SelectItem key={option.value} value={option.value}>
-                            {option.label}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  </div>
-
-                  <div className="grid min-w-[200px] max-w-[240px] shrink-0 gap-1.5">
-                    <label htmlFor="audit-history-advisor" className="text-xs font-medium text-foreground">
-                      Asesor Responsable
-                    </label>
-                    <Select value={historyAdvisorFilter} onValueChange={setHistoryAdvisorFilter}>
-                      <SelectTrigger id="audit-history-advisor" className="h-10 w-full min-w-0 max-w-full">
-                        <SelectValue placeholder="Todos los asesores" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="ALL">Todos los asesores</SelectItem>
-                        {advisorOptions.map((option) => (
-                          <SelectItem key={option.id} value={option.label}>
-                            {option.label}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  </div>
-
-                  <div className="grid w-40 max-w-40 shrink-0 gap-1.5">
-                    <label htmlFor="audit-history-date-from" className="text-xs font-medium text-foreground">
-                      Fecha desde
-                    </label>
-                    <Input
-                      id="audit-history-date-from"
-                      type="date"
-                      value={historyDateFrom}
-                      onChange={(event) => setHistoryDateFrom(event.target.value)}
-                      className="h-10 w-40 min-w-0"
-                      max={historyDateTo || undefined}
-                    />
-                  </div>
-
-                  <div className="grid w-40 max-w-40 shrink-0 gap-1.5">
-                    <label htmlFor="audit-history-date-to" className="text-xs font-medium text-foreground">
-                      Fecha hasta
-                    </label>
-                    <Input
-                      id="audit-history-date-to"
-                      type="date"
-                      value={historyDateTo}
-                      onChange={(event) => setHistoryDateTo(event.target.value)}
-                      className="h-10 w-40 min-w-0"
-                      min={historyDateFrom || undefined}
-                    />
-                  </div>
+              <div className="flex flex-wrap items-end gap-4 w-full">
+                <div className="grid min-w-[220px] max-w-[240px] shrink-0 gap-1.5">
+                  <label htmlFor="audit-history-search" className="text-xs font-medium text-foreground">
+                    Buscar gestionado
+                  </label>
+                  <Input
+                    id="audit-history-search"
+                    value={historyQuery}
+                    onChange={(event) => setHistoryQuery(event.target.value)}
+                    placeholder="Buscar por comercio o NIT..."
+                    className="min-w-0 h-10"
+                  />
                 </div>
 
-                <div className="ml-auto flex flex-row items-center gap-2 self-end">
+                <div className="grid min-w-[170px] max-w-[190px] shrink-0 gap-1.5">
+                  <label htmlFor="audit-history-decision" className="text-xs font-medium text-foreground">
+                    Estado del dictamen
+                  </label>
+                  <Select value={historyDecisionFilter} onValueChange={handleHistoryDecisionChange}>
+                    <SelectTrigger id="audit-history-decision" className="h-10 w-full min-w-0 max-w-full">
+                      <SelectValue placeholder="Todos los estados" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="ALL">Todos los estados</SelectItem>
+                      <SelectItem value="APPROVED">Aprobados</SelectItem>
+                      <SelectItem value="REJECTED">Rechazados</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+
+                <div className="grid min-w-[180px] max-w-[210px] shrink-0 gap-1.5">
+                  <label
+                    htmlFor="audit-history-financial-entity"
+                    className="text-xs font-medium text-foreground"
+                  >
+                    Entidad Financiera
+                  </label>
+                  <Select
+                    value={historyFinancialEntity}
+                    onValueChange={setHistoryFinancialEntity}
+                  >
+                    <SelectTrigger
+                      id="audit-history-financial-entity"
+                      className="h-10 w-full min-w-0 max-w-full"
+                    >
+                      <SelectValue placeholder="Todas las financieras" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="ALL">Todas las financieras</SelectItem>
+                      {historyFinancialEntityOptions.map((option) => (
+                        <SelectItem key={option.value} value={option.value}>
+                          {option.label}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+
+                <div className="grid min-w-[180px] max-w-[210px] shrink-0 gap-1.5">
+                  <label htmlFor="audit-history-advisor" className="text-xs font-medium text-foreground">
+                    Asesor Responsable
+                  </label>
+                  <Select value={historyAdvisorFilter} onValueChange={setHistoryAdvisorFilter}>
+                    <SelectTrigger id="audit-history-advisor" className="h-10 w-full min-w-0 max-w-full">
+                      <SelectValue placeholder="Todos los asesores" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="ALL">Todos los asesores</SelectItem>
+                      {advisorOptions.map((option) => (
+                        <SelectItem key={option.id} value={option.label}>
+                          {option.label}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+
+                <div className="grid w-36 max-w-36 shrink-0 gap-1.5">
+                  <label htmlFor="audit-history-date-from" className="text-xs font-medium text-foreground">
+                    Fecha desde
+                  </label>
+                  <Input
+                    id="audit-history-date-from"
+                    type="date"
+                    value={historyDateFrom}
+                    onChange={(event) => setHistoryDateFrom(event.target.value)}
+                    className="h-10 w-36 min-w-0"
+                    max={historyDateTo || undefined}
+                  />
+                </div>
+
+                <div className="grid w-36 max-w-36 shrink-0 gap-1.5">
+                  <label htmlFor="audit-history-date-to" className="text-xs font-medium text-foreground">
+                    Fecha hasta
+                  </label>
+                  <Input
+                    id="audit-history-date-to"
+                    type="date"
+                    value={historyDateTo}
+                    onChange={(event) => setHistoryDateTo(event.target.value)}
+                    className="h-10 w-36 min-w-0"
+                    min={historyDateFrom || undefined}
+                  />
+                </div>
+
+                <div className="ml-auto flex flex-row items-center gap-2 shrink-0">
                   <Button
                     type="button"
                     variant="outline"
