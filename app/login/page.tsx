@@ -152,7 +152,7 @@ export default function LoginPage() {
               Iniciar Sesión
             </Button>
 
-            <div className="text-sm text-muted-foreground text-center">
+            <div className="hidden text-sm text-muted-foreground text-center">
               ¿Eres cliente?{" "}
               <Link href="/register" className="text-primary font-semibold hover:underline">
                 Regístrate aquí
