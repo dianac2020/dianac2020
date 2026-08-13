@@ -286,8 +286,8 @@ export function SupervisorControlBoard({
           <CardTitle>Historial de gestión</CardTitle>
         </CardHeader>
         <CardContent className="space-y-5">
-          <div className="flex flex-wrap items-end gap-4 rounded-xl border border-border bg-muted/20 p-4">
-            <div className="grid min-w-[240px] max-w-[280px] shrink-0 gap-1.5">
+          <div className="flex flex-wrap items-end gap-x-4 gap-y-4 rounded-xl border border-border bg-muted/20 p-4">
+            <div className="grid min-w-[220px] shrink-0 gap-1.5">
               <label htmlFor="supervisor-search" className="text-xs font-medium text-foreground">
                 Buscar expediente
               </label>
@@ -300,7 +300,7 @@ export function SupervisorControlBoard({
               />
             </div>
 
-            <div className="grid min-w-[180px] max-w-[220px] shrink-0 gap-1.5">
+            <div className="grid min-w-[170px] shrink-0 gap-1.5">
               <label htmlFor="supervisor-status-filter" className="text-xs font-medium text-foreground">
                 Filtrar por Estado
               </label>
@@ -323,7 +323,7 @@ export function SupervisorControlBoard({
               </Select>
             </div>
 
-            <div className="grid w-36 max-w-36 shrink-0 gap-1.5">
+            <div className="grid w-36 shrink-0 gap-1.5">
               <label htmlFor="supervisor-date-from" className="text-xs font-medium text-foreground">
                 Fecha desde
               </label>
@@ -337,7 +337,7 @@ export function SupervisorControlBoard({
               />
             </div>
 
-            <div className="grid w-36 max-w-36 shrink-0 gap-1.5">
+            <div className="grid w-36 shrink-0 gap-1.5">
               <label htmlFor="supervisor-date-to" className="text-xs font-medium text-foreground">
                 Fecha hasta
               </label>
@@ -351,7 +351,7 @@ export function SupervisorControlBoard({
               />
             </div>
 
-            <div className="ml-auto flex shrink-0 flex-wrap items-center justify-end gap-2">
+            <div className="flex shrink-0 items-center gap-2">
               <Button
                 type="button"
                 variant="outline"
