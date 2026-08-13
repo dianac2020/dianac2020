@@ -286,8 +286,14 @@ export function SupervisorControlBoard({
           <CardTitle>Historial de gestión</CardTitle>
         </CardHeader>
         <CardContent className="space-y-5">
-          <div className="flex flex-wrap items-end gap-x-4 gap-y-4 rounded-xl border border-border bg-muted/20 p-4">
-            <div className="grid min-w-[220px] shrink-0 gap-1.5">
+          <div
+            className={
+              "grid gap-4 " +
+              "lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,auto)] " +
+              "lg:items-end rounded-xl border border-border bg-muted/20 p-4"
+            }
+          >
+            <div className="grid gap-1.5">
               <label htmlFor="supervisor-search" className="text-xs font-medium text-foreground">
                 Buscar expediente
               </label>
@@ -296,11 +302,11 @@ export function SupervisorControlBoard({
                 value={query}
                 onChange={(event) => setQuery(event.target.value)}
                 placeholder="Buscar por comercio o NIT..."
-                className="min-w-0 h-10"
+                className="min-w-0 h-10 w-full"
               />
             </div>
 
-            <div className="grid min-w-[170px] shrink-0 gap-1.5">
+            <div className="grid gap-1.5">
               <label htmlFor="supervisor-status-filter" className="text-xs font-medium text-foreground">
                 Filtrar por Estado
               </label>
@@ -311,7 +317,10 @@ export function SupervisorControlBoard({
                   setStatusFilter(value);
                 }}
               >
-                <SelectTrigger id="supervisor-status-filter" className="h-10 w-full min-w-0 max-w-full">
+                <SelectTrigger
+                  id="supervisor-status-filter"
+                  className="h-10 w-full min-w-0 max-w-full"
+                >
                   <SelectValue placeholder="Todos los estados" />
                 </SelectTrigger>
                 <SelectContent>
@@ -323,7 +332,7 @@ export function SupervisorControlBoard({
               </Select>
             </div>
 
-            <div className="grid w-36 shrink-0 gap-1.5">
+            <div className="grid gap-1.5">
               <label htmlFor="supervisor-date-from" className="text-xs font-medium text-foreground">
                 Fecha desde
               </label>
@@ -332,12 +341,12 @@ export function SupervisorControlBoard({
                 type="date"
                 value={dateFrom}
                 onChange={(event) => setDateFrom(event.target.value)}
-                className="h-10 w-36 min-w-0"
+                className="h-10 w-full min-w-0"
                 max={dateTo || undefined}
               />
             </div>
 
-            <div className="grid w-36 shrink-0 gap-1.5">
+            <div className="grid gap-1.5">
               <label htmlFor="supervisor-date-to" className="text-xs font-medium text-foreground">
                 Fecha hasta
               </label>
@@ -346,12 +355,12 @@ export function SupervisorControlBoard({
                 type="date"
                 value={dateTo}
                 onChange={(event) => setDateTo(event.target.value)}
-                className="h-10 w-36 min-w-0"
+                className="h-10 w-full min-w-0"
                 min={dateFrom || undefined}
               />
             </div>
 
-            <div className="flex shrink-0 items-center gap-2">
+            <div className="flex flex-wrap items-end justify-end gap-2 pt-1 lg:pt-0">
               <Button
                 type="button"
                 variant="outline"
