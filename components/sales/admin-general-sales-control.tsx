@@ -131,6 +131,8 @@ export function AdminGeneralSalesControl({ data }: { data: AdminGeneralSalesCont
   const router = useRouter();
   const [isSaving, startSaving] = useTransition();
   const [selectedSale, setSelectedSale] = useState<AdminGeneralSalesRow | null>(null);
+  type QuickKpiFilter = "SALES_TOTAL" | "ACTIVE_COMMERCES" | "ALERTS" | null;
+  const [quickKpiFilter, setQuickKpiFilter] = useState<QuickKpiFilter>(null);
   const [draftFilters, setDraftFilters] = useState({
     commerceId: data.filters.applied.commerceId ?? "ALL",
     businessLine: data.filters.applied.businessLine,
@@ -164,23 +166,48 @@ export function AdminGeneralSalesControl({ data }: { data: AdminGeneralSalesCont
     setCommentDraft("");
   }, [selectedSale]);
 
+  const activeCommerceIds = useMemo(() => {
+    const ids = new Set<string>();
+    for (const row of data.table.rows) {
+      ids.add(row.commerce.id);
+    }
+    return ids;
+  }, [data.table.rows]);
+
   const visibleTableRows = useMemo(() => {
-    if (data.filters.applied.status === "ALL") {
-      return data.table.rows;
+    let rows =
+      data.filters.applied.status === "ALL"
+        ? data.table.rows
+        : data.table.rows.filter((row) => row.flowStatus.code === data.filters.applied.status);
+
+    if (quickKpiFilter === "ALERTS") {
+      rows = rows.filter((row) => row.supportSummary.alerts > 0);
+    } else if (quickKpiFilter === "ACTIVE_COMMERCES") {
+      rows = rows.filter((row) => activeCommerceIds.has(row.commerce.id));
     }
 
-    return data.table.rows.filter((row) => row.flowStatus.code === data.filters.applied.status);
-  }, [data.filters.applied.status, data.table.rows]);
+    return rows;
+  }, [activeCommerceIds, data.filters.applied.status, data.table.rows, quickKpiFilter]);
+
+  function handleToggleQuickKpiFilter(target: Exclude<QuickKpiFilter, null>) {
+    setQuickKpiFilter((current) => (current === target ? null : target));
+  }
 
   const selectedStatusOptions = selectedSale?.detail.superuserActions.allowedTargetStatuses ?? [];
   const summaryLabel = useMemo(() => {
+    if (visibleTableRows.length === 0) {
+      return "0 resultados";
+    }
+    if (quickKpiFilter !== null) {
+      return `Mostrando ${visibleTableRows.length} ventas por filtro rápido`;
+    }
     const start = (data.table.pagination.page - 1) * data.table.pagination.pageSize + 1;
     const end = start + visibleTableRows.length - 1;
-    if (visibleTableRows.length === 0 || data.table.pagination.totalItems === 0) {
+    if (data.table.pagination.totalItems === 0) {
       return "0 resultados";
     }
     return `${start}-${end} de ${data.table.pagination.totalItems} ventas`;
-  }, [data.table.pagination, visibleTableRows.length]);
+  }, [data.table.pagination, quickKpiFilter, visibleTableRows.length]);
 
   function handleApplyFilters() {
     const params = new URLSearchParams();
@@ -202,6 +229,7 @@ export function AdminGeneralSalesControl({ data }: { data: AdminGeneralSalesCont
       from: "",
       to: "",
     });
+    setQuickKpiFilter(null);
     router.push("/sales");
   }
 
@@ -326,7 +354,7 @@ export function AdminGeneralSalesControl({ data }: { data: AdminGeneralSalesCont
 
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <Button className="w-full sm:w-auto">Exportar Reporte General</Button>
+              <Button className="w-full sm:w-auto">Exportar Reporte</Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
               <DropdownMenuItem onClick={() => handleExport("xlsx")}>Exportar Excel</DropdownMenuItem>
@@ -337,7 +365,23 @@ export function AdminGeneralSalesControl({ data }: { data: AdminGeneralSalesCont
       </Card>
 
       <div className="grid gap-4 md:grid-cols-3">
-        <Card className="border-blue-100 bg-blue-50/70">
+        <Card
+          role="button"
+          tabIndex={0}
+          onClick={() => handleToggleQuickKpiFilter("SALES_TOTAL")}
+          onKeyDown={(event) => {
+            if (event.key === "Enter" || event.key === " ") {
+              event.preventDefault();
+              handleToggleQuickKpiFilter("SALES_TOTAL");
+            }
+          }}
+          className={cn(
+            "cursor-pointer border-blue-100 bg-blue-50/70 transition-all duration-150 hover:shadow-md hover:ring-1",
+            quickKpiFilter === "SALES_TOTAL"
+              ? "ring-2 ring-blue-500 ring-offset-2 shadow-md scale-[1.01]"
+              : "hover:ring-blue-200"
+          )}
+        >
           <CardHeader className="pb-2">
             <CardTitle className="text-sm font-medium text-blue-700">Total Ventas Radicadas</CardTitle>
           </CardHeader>
@@ -346,7 +390,23 @@ export function AdminGeneralSalesControl({ data }: { data: AdminGeneralSalesCont
             <p className="mt-1 text-xs text-blue-700/80">Métricas del mes en la vista global</p>
           </CardContent>
         </Card>
-        <Card className="border-emerald-100 bg-emerald-50/70">
+        <Card
+          role="button"
+          tabIndex={0}
+          onClick={() => handleToggleQuickKpiFilter("ACTIVE_COMMERCES")}
+          onKeyDown={(event) => {
+            if (event.key === "Enter" || event.key === " ") {
+              event.preventDefault();
+              handleToggleQuickKpiFilter("ACTIVE_COMMERCES");
+            }
+          }}
+          className={cn(
+            "cursor-pointer border-emerald-100 bg-emerald-50/70 transition-all duration-150 hover:shadow-md hover:ring-1",
+            quickKpiFilter === "ACTIVE_COMMERCES"
+              ? "ring-2 ring-emerald-500 ring-offset-2 shadow-md scale-[1.01]"
+              : "hover:ring-emerald-200"
+          )}
+        >
           <CardHeader className="pb-2">
             <CardTitle className="text-sm font-medium text-emerald-700">Comercios Activos con Ventas</CardTitle>
           </CardHeader>
@@ -355,7 +415,23 @@ export function AdminGeneralSalesControl({ data }: { data: AdminGeneralSalesCont
             <p className="mt-1 text-xs text-emerald-700/80">Aliados con actividad en el período mensual</p>
           </CardContent>
         </Card>
-        <Card className="border-amber-100 bg-amber-50/70">
+        <Card
+          role="button"
+          tabIndex={0}
+          onClick={() => handleToggleQuickKpiFilter("ALERTS")}
+          onKeyDown={(event) => {
+            if (event.key === "Enter" || event.key === " ") {
+              event.preventDefault();
+              handleToggleQuickKpiFilter("ALERTS");
+            }
+          }}
+          className={cn(
+            "cursor-pointer border-amber-100 bg-amber-50/70 transition-all duration-150 hover:shadow-md hover:ring-1",
+            quickKpiFilter === "ALERTS"
+              ? "ring-2 ring-amber-500 ring-offset-2 shadow-md scale-[1.01]"
+              : "hover:ring-amber-200"
+          )}
+        >
           <CardHeader className="pb-2">
             <CardTitle className="text-sm font-medium text-amber-700">Alertas de Soportes Rechazados</CardTitle>
           </CardHeader>
