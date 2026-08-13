@@ -57,6 +57,7 @@ export const ITEM_SPECIFIC_SALE_SUPPORT_KEYS = [
   "productPhoto",
   "serialPhoto",
   "plateOrSerialPhoto",
+  "deliveryPhoto",
 ] as const satisfies readonly SaleSupportKey[];
 export type ItemSpecificSaleSupportKey = (typeof ITEM_SPECIFIC_SALE_SUPPORT_KEYS)[number];
 
