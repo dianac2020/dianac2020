@@ -27,6 +27,7 @@ export type SupervisorControlRow = {
   validationStatusClassName: string;
   supervisorResponsible: string;
   updatedAtLabel: string;
+  updatedAtKey: string;
   observation: string;
   legalRep: string;
   businessLine: string;
@@ -34,6 +35,7 @@ export type SupervisorControlRow = {
   verifiedRep: boolean;
   verifiedExperience: boolean;
   notes: string | null;
+  updatedAt: Date;
 };
 
 type SupervisorControlBoardProps = {
@@ -56,6 +58,15 @@ function normalizeFilterText(value: string) {
     .trim();
 }
 
+function getUpdatedAtDateKey(updatedAtIso: string | null | undefined): string | null {
+  if (!updatedAtIso) return null;
+  try {
+    return new Date(updatedAtIso).toISOString().slice(0, 10);
+  } catch {
+    return null;
+  }
+}
+
 export function SupervisorControlBoard({
   rows,
   pendingCount,
@@ -67,16 +78,13 @@ export function SupervisorControlBoard({
 }: SupervisorControlBoardProps) {
   const [query, setQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState("ALL");
-  const [supervisorFilter, setSupervisorFilter] = useState("ALL");
+  const [quickStatusFilter, setQuickStatusFilter] = useState<"PENDIENTE" | "APROBADO" | "RECHAZADO" | null>(null);
+  const [dateFrom, setDateFrom] = useState("");
+  const [dateTo, setDateTo] = useState("");
   const [currentPage, setCurrentPage] = useState(1);
 
-  const supervisorOptions = useMemo(
-    () =>
-      Array.from(new Set(rows.map((row) => row.supervisorResponsible)))
-        .sort((a, b) => a.localeCompare(b, "es"))
-        .map((label) => ({ value: label, label })),
-    [rows],
-  );
+  const effectiveStatusFilter =
+    quickStatusFilter !== null ? quickStatusFilter : statusFilter === "ALL" ? null : statusFilter;
 
   const filteredRows = useMemo(() => {
     const normalizedQuery = normalizeFilterText(query);
@@ -87,16 +95,25 @@ export function SupervisorControlBoard({
         normalizeFilterText(row.businessName).includes(normalizedQuery) ||
         normalizeFilterText(row.nit).includes(normalizedQuery);
 
-      const matchesStatus = statusFilter === "ALL" || row.validationStatus === statusFilter;
-      const matchesSupervisor = supervisorFilter === "ALL" || row.supervisorResponsible === supervisorFilter;
+      const matchesStatus = effectiveStatusFilter === null || row.validationStatus === effectiveStatusFilter;
 
-      return matchesQuery && matchesStatus && matchesSupervisor;
+      const updatedAtDateKey = getUpdatedAtDateKey(row.updatedAtKey);
+      const matchesFromDate =
+        !dateFrom || (updatedAtDateKey !== null && updatedAtDateKey >= dateFrom);
+      const matchesToDate = !dateTo || (updatedAtDateKey !== null && updatedAtDateKey <= dateTo);
+
+      return matchesQuery && matchesStatus && matchesFromDate && matchesToDate;
     });
-  }, [query, rows, statusFilter, supervisorFilter]);
+  }, [dateFrom, dateTo, effectiveStatusFilter, query, rows]);
 
   useEffect(() => {
     setCurrentPage(1);
-  }, [query, statusFilter, supervisorFilter]);
+  }, [dateFrom, dateTo, effectiveStatusFilter, query]);
+
+  function handleQuickFilterToggle(status: "PENDIENTE" | "APROBADO" | "RECHAZADO") {
+    setQuickStatusFilter((prev) => (prev === status ? null : status));
+    setStatusFilter("ALL");
+  }
 
   const totalPages = Math.max(1, Math.ceil(filteredRows.length / PAGE_SIZE));
   const safePage = Math.min(currentPage, totalPages);
@@ -128,12 +145,19 @@ export function SupervisorControlBoard({
     return [safePage - 2, safePage - 1, safePage, safePage + 1, safePage + 2];
   }, [safePage, totalPages]);
 
-  const hasActiveFilters = query.trim().length > 0 || statusFilter !== "ALL" || supervisorFilter !== "ALL";
+  const hasActiveFilters =
+    query.trim().length > 0 ||
+    statusFilter !== "ALL" ||
+    quickStatusFilter !== null ||
+    dateFrom.length > 0 ||
+    dateTo.length > 0;
 
   function handleClearFilters() {
     setQuery("");
     setStatusFilter("ALL");
-    setSupervisorFilter("ALL");
+    setQuickStatusFilter(null);
+    setDateFrom("");
+    setDateTo("");
     setCurrentPage(1);
   }
 
@@ -148,19 +172,17 @@ export function SupervisorControlBoard({
         Comercio: row.businessName,
         NIT: row.nit,
         "Estado de Validación": row.validationStatusLabel,
-        "Supervisor Responsable": row.supervisorResponsible,
         "Última Actualización": row.updatedAtLabel,
         "Observación / Motivo": row.observation,
       })),
     );
 
     worksheet["!cols"] = [
-      { wch: 34 },
-      { wch: 18 },
-      { wch: 22 },
+      { wch: 40 },
+      { wch: 20 },
       { wch: 24 },
-      { wch: 22 },
-      { wch: 42 },
+      { wch: 24 },
+      { wch: 52 },
     ];
 
     const workbook = XLSX.utils.book_new();
@@ -174,7 +196,23 @@ export function SupervisorControlBoard({
   return (
     <div className="space-y-6">
       <div className="grid gap-4 sm:grid-cols-3">
-        <Card>
+        <Card
+          role="button"
+          tabIndex={0}
+          onClick={() => handleQuickFilterToggle("PENDIENTE")}
+          onKeyDown={(event) => {
+            if (event.key === "Enter" || event.key === " ") {
+              event.preventDefault();
+              handleQuickFilterToggle("PENDIENTE");
+            }
+          }}
+          className={
+            "cursor-pointer transition-all duration-200 " +
+            (quickStatusFilter === "PENDIENTE"
+              ? "ring-2 ring-amber-400 ring-offset-2 border-amber-400/70 shadow-md shadow-amber-500/10"
+              : "hover:ring-2 hover:ring-amber-200 hover:ring-offset-2 hover:shadow-sm hover:-translate-y-0.5")
+          }
+        >
           <CardHeader className="pb-2">
             <CardTitle className="text-sm font-medium text-muted-foreground">Pendientes</CardTitle>
           </CardHeader>
@@ -186,7 +224,23 @@ export function SupervisorControlBoard({
           </CardContent>
         </Card>
 
-        <Card>
+        <Card
+          role="button"
+          tabIndex={0}
+          onClick={() => handleQuickFilterToggle("APROBADO")}
+          onKeyDown={(event) => {
+            if (event.key === "Enter" || event.key === " ") {
+              event.preventDefault();
+              handleQuickFilterToggle("APROBADO");
+            }
+          }}
+          className={
+            "cursor-pointer transition-all duration-200 " +
+            (quickStatusFilter === "APROBADO"
+              ? "ring-2 ring-emerald-500 ring-offset-2 border-emerald-500/70 shadow-md shadow-emerald-500/10"
+              : "hover:ring-2 hover:ring-emerald-200 hover:ring-offset-2 hover:shadow-sm hover:-translate-y-0.5")
+          }
+        >
           <CardHeader className="pb-2">
             <CardTitle className="text-sm font-medium text-muted-foreground">Aprobadas</CardTitle>
           </CardHeader>
@@ -198,7 +252,23 @@ export function SupervisorControlBoard({
           </CardContent>
         </Card>
 
-        <Card>
+        <Card
+          role="button"
+          tabIndex={0}
+          onClick={() => handleQuickFilterToggle("RECHAZADO")}
+          onKeyDown={(event) => {
+            if (event.key === "Enter" || event.key === " ") {
+              event.preventDefault();
+              handleQuickFilterToggle("RECHAZADO");
+            }
+          }}
+          className={
+            "cursor-pointer transition-all duration-200 " +
+            (quickStatusFilter === "RECHAZADO"
+              ? "ring-2 ring-rose-500 ring-offset-2 border-rose-500/70 shadow-md shadow-rose-500/10"
+              : "hover:ring-2 hover:ring-rose-200 hover:ring-offset-2 hover:shadow-sm hover:-translate-y-0.5")
+          }
+        >
           <CardHeader className="pb-2">
             <CardTitle className="text-sm font-medium text-muted-foreground">Rechazadas</CardTitle>
           </CardHeader>
@@ -213,73 +283,93 @@ export function SupervisorControlBoard({
 
       <Card>
         <CardHeader>
-          <CardTitle>Historial de gestión y SLA de Supervisores</CardTitle>
+          <CardTitle>Historial de gestión</CardTitle>
         </CardHeader>
         <CardContent className="space-y-5">
-          <div className="flex flex-wrap items-end justify-between gap-4 rounded-xl border border-border bg-muted/20 p-4">
-            <div className="flex min-w-0 flex-[2_1_640px] flex-wrap items-end gap-4">
-              <div className="grid min-w-[280px] flex-[2_1_300px] gap-2">
-                <label htmlFor="supervisor-search" className="text-sm font-medium text-foreground">
-                  Buscar expediente
-                </label>
-                <Input
-                  id="supervisor-search"
-                  value={query}
-                  onChange={(event) => setQuery(event.target.value)}
-                  placeholder="Buscar por comercio o NIT..."
-                  className="min-w-0"
-                />
-              </div>
+          <div className="flex flex-wrap items-end gap-4 rounded-xl border border-border bg-muted/20 p-4">
+            <div className="grid min-w-[240px] max-w-[280px] shrink-0 gap-1.5">
+              <label htmlFor="supervisor-search" className="text-xs font-medium text-foreground">
+                Buscar expediente
+              </label>
+              <Input
+                id="supervisor-search"
+                value={query}
+                onChange={(event) => setQuery(event.target.value)}
+                placeholder="Buscar por comercio o NIT..."
+                className="min-w-0 h-10"
+              />
+            </div>
 
-              <div className="grid min-w-[200px] max-w-[240px] flex-[1_1_220px] gap-2">
-                <label htmlFor="supervisor-status-filter" className="text-sm font-medium text-foreground">
-                  Filtrar por Estado
-                </label>
-                <Select value={statusFilter} onValueChange={setStatusFilter}>
-                  <SelectTrigger id="supervisor-status-filter" className="w-full min-w-0 max-w-full">
-                    <SelectValue placeholder="Todos los estados" className="block max-w-full truncate whitespace-nowrap" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="ALL">Todos</SelectItem>
-                    <SelectItem value="PENDIENTE">Pendiente</SelectItem>
-                    <SelectItem value="APROBADO">Aprobado</SelectItem>
-                    <SelectItem value="RECHAZADO">Rechazado</SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
+            <div className="grid min-w-[180px] max-w-[220px] shrink-0 gap-1.5">
+              <label htmlFor="supervisor-status-filter" className="text-xs font-medium text-foreground">
+                Filtrar por Estado
+              </label>
+              <Select
+                value={quickStatusFilter !== null ? quickStatusFilter : statusFilter}
+                onValueChange={(value) => {
+                  setQuickStatusFilter(null);
+                  setStatusFilter(value);
+                }}
+              >
+                <SelectTrigger id="supervisor-status-filter" className="h-10 w-full min-w-0 max-w-full">
+                  <SelectValue placeholder="Todos los estados" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="ALL">Todos</SelectItem>
+                  <SelectItem value="PENDIENTE">Pendiente</SelectItem>
+                  <SelectItem value="APROBADO">Aprobado</SelectItem>
+                  <SelectItem value="RECHAZADO">Rechazado</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
 
-              <div className="grid min-w-[200px] max-w-[240px] flex-[1_1_220px] gap-2">
-                <label htmlFor="supervisor-filter" className="text-sm font-medium text-foreground">
-                  Filtrar por Supervisor
-                </label>
-                <Select value={supervisorFilter} onValueChange={setSupervisorFilter}>
-                  <SelectTrigger id="supervisor-filter" className="w-full min-w-0 max-w-full">
-                    <SelectValue placeholder="Todos los supervisores" className="block max-w-full truncate whitespace-nowrap" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="ALL">Todos</SelectItem>
-                    {supervisorOptions.map((option) => (
-                      <SelectItem key={option.value} value={option.value}>
-                        {option.label}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
+            <div className="grid w-36 max-w-36 shrink-0 gap-1.5">
+              <label htmlFor="supervisor-date-from" className="text-xs font-medium text-foreground">
+                Fecha desde
+              </label>
+              <Input
+                id="supervisor-date-from"
+                type="date"
+                value={dateFrom}
+                onChange={(event) => setDateFrom(event.target.value)}
+                className="h-10 w-36 min-w-0"
+                max={dateTo || undefined}
+              />
+            </div>
+
+            <div className="grid w-36 max-w-36 shrink-0 gap-1.5">
+              <label htmlFor="supervisor-date-to" className="text-xs font-medium text-foreground">
+                Fecha hasta
+              </label>
+              <Input
+                id="supervisor-date-to"
+                type="date"
+                value={dateTo}
+                onChange={(event) => setDateTo(event.target.value)}
+                className="h-10 w-36 min-w-0"
+                min={dateFrom || undefined}
+              />
             </div>
 
             <div className="ml-auto flex shrink-0 flex-wrap items-center justify-end gap-2">
               <Button
                 type="button"
                 variant="outline"
-                className="gap-2"
+                size="sm"
+                className="h-10 gap-2 whitespace-nowrap"
                 onClick={handleClearFilters}
                 disabled={!hasActiveFilters}
               >
                 <RotateCcw className="h-4 w-4" />
                 Limpiar Filtros
               </Button>
-              <Button type="button" variant="outline" className="gap-2" onClick={handleExport}>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="h-10 gap-2 whitespace-nowrap"
+                onClick={handleExport}
+              >
                 <Download className="h-4 w-4" />
                 Exportar a Excel
               </Button>
@@ -313,10 +403,6 @@ export function SupervisorControlBoard({
 
                     <div className="mt-3 grid gap-2 text-sm">
                       <div className="flex items-start justify-between gap-3 rounded-lg bg-muted/30 px-3 py-2">
-                        <span className="text-muted-foreground">Supervisor</span>
-                        <span className="text-right font-medium text-foreground">{row.supervisorResponsible}</span>
-                      </div>
-                      <div className="flex items-start justify-between gap-3 rounded-lg bg-muted/30 px-3 py-2">
                         <span className="text-muted-foreground">Última actualización</span>
                         <span className="text-right font-medium text-foreground">{row.updatedAtLabel}</span>
                       </div>
@@ -346,13 +432,12 @@ export function SupervisorControlBoard({
               </div>
 
               <div className="hidden overflow-x-auto sm:block">
-                <Table className="min-w-[1180px]">
+                <Table className="min-w-[1060px]">
                   <TableHeader>
                     <TableRow>
                       <TableHead>Comercio</TableHead>
                       <TableHead>NIT</TableHead>
                       <TableHead>Estado de Validación</TableHead>
-                      <TableHead>Supervisor Responsable</TableHead>
                       <TableHead>Última Actualización</TableHead>
                       <TableHead>Observación / Motivo</TableHead>
                       <TableHead className="text-center">Acciones</TableHead>
@@ -368,11 +453,10 @@ export function SupervisorControlBoard({
                             {row.validationStatusLabel}
                           </Badge>
                         </TableCell>
-                        <TableCell>{row.supervisorResponsible}</TableCell>
                         <TableCell className="whitespace-nowrap text-sm text-muted-foreground">
                           {row.updatedAtLabel}
                         </TableCell>
-                        <TableCell className="max-w-[320px] text-sm text-muted-foreground">
+                        <TableCell className="max-w-[420px] text-sm text-muted-foreground">
                           <span className="block truncate">{row.observation}</span>
                         </TableCell>
                         <TableCell>

@@ -75,6 +75,22 @@ export default async function AdminAvantiPage() {
   const rows = visits.map((visit) => {
     const validationStatus = visit.avantiStatus;
 
+    const defaultObservation =
+      validationStatus === AVANTI_STATUS_REJECTED
+        ? "Se requiere subsanar soportes antes de cerrar la validación."
+        : validationStatus === AVANTI_STATUS_APPROVED
+          ? "Expediente validado técnicamente sin hallazgos pendientes."
+          : "Validación en curso dentro del flujo operativo del supervisor.";
+
+    const rawNotes = visit.avantiNotes?.trim() ?? "";
+    const isDemoOrInvalidNote =
+      rawNotes.length === 0 ||
+      rawNotes.toLowerCase().includes("bootstrap") ||
+      rawNotes.toLowerCase().includes("demo commerce") ||
+      rawNotes.toLowerCase().includes("demo");
+
+    const sanitizedObservation = isDemoOrInvalidNote ? defaultObservation : rawNotes;
+
     return {
       id: visit.id,
       businessName: visit.businessName,
@@ -89,14 +105,8 @@ export default async function AdminAvantiPage() {
       validationStatusClassName: getStatusClassName(validationStatus),
       supervisorResponsible: "Supervisor de Contrato",
       updatedAtLabel: dateFormatter.format(visit.updatedAt),
-      observation:
-        visit.avantiNotes?.trim()
-          ? visit.avantiNotes
-          : validationStatus === AVANTI_STATUS_REJECTED
-            ? "Se requiere subsanar soportes antes de cerrar la validación."
-            : validationStatus === AVANTI_STATUS_APPROVED
-              ? "Expediente validado técnicamente sin hallazgos pendientes."
-              : "Validación en curso dentro del flujo operativo del supervisor.",
+      updatedAtKey: visit.updatedAt.toISOString(),
+      observation: sanitizedObservation,
       legalRep: visit.legalRep,
       businessLine: visit.businessLine,
       verifiedLocal: visit.avantiVerifiedLocal,
