@@ -318,33 +318,39 @@ export function AdvisorRegistrationForm({
                   </ul>
                 </div>
               ) : null}
-              <Button type="submit" className="w-full h-11 sm:col-span-2" disabled={submitDisabled}>
-                {loading
-                  ? isEditing
-                    ? "Actualizando..."
-                    : "Guardando..."
-                  : locked
-                    ? lastSubmittedMode === "edit"
-                      ? "Asesor actualizado"
-                      : "Asesor guardado"
-                    : isEditing
-                      ? "Actualizar asesor"
-                      : "Guardar asesor"}
-              </Button>
-              {isEditing && !locked && (
-                <Button
-                  type="button"
-                  variant="ghost"
-                  className="w-full h-11 sm:col-span-2"
-                  onClick={handleReset}
-                >
-                  Cancelar edicion
-                </Button>
-              )}
-              {locked && (
-                <Button type="button" variant="outline" className="w-full h-11 sm:col-span-2" onClick={handleReset}>
-                  Registrar otro asesor
-                </Button>
+              {!locked ? (
+                <div className="sm:col-span-2 flex flex-wrap justify-center items-center gap-2 pt-2">
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="default"
+                    onClick={handleReset}
+                    disabled={loading}
+                  >
+                    Cancelar
+                  </Button>
+                  <Button type="submit" size="default" className="w-fit px-6" disabled={submitDisabled}>
+                    {loading
+                      ? isEditing
+                        ? "Actualizando..."
+                        : "Guardando..."
+                      : isEditing
+                        ? "Actualizar asesor"
+                        : "Guardar asesor"}
+                  </Button>
+                </div>
+              ) : (
+                <div className="sm:col-span-2 flex flex-wrap justify-center items-center gap-2 pt-2">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="default"
+                    className="w-fit px-6"
+                    onClick={handleReset}
+                  >
+                    {lastSubmittedMode === "edit" ? "Registrar otro asesor" : "Registrar otro asesor"}
+                  </Button>
+                </div>
               )}
             </div>
           </form>
