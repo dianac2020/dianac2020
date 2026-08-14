@@ -464,36 +464,38 @@ export function AdvisorsAdminPanel({
                     <Table className="min-w-[1180px]">
                       <TableHeader>
                         <TableRow>
-                          <TableHead>Código</TableHead>
-                          <TableHead>Nombre Asesor</TableHead>
-                          <TableHead>Correo</TableHead>
-                          <TableHead>Comercios Vinculados</TableHead>
-                          <TableHead>Total Ventas ($)</TableHead>
-                          <TableHead>Comisiones Generadas ($)</TableHead>
-                          <TableHead>Estado</TableHead>
-                          <TableHead className="text-right">Acciones</TableHead>
+                          <TableHead className="align-middle text-center w-[130px]">Código</TableHead>
+                          <TableHead className="align-middle text-left">Nombre Asesor</TableHead>
+                          <TableHead className="align-middle text-left w-[240px]">Correo</TableHead>
+                          <TableHead className="align-middle text-center w-[160px]">Comercios Vinculados</TableHead>
+                          <TableHead className="align-middle text-center w-[160px]">Total Ventas ($)</TableHead>
+                          <TableHead className="align-middle text-center w-[170px]">Comisiones Generadas ($)</TableHead>
+                          <TableHead className="align-middle text-center w-[130px]">Estado</TableHead>
+                          <TableHead className="align-middle text-center w-[280px]">Acciones</TableHead>
                         </TableRow>
                       </TableHeader>
                       <TableBody>
                         {filteredCommissionRows.map((row) => (
                           <TableRow key={row.advisor.id}>
-                            <TableCell className="align-middle whitespace-nowrap text-sm text-muted-foreground">
+                            <TableCell className="align-middle text-center whitespace-nowrap text-sm text-muted-foreground">
                               {row.advisor.codigoAsesor ?? "Sin codigo"}
                             </TableCell>
-                            <TableCell className="align-middle text-sm font-medium text-foreground">
+                            <TableCell className="align-middle text-left text-sm font-medium text-foreground">
                               {row.advisor.name}
                             </TableCell>
-                            <TableCell className="align-middle text-sm text-muted-foreground">
+                            <TableCell className="align-middle text-left text-sm text-muted-foreground">
                               {row.advisor.email ?? "Sin correo"}
                             </TableCell>
-                            <TableCell className="align-middle">{row.linkedCommerces}</TableCell>
-                            <TableCell className="align-middle font-medium text-foreground">{formatCurrency(row.totalSales)}</TableCell>
-                            <TableCell className="align-middle font-medium text-primary">{formatCurrency(row.generatedCommissions)}</TableCell>
+                            <TableCell className="align-middle text-center font-semibold text-foreground">{row.linkedCommerces}</TableCell>
+                            <TableCell className="align-middle text-center font-medium text-foreground">{formatCurrency(row.totalSales)}</TableCell>
+                            <TableCell className="align-middle text-center font-medium text-primary">{formatCurrency(row.generatedCommissions)}</TableCell>
                             <TableCell className="align-middle">
-                              <CommissionStatusBadge status={row.status} active={row.advisor.active} />
+                              <div className="flex items-center justify-center">
+                                <CommissionStatusBadge status={row.status} active={row.advisor.active} />
+                              </div>
                             </TableCell>
                             <TableCell className="align-middle">
-                              <div className="flex justify-end gap-2">
+                              <div className="flex items-center justify-center gap-2">
                                 {canManageAdvisors ? (
                                   <Button
                                     variant="outline"
@@ -550,7 +552,7 @@ export function AdvisorsAdminPanel({
             </CardDescription>
           </CardHeader>
           <CardContent className="p-6">
-            <div className="grid gap-4 lg:grid-cols-[minmax(0,260px)_minmax(0,1fr)]">
+            <div className="grid gap-4 lg:grid-cols-[minmax(220px,250px)_minmax(0,1fr)] lg:items-start">
               <div className="space-y-2">
                 <div className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
                   Rol delegado
