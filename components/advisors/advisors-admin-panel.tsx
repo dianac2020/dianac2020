@@ -540,7 +540,7 @@ export function AdvisorsAdminPanel({
         </Card>
       )}
 
-      {currentUserRole === "ADMIN" ? (
+      {currentUserRole === "ADMIN" && activeTab === "list" ? (
         <Card className="overflow-hidden">
           <CardHeader className="border-b border-border bg-[radial-gradient(circle_at_top_right,_var(--tw-gradient-stops))] from-primary/10 via-background to-background">
             <CardTitle className="flex items-center gap-2 text-foreground">
