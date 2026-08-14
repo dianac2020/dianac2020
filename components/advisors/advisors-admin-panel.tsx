@@ -461,17 +461,17 @@ export function AdvisorsAdminPanel({
                   </div>
                 ) : (
                   <div className="w-full overflow-x-auto">
-                    <Table className="min-w-[1180px]">
+                    <Table className="min-w-[1800px] table-fixed">
                       <TableHeader>
                         <TableRow>
-                          <TableHead className="align-middle text-center w-[130px]">Código</TableHead>
-                          <TableHead className="align-middle text-left">Nombre Asesor</TableHead>
-                          <TableHead className="align-middle text-left w-[240px]">Correo</TableHead>
-                          <TableHead className="align-middle text-center w-[160px]">Comercios Vinculados</TableHead>
-                          <TableHead className="align-middle text-center w-[160px]">Total Ventas ($)</TableHead>
-                          <TableHead className="align-middle text-center w-[170px]">Comisiones Generadas ($)</TableHead>
-                          <TableHead className="align-middle text-center w-[130px]">Estado</TableHead>
-                          <TableHead className="align-middle text-center w-[280px]">Acciones</TableHead>
+                          <TableHead className="align-middle text-center w-[140px]">Código</TableHead>
+                          <TableHead className="align-middle text-left w-[280px]">Nombre Asesor</TableHead>
+                          <TableHead className="align-middle text-left w-[300px]">Correo</TableHead>
+                          <TableHead className="align-middle text-center w-[190px]">Comercios Vinculados</TableHead>
+                          <TableHead className="align-middle text-center w-[190px]">Total Ventas ($)</TableHead>
+                          <TableHead className="align-middle text-center w-[210px]">Comisiones Generadas ($)</TableHead>
+                          <TableHead className="align-middle text-center w-[140px]">Estado</TableHead>
+                          <TableHead className="align-middle text-center w-[330px]">Acciones</TableHead>
                         </TableRow>
                       </TableHeader>
                       <TableBody>
@@ -481,14 +481,14 @@ export function AdvisorsAdminPanel({
                               {row.advisor.codigoAsesor ?? "Sin codigo"}
                             </TableCell>
                             <TableCell className="align-middle text-left text-sm font-medium text-foreground">
-                              {row.advisor.name}
+                              <div className="truncate" title={row.advisor.name}>{row.advisor.name}</div>
                             </TableCell>
                             <TableCell className="align-middle text-left text-sm text-muted-foreground">
-                              {row.advisor.email ?? "Sin correo"}
+                              <div className="truncate" title={row.advisor.email ?? ""}>{row.advisor.email ?? "Sin correo"}</div>
                             </TableCell>
                             <TableCell className="align-middle text-center font-semibold text-foreground">{row.linkedCommerces}</TableCell>
-                            <TableCell className="align-middle text-center font-medium text-foreground">{formatCurrency(row.totalSales)}</TableCell>
-                            <TableCell className="align-middle text-center font-medium text-primary">{formatCurrency(row.generatedCommissions)}</TableCell>
+                            <TableCell className="align-middle text-center font-medium text-foreground whitespace-nowrap">{formatCurrency(row.totalSales)}</TableCell>
+                            <TableCell className="align-middle text-center font-medium text-primary whitespace-nowrap">{formatCurrency(row.generatedCommissions)}</TableCell>
                             <TableCell className="align-middle">
                               <div className="flex items-center justify-center">
                                 <CommissionStatusBadge status={row.status} active={row.advisor.active} />
@@ -503,12 +503,12 @@ export function AdvisorsAdminPanel({
                                     onClick={() => handleResetPassword(row.advisor)}
                                     disabled={resettingAdvisorId === row.advisor.id || isPending}
                                   >
-                                    <KeyRound className="h-4 w-4" />
+                                    <KeyRound className="h-4 w-4 shrink-0" />
                                     Restablecer
                                   </Button>
                                 ) : null}
                                 <Button variant="outline" size="sm" onClick={() => setDetailAdvisor(row.advisor)}>
-                                  <Eye className="h-4 w-4" />
+                                  <Eye className="h-4 w-4 shrink-0" />
                                   Ver Detalle
                                 </Button>
                               </div>
