@@ -35,6 +35,7 @@ export function TicketDetailDialog({
           variant="ghost"
           size="icon-sm"
           className="h-8 w-8 text-muted-foreground hover:text-foreground"
+          title="Ver detalle del requerimiento"
           aria-label={`Ver detalle del requerimiento ${subject}`}
         >
           <Eye className="h-4 w-4" />
@@ -57,13 +58,13 @@ export function TicketDetailDialog({
           <div className="grid gap-4 rounded-xl border border-border bg-background p-4 sm:grid-cols-2">
             <div>
               <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
-                Fecha de radicacion
+                Fecha de radicación
               </p>
               <p className="mt-2 text-sm text-foreground">{createdAtLabel}</p>
             </div>
             <div>
               <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
-                Usuario que reporto
+                Usuario que reportó
               </p>
               <p className="mt-2 text-sm font-medium text-foreground">{userName}</p>
               <p className="text-xs text-muted-foreground">
@@ -73,7 +74,7 @@ export function TicketDetailDialog({
           </div>
 
           <div className="rounded-xl border border-border bg-background p-4">
-            <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Descripcion</p>
+            <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Descripción</p>
             <p className="mt-2 whitespace-pre-wrap text-sm leading-6 text-foreground">{description}</p>
           </div>
         </div>
