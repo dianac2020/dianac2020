@@ -1,7 +1,7 @@
 'use client'
 
 import Link from "next/link";
-import { FileImage, MapPin, Package, ShieldCheck } from "lucide-react";
+import { Building2, Clock, DollarSign, FileImage, MapPin, Package, Percent, ShieldCheck, Wallet } from "lucide-react";
 import { Bar, BarChart, CartesianGrid, Cell, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { OverviewChart } from "@/components/dashboard/overview-chart";
@@ -470,6 +470,45 @@ function AdvisorPerformanceChart({ data }: { data: AdvisorPerformanceDatum[] }) 
   );
 }
 
+type AdvisorKpiTone = "commerce" | "pending" | "sales" | "commission";
+
+function getAdvisorKpiStyles(tone: AdvisorKpiTone) {
+  switch (tone) {
+    case "commerce":
+      return {
+        card: "overflow-hidden border border-blue-200/70 bg-gradient-to-br from-blue-50 via-background to-background shadow-sm hover:shadow-md transition-all hover:-translate-y-0.5",
+        iconBox: "flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-blue-200 bg-blue-100 text-blue-700",
+        title: "text-xs sm:text-sm font-medium text-blue-900",
+        value: "text-xl sm:text-2xl font-bold text-blue-800",
+        subtitle: "mt-1 text-xs leading-5 text-blue-800/75",
+      };
+    case "pending":
+      return {
+        card: "overflow-hidden border border-amber-200/70 bg-gradient-to-br from-amber-50 via-background to-background shadow-sm hover:shadow-md transition-all hover:-translate-y-0.5",
+        iconBox: "flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-amber-200 bg-amber-100 text-amber-700",
+        title: "text-xs sm:text-sm font-medium text-amber-900",
+        value: "text-xl sm:text-2xl font-bold text-amber-800",
+        subtitle: "mt-1 text-xs leading-5 text-amber-800/75",
+      };
+    case "sales":
+      return {
+        card: "overflow-hidden border border-sky-200/70 bg-gradient-to-br from-sky-50 via-background to-background shadow-sm hover:shadow-md transition-all hover:-translate-y-0.5",
+        iconBox: "flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-sky-200 bg-sky-100 text-sky-700",
+        title: "text-xs sm:text-sm font-medium text-sky-900",
+        value: "text-xl sm:text-2xl font-bold text-sky-800",
+        subtitle: "mt-1 text-xs leading-5 text-sky-800/75",
+      };
+    case "commission":
+      return {
+        card: "overflow-hidden border border-violet-200/70 bg-gradient-to-br from-violet-50 via-background to-background shadow-sm hover:shadow-md transition-all hover:-translate-y-0.5",
+        iconBox: "flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-violet-200 bg-violet-100 text-violet-700",
+        title: "text-xs sm:text-sm font-medium text-violet-900",
+        value: "text-xl sm:text-2xl font-bold text-violet-800",
+        subtitle: "mt-1 text-xs leading-5 text-violet-800/75",
+      };
+  }
+}
+
 export function OverviewContent({
   kpiData,
   chartData,
@@ -595,21 +634,29 @@ export function OverviewContent({
 
   return (
     <div className="space-y-6">
-      <div className="grid gap-3 grid-cols-2 lg:grid-cols-4">
+      <div className="grid gap-4 grid-cols-2 lg:grid-cols-4">
         <Link
           href="/commerces"
           className="block focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background rounded-xl"
         >
-          <Card className="transition-colors hover:bg-muted/30 active:bg-muted/40">
-            <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-              <CardTitle className="text-xs sm:text-sm font-medium text-muted-foreground">
+          <Card className={getAdvisorKpiStyles("commerce").card}>
+            <CardHeader className="flex flex-row items-start justify-between space-y-0 pb-2">
+              <CardTitle className={getAdvisorKpiStyles("commerce").title}>
                 {advisorDashboard?.kpis.commerceLabel ?? "Comercios"}
               </CardTitle>
+              <div className={getAdvisorKpiStyles("commerce").iconBox}>
+                <Building2 className="h-5 w-5 shrink-0" />
+              </div>
             </CardHeader>
-            <CardContent>
-              <div className="text-xl sm:text-2xl font-bold">
+            <CardContent className="space-y-2">
+              <div className={getAdvisorKpiStyles("commerce").value}>
                 {advisorDashboard?.kpis.commerceValue ?? kpiData.totalCommerces}
               </div>
+              <p className={getAdvisorKpiStyles("commerce").subtitle}>
+                {advisorDashboard?.isLeader
+                  ? "Comercios registrados activos en la cartera del equipo."
+                  : "Mis comercios registrados activos en mi cartera."}
+              </p>
             </CardContent>
           </Card>
         </Link>
@@ -617,16 +664,22 @@ export function OverviewContent({
           href="/commerces?status=PENDING"
           className="block focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background rounded-xl"
         >
-          <Card className="transition-colors hover:bg-muted/30 active:bg-muted/40">
-            <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-              <CardTitle className="text-xs sm:text-sm font-medium text-muted-foreground">
+          <Card className={getAdvisorKpiStyles("pending").card}>
+            <CardHeader className="flex flex-row items-start justify-between space-y-0 pb-2">
+              <CardTitle className={getAdvisorKpiStyles("pending").title}>
                 {advisorDashboard?.kpis.pendingLabel ?? "Pendientes"}
               </CardTitle>
+              <div className={getAdvisorKpiStyles("pending").iconBox}>
+                <Clock className="h-5 w-5 shrink-0" />
+              </div>
             </CardHeader>
-            <CardContent>
-              <div className="text-xl sm:text-2xl font-bold text-primary">
+            <CardContent className="space-y-2">
+              <div className={getAdvisorKpiStyles("pending").value}>
                 {advisorDashboard?.kpis.pendingValue ?? kpiData.pendingCommerces}
               </div>
+              <p className={getAdvisorKpiStyles("pending").subtitle}>
+                Radicaciones pendientes por validar legal o documentalmente.
+              </p>
             </CardContent>
           </Card>
         </Link>
@@ -634,16 +687,24 @@ export function OverviewContent({
           href={advisorView ? "/overview#ventas-mis-comercios" : "/sales"}
           className="block focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background rounded-xl"
         >
-          <Card className="transition-colors hover:bg-muted/30 active:bg-muted/40">
-            <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-              <CardTitle className="text-xs sm:text-sm font-medium text-muted-foreground">
+          <Card className={getAdvisorKpiStyles("sales").card}>
+            <CardHeader className="flex flex-row items-start justify-between space-y-0 pb-2">
+              <CardTitle className={getAdvisorKpiStyles("sales").title}>
                 {advisorDashboard?.kpis.salesLabel ?? "Ventas"}
               </CardTitle>
+              <div className={getAdvisorKpiStyles("sales").iconBox}>
+                <DollarSign className="h-5 w-5 shrink-0" />
+              </div>
             </CardHeader>
-            <CardContent>
-              <div className="text-xl sm:text-2xl font-bold">
+            <CardContent className="space-y-2">
+              <div className={getAdvisorKpiStyles("sales").value}>
                 {advisorDashboard?.kpis.salesValue ?? kpiData.totalSales}
               </div>
+              <p className={getAdvisorKpiStyles("sales").subtitle}>
+                {advisorDashboard?.isLeader
+                  ? "Valor total de ventas acumuladas del equipo comercial."
+                  : "Valor total de mis ventas acumuladas del periodo."}
+              </p>
             </CardContent>
           </Card>
         </Link>
@@ -651,16 +712,26 @@ export function OverviewContent({
           href={secondaryMetric?.href ?? "/sales?gps=1"}
           className="block focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background rounded-xl"
         >
-          <Card className="transition-colors hover:bg-muted/30 active:bg-muted/40">
-            <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-              <CardTitle className="text-xs sm:text-sm font-medium text-muted-foreground">
+          <Card className={getAdvisorKpiStyles("commission").card}>
+            <CardHeader className="flex flex-row items-start justify-between space-y-0 pb-2">
+              <CardTitle className={getAdvisorKpiStyles("commission").title}>
                 {advisorDashboard?.kpis.secondaryLabel ?? secondaryMetric?.label ?? "Con GPS"}
               </CardTitle>
+              <div className={getAdvisorKpiStyles("commission").iconBox}>
+                <Wallet className="h-5 w-5 shrink-0" />
+              </div>
             </CardHeader>
-            <CardContent>
-              <div className="text-xl sm:text-2xl font-bold text-emerald-600">
+            <CardContent className="space-y-2">
+              <div className={getAdvisorKpiStyles("commission").value}>
                 {secondaryMetric?.value ?? kpiData.salesWithGpsEvidence}
               </div>
+              <p className={getAdvisorKpiStyles("commission").subtitle}>
+                {advisorDashboard?.isLeader
+                  ? "Estimación de comisiones del equipo (10% sobre facturación)."
+                  : secondaryMetric
+                    ? "Estimación de mis comisiones del periodo."
+                    : "Operaciones con evidencia georreferenciada registrada."}
+              </p>
             </CardContent>
           </Card>
         </Link>
@@ -680,7 +751,7 @@ export function OverviewContent({
               ) : null}
             </div>
             {advisorDashboard?.isLeader ? (
-              <Button asChild variant="outline" size="sm" className="shrink-0">
+              <Button asChild size="sm" className="shrink-0 bg-violet-600 text-white hover:bg-violet-700 shadow-sm hover:shadow">
                 <Link href={advisorDashboard.detailHref}>Ver Detalle de Comisiones</Link>
               </Button>
             ) : null}
