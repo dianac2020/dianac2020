@@ -9,9 +9,11 @@ import { Button } from "@/components/ui/button";
 export function TicketResolveButton({
   ticketId,
   disabled,
+  variant = "outline",
 }: {
   ticketId: string;
   disabled?: boolean;
+  variant?: "default" | "outline";
 }) {
   const router = useRouter();
   const [loading, setLoading] = useState(false);
@@ -38,7 +40,7 @@ export function TicketResolveButton({
     <Button
       type="button"
       size="sm"
-      variant="outline"
+      variant={variant}
       disabled={disabled || loading}
       onClick={handleResolve}
     >
