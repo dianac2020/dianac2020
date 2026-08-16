@@ -285,11 +285,29 @@ export function SaleForm({
     const list = multiSupportFiles[inputName];
     return Boolean(list && list.length > 0 && list.every((file) => Boolean(file?.name)));
   });
+  const gpsIsMissingAndRequired = gpsIsRequired && !Boolean(gpsLat && gpsLong);
   const isSubmitEnabled =
     requiredSupportInputNames.length > 0 &&
     hasAllRequiredSupports &&
     itemValidation.success &&
     (!gpsIsRequired || Boolean(gpsLat && gpsLong));
+  let submitBlockedReason: string | null = null;
+  if (requiredSupportInputNames.length === 0) {
+    submitBlockedReason = "Seleccione una línea de negocio para habilitar los soportes obligatorios y el botón de radicación.";
+  } else if (!itemValidation.success) {
+    submitBlockedReason =
+      "Revise la Sección B: complete la línea de negocio, descripción, referencia/serial y valores positivos en cantidad y valor unitario por cada ítem.";
+  } else if (!hasAllRequiredSupports) {
+    submitBlockedReason =
+      "Faltan fotografías obligatorias en la Sección C: todos los soportes globales y por producto deben tener al menos 1 foto.";
+  } else if (gpsIsMissingAndRequired) {
+    submitBlockedReason = isNonProduction
+      ? "Falta la geolocalización obligatoria para foto de entrega. En local: si el GPS real falló, se aplicarán coordenadas de prueba automáticas en segundos; si no, usa 'Usar coordenadas de prueba local' arriba en la sección de soportes."
+      : "Falta la geolocalización obligatoria para la foto de entrega del producto. Verifique permisos de ubicación del navegador y presione 'Reintentar geolocalización'.";
+  } else {
+    submitBlockedReason =
+      "Complete la línea de negocio, el detalle dinámico, los soportes obligatorios y la geolocalización cuando aplique.";
+  }
 
   function captureGpsInBackground() {
     if (gpsCaptureInFlightRef.current || (gpsLat && gpsLong)) {
@@ -317,11 +335,34 @@ export function SaleForm({
         gpsCaptureInFlightRef.current = false;
       },
       (error) => {
+        const baseMessage = error.message || "No fue posible capturar la geolocalización en este navegador.";
+        gpsCaptureInFlightRef.current = false;
+
+        // 🔒 FALLBACK AUTOMÁTICO SÓLO EN LOCAL (isNonProduction guard — 0 impacto producción)
+        // Misma variable del botón manual existente (línea ~912). En producción esta rama NUNCA se ejecuta.
+        if (isNonProduction) {
+          const localLat = "4.710989";
+          const localLon = "-74.072092";
+          const localAccuracy = "15";
+          setGpsLat(localLat);
+          setGpsLong(localLon);
+          setGpsAccuracy(localAccuracy);
+          setGpsError(
+            `Modo local: GPS bloqueado por el navegador. Se aplicaron coordenadas de prueba automáticas (Bogotá) para habilitar la radicación. Error original: ${baseMessage}`,
+          );
+          toast.info("📡 Geolocalización: usadas coordenadas de prueba (modo local)", {
+            description:
+              "GPS real bloqueado en localhost. En producción (https) siempre se captura ubicación real. Puedes dar clic en 'Reintentar geolocalización' si prefieres datos reales.",
+            duration: 6000,
+          });
+          return;
+        }
+
+        // Flujo normal PRODUCCIÓN: error se muestra sin relleno
         setGpsLat("");
         setGpsLong("");
         setGpsAccuracy("");
-        setGpsError(error.message || "No fue posible capturar la geolocalización en este navegador.");
-        gpsCaptureInFlightRef.current = false;
+        setGpsError(baseMessage);
       },
       { enableHighAccuracy: true, timeout: 4000, maximumAge: 60000 }
     );
@@ -1010,8 +1051,8 @@ export function SaleForm({
                 )}
               </Button>
               {!isSubmitEnabled ? (
-                <p className="text-center text-xs text-muted-foreground">
-                  Complete la línea de negocio, el detalle dinámico, los soportes obligatorios y la geolocalización cuando aplique.
+                <p className="max-w-xl text-center text-xs text-muted-foreground">
+                  {submitBlockedReason}
                 </p>
               ) : null}
             </div>
