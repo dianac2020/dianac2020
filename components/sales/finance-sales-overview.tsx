@@ -370,7 +370,6 @@ export function FinanceSalesOverview({
 }) {
   const [selectedCommerce, setSelectedCommerce] = useState<string>("ALL");
   const [selectedAdvisor, setSelectedAdvisor] = useState<string>("ALL");
-  const [selectedSupervisor, setSelectedSupervisor] = useState<string>("ALL");
   const [selectedFinancialEntity, setSelectedFinancialEntity] = useState<string>("ALL");
   const [selectedStatus, setSelectedStatus] = useState<string>("ALL");
   const [dateFrom, setDateFrom] = useState<string>("");
@@ -437,21 +436,11 @@ export function FinanceSalesOverview({
       .sort((a, b) => a.name.localeCompare(b.name, "es"));
   }, [sales]);
 
-  const supervisors = useMemo(() => {
-    const unique = new Set<string>();
-    sales.forEach((sale) => {
-      unique.add(getSupervisorLabel(sale.commerce.avantiStatus));
-    });
-    return Array.from(unique).sort((a, b) => a.localeCompare(b, "es"));
-  }, [sales]);
-
   const periodScopedSales = useMemo(() => {
     return sales.filter((sale) => {
       const matchesCommerce = selectedCommerce === "ALL" || sale.commerce.nit === selectedCommerce;
       const advisorId = (sale.advisorOwner ?? sale.commerce.advisorOwner)?.id ?? "UNASSIGNED";
       const matchesAdvisor = selectedAdvisor === "ALL" || advisorId === selectedAdvisor;
-      const supervisorLabel = getSupervisorLabel(sale.commerce.avantiStatus);
-      const matchesSupervisor = selectedSupervisor === "ALL" || supervisorLabel === selectedSupervisor;
       const matchesFinancialEntity =
         selectedFinancialEntity === "ALL" ||
         sale.financialEntity.toUpperCase() === selectedFinancialEntity.toUpperCase();
@@ -461,7 +450,6 @@ export function FinanceSalesOverview({
       return (
         matchesCommerce &&
         matchesAdvisor &&
-        matchesSupervisor &&
         matchesFinancialEntity &&
         matchesFrom &&
         matchesTo
@@ -471,7 +459,6 @@ export function FinanceSalesOverview({
     sales,
     selectedAdvisor,
     selectedCommerce,
-    selectedSupervisor,
     selectedFinancialEntity,
     dateFrom,
     dateTo,
@@ -486,7 +473,7 @@ export function FinanceSalesOverview({
 
   useEffect(() => {
     setCurrentPage(1);
-  }, [selectedCommerce, selectedAdvisor, selectedSupervisor, selectedFinancialEntity, selectedStatus, dateFrom, dateTo]);
+  }, [selectedCommerce, selectedAdvisor, selectedFinancialEntity, selectedStatus, dateFrom, dateTo]);
 
   const totalPages = Math.max(1, Math.ceil(filteredSales.length / FINANCE_SALES_PAGE_SIZE));
   const safePage = Math.min(currentPage, totalPages);
@@ -688,7 +675,6 @@ export function FinanceSalesOverview({
   function handleClearFilters() {
     setSelectedCommerce("ALL");
     setSelectedAdvisor("ALL");
-    setSelectedSupervisor("ALL");
     setSelectedFinancialEntity("ALL");
     setSelectedStatus("ALL");
     syncDateFrom("");
@@ -729,7 +715,7 @@ export function FinanceSalesOverview({
         "Fecha Radicación": formattedDate,
         "Valor Total Venta": Math.round(sale.saleValue),
         "Línea de Negocio": businessLine,
-        "Estado de Liquidación": paymentStatus,
+        "Estado de Pago": paymentStatus,
         "Asesor Comercial": getAdvisorLabel(sale.advisorOwner ?? sale.commerce.advisorOwner),
         "Cuenta Contrato": sale.client.contractAccount ?? "",
         "Correo Cliente": sale.client.email ?? "",
@@ -800,7 +786,7 @@ export function FinanceSalesOverview({
           </div>
 
           <div className="flex w-full flex-row flex-nowrap items-end gap-3 overflow-hidden">
-            <div className="flex min-w-0 flex-1 flex-col gap-2">
+            <div className="flex min-w-0 flex-[1.1] flex-col gap-2">
               <Label>Comercio Aliado</Label>
               <Select value={selectedCommerce} onValueChange={setSelectedCommerce}>
                 <SelectTrigger className="w-full min-w-0 overflow-hidden">
@@ -817,7 +803,7 @@ export function FinanceSalesOverview({
               </Select>
             </div>
 
-            <div className="flex min-w-0 flex-[1.6] flex-col gap-2">
+            <div className="flex min-w-0 flex-[2] flex-col gap-2">
               <Label>Asesor Comercial</Label>
               <Select value={selectedAdvisor} onValueChange={setSelectedAdvisor}>
                 <SelectTrigger className="w-full min-w-0 overflow-hidden">
@@ -835,24 +821,7 @@ export function FinanceSalesOverview({
               </Select>
             </div>
 
-            <div className="flex min-w-0 flex-1 flex-col gap-2">
-              <Label>Supervisor</Label>
-              <Select value={selectedSupervisor} onValueChange={setSelectedSupervisor}>
-                <SelectTrigger className="w-full min-w-0 overflow-hidden">
-                  <SelectValue placeholder="Todos" className="block max-w-full truncate whitespace-nowrap" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="ALL">Todos</SelectItem>
-                  {supervisors.map((supervisor) => (
-                    <SelectItem key={supervisor} value={supervisor}>
-                      {supervisor}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-
-            <div className="flex min-w-0 flex-1 flex-col gap-2">
+            <div className="flex min-w-0 flex-[1.1] flex-col gap-2">
               <Label>Financiera</Label>
               <Select value={selectedFinancialEntity} onValueChange={setSelectedFinancialEntity}>
                 <SelectTrigger className="w-full min-w-0 overflow-hidden">
@@ -869,8 +838,8 @@ export function FinanceSalesOverview({
               </Select>
             </div>
 
-            <div className="flex min-w-0 flex-1 flex-col gap-2">
-              <Label>Estado de Liquidación</Label>
+            <div className="flex min-w-0 flex-[1.3] flex-col gap-2">
+              <Label>Estado de Pago</Label>
               <Select value={selectedStatus} onValueChange={setSelectedStatus}>
                 <SelectTrigger className="w-full min-w-0 overflow-hidden">
                   <SelectValue placeholder="Todos" className="block max-w-full truncate whitespace-nowrap" />
